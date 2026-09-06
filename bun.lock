@@ -31,7 +31,6 @@
         "react-dom": "19.2.8",
       },
       "devDependencies": {
-        "@posthog/cli": "0.16.0",
         "@tailwindcss/postcss": "4.3.3",
         "@types/mdx": "2.0.14",
         "@types/node": "26.3.0",
@@ -383,7 +382,6 @@
 
     "@posthog/browser-common": ["@posthog/browser-common@0.7.0", "", { "dependencies": { "@posthog/core": "^1.49.2", "@posthog/types": "^1.407.1" } }, "sha512-Kr6j9sH7NisT3fC3w7jZlonYeCFjPXZrDwHl3usFpjNEdgbHUrxPAmekEkTt+zRAa2huldFPIAmibZ3KC4hXoQ=="],
 
-    "@posthog/cli": ["@posthog/cli@0.16.0", "", { "dependencies": { "detect-libc": "^2.1.2" }, "bin": { "posthog-cli": "run-posthog-cli.js" } }, "sha512-W3di3Oy8jRZ0gUHEP6CG8OFLcKFvR4NNeZ3wqNeiY13pDHFZyXTPxsGTCwYUr5CmrToNvisEnR7KPYIGUzxbLg=="],
 
     "@posthog/core": ["@posthog/core@1.49.2", "", { "dependencies": { "@posthog/types": "^1.407.1" } }, "sha512-AXHDo/4nisUg7OPG1TQNgREK7n+chBQXLQyttp7bDTDsDg2k9lV06TmnpvuNbwJs53q9mP9hjezKEZu4fYadfg=="],
 
