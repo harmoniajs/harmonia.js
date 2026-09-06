@@ -26,6 +26,7 @@ import { isPrimitive } from "./internal/values.js";
 import type { ResponseValue, WrappedResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 import { assertLifetime } from "./store.js";
+import type { BoundMount, ViewResponse } from "./integrations.js";
 
 export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | null;
 export type ComponentConsume = "once" | "many";
@@ -110,6 +111,7 @@ export type BoundButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> 
 export type ComponentResponse =
   | ResponseValue
   | WrappedResponse
+  | ViewResponse
   | APIModalInteractionResponseCallbackData;
 
 export type ComponentRouteContext<
@@ -122,6 +124,7 @@ export type ComponentRouteContext<
     state: ComponentState<Schema>;
     make: BoundMake;
     open: BoundOpen;
+    mount: BoundMount;
   };
 
 export type ComponentContext<

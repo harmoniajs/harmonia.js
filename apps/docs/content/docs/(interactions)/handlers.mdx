@@ -9,11 +9,12 @@ Harmonia passes an object to each handler. This object contains the Discord.js i
 
 Every command and component handler receives:
 
-| Property      | What it provides                                                     |
-| ------------- | -------------------------------------------------------------------- |
-| `interaction` | The Discord.js interaction for that command or component             |
-| `make`        | A function that creates a button or select menu for the current user |
-| `open`        | A function that creates a modal for the current user                 |
+| Property      | What it provides                                                      |
+| ------------- | --------------------------------------------------------------------- |
+| `interaction` | The Discord.js interaction for that command or component              |
+| `make`        | A function that creates a button or select menu for the current user  |
+| `open`        | A function that creates a modal for the current user                  |
+| `mount`       | A function that sends a reactive view and returns its instance handle |
 
 Other properties depend on what the handler handles:
 
@@ -26,6 +27,8 @@ Other properties depend on what the handler handles:
 | Modal                   | `fields`: The submitted text                                              |
 
 Select-menu and modal handlers also receive `state`.
+
+`mount` requires the view's integration to be configured on the application. See [Solid views](../ui/solid#update-a-view-from-other-code) for an example.
 
 [Guards](../guards) can add values to the handler object. For example, a guard that returns `allow({ guild })` adds a `guild` property.
 

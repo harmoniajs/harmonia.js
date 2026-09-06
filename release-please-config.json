@@ -9,6 +9,12 @@
       "package-name": "harmonia.js",
       "component": "harmonia.js",
       "include-component-in-tag": true
+    },
+    "packages/solid": {
+      "release-type": "node",
+      "package-name": "@harmonia.js/solid",
+      "component": "solid",
+      "include-component-in-tag": true
     }
   }
 }

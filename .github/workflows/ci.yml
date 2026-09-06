@@ -27,11 +27,14 @@ jobs:
       - run: bun run fmt:check
       - run: bun run lint
       - run: bun run typecheck
-      - run: bun test
+      - run: bun run test
       - run: bun run build
       - run: bun run docs:build
       - run: bunx tsc -p packages/harmonia/consumer/tsconfig.json
       - run: bunx publint@0.3.24 packages/harmonia
+      - run: bunx publint@0.3.24 packages/solid
+      - name: Test Solid renderer on Node
+        run: node --conditions=browser packages/solid/consumer/smoke.mjs
       - name: Test package exports
         working-directory: packages/harmonia
         run: |

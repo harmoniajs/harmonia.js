@@ -25,6 +25,12 @@ Every Harmonia application needs a state store. This example uses the memory sto
 
 Creating the application does not connect to Discord or add listeners to a client. You can import it from tests and deployment scripts without opening a Discord connection.
 
+## Add a reactive UI integration
+
+Pass reactive UI integrations in the application's `integrations` array. Register the matching view definitions in each module's `views` array.
+
+Harmonia starts integrations when you call `attach()` and cleans them up when you detach. See [Solid views](../ui/solid#add-the-solid-integration) for a complete application using `solid()`.
+
 ## Optional: Configure logging
 
 Harmonia does not write logs unless you provide a `logger` factory. To log to the console, replace the `app` declaration above with:

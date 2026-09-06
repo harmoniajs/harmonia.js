@@ -5,6 +5,8 @@ description: Organize related routes, Discord.js listeners, and error handling.
 
 A module groups commands and components that belong together. It can also register Discord.js listeners, apply shared guards, and handle errors from its routes.
 
+For reactive views, put definitions in the module's `views` array and configure their integration on the application. Keep a view and the command that opens it in the same module. See [Solid views](../ui/solid#define-the-counter-module) for an example.
+
 A module name labels its logs. It does not prefix command names or component IDs, so routes must still be unique across the Harmonia application.
 
 ## Define a module

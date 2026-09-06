@@ -19,14 +19,16 @@ import {
   type OptionValues,
 } from "./options.js";
 import type { ResponseValue, WrappedResponse } from "./responses.js";
+import type { BoundMount, ViewResponse } from "./integrations.js";
 
 export type OptionMap = Record<string, OptionDescriptor<any>>;
-export type CommandResponse = ResponseValue | WrappedResponse;
+export type CommandResponse = ResponseValue | WrappedResponse | ViewResponse;
 
 export interface CommandBaseContext<Interaction> {
   interaction: Interaction;
   make: BoundMake;
   open: BoundOpen;
+  mount: BoundMount;
 }
 
 export type SlashCommandContext<

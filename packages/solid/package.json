@@ -1,0 +1,41 @@
+{
+  "name": "@harmonia.js/solid",
+  "version": "0.0.1",
+  "description": "Solid reactive Discord views for Harmonia",
+  "license": "MIT",
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
+    }
+  },
+  "scripts": {
+    "build": "bun script/build.ts",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "zod": "4.5.4"
+  },
+  "devDependencies": {
+    "harmonia.js": "workspace:*"
+  },
+  "peerDependencies": {
+    "discord.js": "^14.22.1",
+    "harmonia.js": "^0.0.2",
+    "solid-js": "^1.9.9"
+  },
+  "engines": {
+    "node": ">=24.15"
+  }
+}

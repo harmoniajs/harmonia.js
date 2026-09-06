@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "declaration": true,
+    "rootDir": "src",
+    "paths": { "@harmonia.js/solid/jsx-runtime": ["./src/jsx-runtime.ts"] },
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}

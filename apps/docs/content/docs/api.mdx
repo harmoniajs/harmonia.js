@@ -13,16 +13,19 @@ Creates an application and registers the commands and components in its modules.
 
 `config` accepts the following `HarmoniaConfig` properties:
 
-| Property  | Required | Description                                                                        |
-| --------- | -------- | ---------------------------------------------------------------------------------- |
-| `modules` | Yes      | Array of `HarmoniaModule` definitions.                                             |
-| `state`   | Yes      | A `StateStore` for component instances.                                            |
-| `logger`  | No       | A `LoggerFactory`. Logging is silent when omitted.                                 |
-| `onError` | No       | Application error handler. Runs if earlier error handlers do not handle the error. |
+| Property       | Required | Description                                                                        |
+| -------------- | -------- | ---------------------------------------------------------------------------------- |
+| `modules`      | Yes      | Array of `HarmoniaModule` definitions.                                             |
+| `state`        | Yes      | A `StateStore` for component instances.                                            |
+| `logger`       | No       | A `LoggerFactory`. Logging is silent when omitted.                                 |
+| `onError`      | No       | Application error handler. Runs if earlier error handlers do not handle the error. |
+| `integrations` | No       | Reactive view integrations, such as `solid()`. Defaults to an empty array.         |
 
 Throws if two root commands have the same type and name, two components have the same ID, or a component definition is already registered with another application.
 
 Creating the application does not connect to Discord or deploy commands.
+
+Also rejects duplicate integration names, duplicate view IDs within an integration, and view definitions whose integration is not configured.
 
 ### `app.modules`
 
@@ -41,6 +44,12 @@ Rejects if the application is already attached. If setup fails, Harmonia removes
 Returns the registered root commands in Discord's API format as `RESTPostAPIApplicationCommandsJSONBody[]`. It does not send a request.
 
 Throws if the application contains more than 100 root commands or a command option cannot be serialized.
+
+### `app.views.get(definition, id)`
+
+Returns a promise for a view instance handle, or `undefined` if it is unavailable. The integration determines how existing instances are loaded or restored. Solid returns a handle with state updates, delivery retry, and cleanup methods.
+
+Requires an attached application, a registered view definition, and its configured integration. See [Solid views](../ui/solid#update-a-view-from-other-code).
 
 ### `app.mint(definition, stateInput, ownership)`
 
@@ -79,6 +88,7 @@ All `HarmoniaModule` properties are optional:
 | `name`       | Name used in module logs. Does not prefix command names or component IDs. |
 | `commands`   | Array of command definitions.                                             |
 | `components` | Array of button, select-menu, or modal definitions.                       |
+| `views`      | Array of reactive view definitions for configured integrations.           |
 | `guards`     | Guards that run before each command and component in the module.          |
 | `setup`      | Function called during `app.attach()`. Receives `{ client }`.             |
 | `onError`    | Error handler for interactions belonging to the module.                   |
@@ -457,7 +467,7 @@ The second callback receives values from the first. Successful results are combi
 
 Allows the interaction to continue. With no argument, adds no values. With an object, adds its properties to the handler context.
 
-Do not use built-in property names such as `interaction`, `make`, `open`, `options`, `target`, `state`, `values`, or `fields`. Harmonia does not reject collisions.
+Do not use built-in property names such as `interaction`, `make`, `open`, `mount`, `options`, `target`, `state`, `values`, or `fields`. Harmonia does not reject collisions.
 
 ### `deny(response?)`
 
@@ -477,9 +487,25 @@ Import `ephemeral` and response types from `harmonia.js`.
 
 ### Handler return values
 
-`ResponseValue` accepts a string, a Discord.js `InteractionReplyOptions` object, or `void`. `CommandResponse` also accepts a `WrappedResponse` from `ephemeral()`.
+`ResponseValue` accepts a string, a Discord.js `InteractionReplyOptions` object, or `void`. `CommandResponse` also accepts a `WrappedResponse` from `ephemeral()` or a `ViewResponse` from a reactive view definition.
 
 Component handlers also accept modal response data from `open()`.
+
+Command and component handlers also receive `mount`, typed as `BoundMount`. Their route error handlers receive it alongside their other prepared handler values. Autocomplete and module error handlers do not receive it.
+
+### `mount(definition, state, options?)` in a handler
+
+Mounts a registered reactive view through its integration and returns a promise for the instance handle. `state` must match the view's schema. `ViewMountOptions` accepts `shared?: boolean`; Solid assigns the current user as owner unless `shared: true` is set.
+
+Mounting sends the message. Return nothing afterward unless another response is intended. The Solid integration rejects mounting with `update: true`, and durable Solid views require non-ephemeral messages.
+
+### `createViewResponse(definition, state, options?)`
+
+Import from `harmonia.js`. Returns a `ViewResponse` without sending a message. Integration-specific view functions call this helper so their result can be returned from a handler.
+
+`InitialViewState` extracts a definition's schema input type. The core `ViewHandle` type extracts its handle type. `ViewDefinition` describes a definition's ID, integration name, and state schema; `AnyViewDefinition` accepts definitions from different integrations.
+
+### Response delivery
 
 | Return value     | Behavior                                                                     |
 | ---------------- | ---------------------------------------------------------------------------- |
