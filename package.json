@@ -7,21 +7,26 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "bun run --filter='harmonia.js' build",
+    "build": "bun run --filter='harmonia.js' build && bun run --filter='@harmonia.js/solid' build",
     "docs:build": "bun --cwd apps/docs build",
     "docs:dev": "bun --cwd apps/docs dev",
     "fmt": "oxfmt .",
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
-    "test": "bun test",
-    "typecheck": "bun run --filter='harmonia.js' typecheck"
+    "test": "bun test --conditions=browser",
+    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck"
   },
   "devDependencies": {
+    "@babel/core": "7",
+    "@babel/preset-typescript": "7",
+    "@types/babel__core": "7.20.5",
     "@types/bun": "1.2.23",
+    "babel-preset-solid": "1.9.15",
     "discord.js": "14.22.1",
     "oxfmt": "0.51.0",
     "oxlint": "1.80.0",
+    "solid-js": "1.9.15",
     "typescript": "5.9.3",
     "zod": "4.4.3"
   }

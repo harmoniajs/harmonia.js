@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@harmonia.js/solid",
+    "paths": {
+      "harmonia.js": ["../harmonia/src/index.ts"],
+      "harmonia.js/*": ["../harmonia/src/*.ts"],
+      "@harmonia.js/solid/jsx-runtime": ["./src/jsx-runtime.ts"]
+    }
+  },
+  "include": ["src", "test", "script", "examples"]
+}

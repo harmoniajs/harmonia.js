@@ -4,6 +4,8 @@ Harmonia is a typed Discord.js framework for commands, components, guards, state
 
 The public package is [`harmonia.js`](./packages/harmonia).
 
+[`@harmonia.js/solid`](./packages/solid) adds Solid JSX, reactive Discord views, and restart-safe view state. See its [counter example](./packages/solid/examples/counter.tsx).
+
 ## Releases
 
 Publishable workspaces use independent semantic versions. Release Please opens one release pull

@@ -194,6 +194,14 @@ The modal must be the first response. Do not reply or defer before opening it, a
 
 See [modals](../modals) for a complete example.
 
+## Return a reactive view
+
+Return a view response from a command or component handler to mount it through its configured integration. For example, a Solid view definition returns a view response when called with initial state.
+
+Use the handler's `mount()` function when you need an instance handle. It sends the message itself, so return nothing afterward unless you want another response.
+
+See [Solid views](../ui/solid) for registration, JSX compilation, and a working counter.
+
 ## Handle errors
 
 Add `onError` to a command or component to handle errors from its guards or handler.

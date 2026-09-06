@@ -1,0 +1,446 @@
+---
+title: Solid views
+description: Build Discord messages that update when their state changes.
+---
+
+`@harmonia.js/solid` renders Solid JSX into Discord Components V2 messages. Define a view, return it from a command, and update its state when someone uses a control. Harmonia edits the message for you.
+
+This example creates a counter that survives bot restarts.
+
+## Install the packages
+
+You need Node.js 24.15 or later and a Discord application configured as described in the [quickstart](../../quickstart).
+
+Install the runtime packages:
+
+```package-install
+harmonia.js @harmonia.js/solid discord.js solid-js zod
+```
+
+Install the compiler and TypeScript tools:
+
+```package-install
+--save-dev @babel/core @babel/cli @babel/preset-typescript babel-preset-solid typescript @types/node
+```
+
+Set `"type": "module"` in your `package.json`.
+
+## Configure JSX compilation
+
+Solid JSX needs its own compiler transform. Configure Babel to use the Harmonia renderer:
+
+```json title="babel.config.json"
+{
+  "presets": [
+    [
+      "babel-preset-solid",
+      {
+        "generate": "universal",
+        "moduleName": "@harmonia.js/solid"
+      }
+    ],
+    [
+      "@babel/preset-typescript",
+      {
+        "allExtensions": true,
+        "isTSX": true
+      }
+    ]
+  ]
+}
+```
+
+Configure TypeScript to check JSX without transforming it:
+
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "jsx": "preserve",
+    "jsxImportSource": "@harmonia.js/solid",
+    "types": ["node"]
+  },
+  "include": ["src"]
+}
+```
+
+## Define the counter module
+
+Keep the view, its command, and their registration together:
+
+```tsx title="src/modules/counters.tsx"
+import { command, defineModule } from "harmonia.js";
+import { Bold, Button, Container, Message, Row, Text, view } from "@harmonia.js/solid";
+import { z } from "zod";
+
+export const counter = view({
+  id: "counter",
+  state: z.object({
+    count: z.number().int().nonnegative(),
+  }),
+  durable: true,
+  idle: "10m",
+  render({ state, setState }) {
+    return (
+      <Message>
+        <Container accentColor="#5865f2">
+          <Text>
+            <Bold>Counter:</Bold> {state.count}
+          </Text>
+          <Row>
+            <Button action="increment" onClick={() => setState("count", (count) => count + 1)}>
+              Increment
+            </Button>
+          </Row>
+        </Container>
+      </Message>
+    );
+  },
+});
+
+const count = command({
+  name: "count",
+  description: "Start a counter",
+  run() {
+    return counter({ count: 0 });
+  },
+});
+
+export default defineModule({
+  name: "counters",
+  commands: [count],
+  views: [counter],
+});
+```
+
+`view()` defines how to render the message and handle its controls. Calling `counter({ count: 0 })` creates a response that Harmonia mounts when the command returns.
+
+Register the definition in `views`, not `components`. Harmonia needs that registration to restore an existing counter after a restart.
+
+## Add the Solid integration
+
+Create the application with `solid()` and a persistent state store:
+
+```ts title="src/app.ts"
+import { Harmonia } from "harmonia.js";
+import { createFileStore } from "harmonia.js/stores/file";
+import { solid } from "@harmonia.js/solid";
+
+import counters from "./modules/counters.js";
+
+const state = createFileStore({
+  file: "./data/harmonia.sqlite",
+});
+
+export const app = new Harmonia({
+  integrations: [solid()],
+  modules: [counters],
+  state,
+});
+
+export function closeState() {
+  state.close();
+}
+```
+
+The `.js` import paths refer to the files Babel will produce.
+
+This example uses the [File store](../../stores/file). A memory store loses saved views when the bot exits.
+
+## Start and stop the bot
+
+Attach the application before logging in. During shutdown, detach it before closing the state store:
+
+```ts title="src/bot.ts"
+import { Client, GatewayIntentBits } from "discord.js";
+
+import { app, closeState } from "./app.js";
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds],
+});
+
+const detach = await app.attach(client);
+
+process.once("SIGTERM", async () => {
+  try {
+    await detach();
+  } finally {
+    client.destroy();
+    closeState();
+  }
+});
+
+await client.login(process.env.DISCORD_TOKEN!);
+```
+
+Harmonia uses this Discord.js client to fetch and edit restored messages.
+
+## Deploy and try the counter
+
+Create a deployment script for your test server:
+
+```ts title="src/deploy.ts"
+import { deployCommands } from "harmonia.js/deployment";
+
+import { app, closeState } from "./app.js";
+
+const guildId = process.env.DISCORD_DEV_GUILD_ID;
+
+try {
+  if (!guildId) {
+    throw new Error("Set DISCORD_DEV_GUILD_ID to your test server ID.");
+  }
+
+  await deployCommands({
+    app,
+    applicationId: process.env.DISCORD_APPLICATION_ID!,
+    token: process.env.DISCORD_TOKEN!,
+    scope: { guildId },
+  });
+} finally {
+  closeState();
+}
+```
+
+Set `DISCORD_APPLICATION_ID`, `DISCORD_TOKEN`, and `DISCORD_DEV_GUILD_ID` in your environment.
+
+Check the types and compile the source:
+
+```npm
+npx tsc
+npx babel src --extensions ".ts,.tsx" --out-dir dist
+```
+
+Deploy the command, then start the bot:
+
+```sh
+node --conditions=browser dist/deploy.js
+node --conditions=browser dist/bot.js
+```
+
+The `browser` condition selects Solid's reactive implementation. The renderer does not use browser APIs.
+
+Run `/count` in your test server and click **Increment**. The message updates with the new count.
+
+Restart the bot with the same database file, then click the original counter again within its ten-minute idle period. Harmonia restores the saved count.
+
+## Choose who can use the view
+
+By default, the user who runs the command owns the view. Other users cannot use its controls.
+
+To let everyone use the counter, replace `count`'s `run` method with:
+
+```ts title="src/modules/counters.tsx"
+run() {
+  return counter({ count: 0 }, { shared: true });
+}
+```
+
+View controls do not run Harmonia command or module guards. If an action needs another access check, perform it in the action callback.
+
+## Update state
+
+The `state` value is a Solid store. Read its properties in JSX and call `setState` from a control callback to change them.
+
+Harmonia runs actions for each instance one at a time. After an action finishes, it validates and saves the state, then edits the message.
+
+Use Solid signals, memos, context, and control-flow components such as `Show` and `For` as usual. Changes to local signals can update the message, but those signals are not saved for restoration.
+
+Give each control a stable, unique `action` name within the rendered view. Harmonia rejects interactions from older message revisions rather than running them against the current controls.
+
+## End an idle view
+
+The counter sets `idle: "10m"`. An accepted interaction resets that deadline. Interactions from another user or an old message revision do not reset it.
+
+`idle` accepts positive milliseconds or durations such as `"30s"`, `"10m"`, `"2h"`, and `"1d"`. Omit it to disable the inactivity deadline.
+
+By default, when a view becomes idle, Harmonia:
+
+1. Fetches its message.
+2. Disables the buttons and select menus.
+3. Disposes of the Solid root and its timers.
+
+It edits the displayed message without rerendering the view. Existing text, media, attachments, and layout are preserved.
+
+To replace the message instead, add this method to the `counter` definition:
+
+```tsx title="src/modules/counters.tsx"
+async onIdle(instance) {
+  await instance.end(() => (
+    <Message>
+      <Text>This counter expired.</Text>
+    </Message>
+  ));
+}
+```
+
+`onIdle` replaces the default behavior. Call `instance.end()` or `instance.dispose()` to finish the view.
+
+The Harmonia integration also gives each instance a fixed 24-hour lifetime. Interactions do not extend it. Reaching that lifetime revokes the controls without applying the idle message edit.
+
+After a restart, idle cleanup for a saved view runs when Harmonia attempts to restore it. It does not scan and edit every saved message at startup.
+
+## End a view from an action
+
+The render context provides `end` and `dispose`.
+
+To add a finish button, include `end` in the counter's render parameters:
+
+```tsx title="src/modules/counters.tsx"
+render({ state, setState, end }) {
+```
+
+Then add this button inside its existing `Row`:
+
+```tsx title="src/modules/counters.tsx"
+<Button
+  action="finish"
+  style="secondary"
+  onClick={() => {
+    end(() => (
+      <Message>
+        <Text>Finished at {state.count}.</Text>
+      </Message>
+    ));
+  }}
+>
+  Finish
+</Button>
+```
+
+`end()` schedules the final message and cleanup after the action returns.
+
+`dispose()` ends the view without editing the message. Its controls may remain visible, but they no longer work.
+
+## Update a view from other code
+
+Use the handler's `mount` function when you need the instance handle. Replace `count`'s `run` method with:
+
+```ts title="src/modules/counters.tsx"
+async run({ mount }) {
+  const instance = await mount(counter, { count: 0 });
+  console.info("Counter instance:", instance.id);
+}
+```
+
+`mount()` sends the message and returns the handle. Return nothing afterward unless you want to send another response.
+
+Save `instance.id` if other code needs to find this counter later. The following helper updates a counter through the attached application:
+
+```ts title="src/update-counter.ts"
+import { app } from "./app.js";
+import { counter } from "./modules/counters.js";
+
+export async function updateCounter(viewId: string, count: number) {
+  const instance = await app.views.get(counter, viewId);
+  if (!instance) return false;
+
+  await instance.setState({ count });
+  return true;
+}
+```
+
+Call this helper from code running alongside the attached bot. `app.views.get()` returns the active instance or attempts to restore a durable one. It returns `undefined` if the instance is unavailable.
+
+For an update based on the current value, replace the helper's `setState` call with:
+
+```ts title="src/update-counter.ts"
+await instance.setState((set) => {
+  set("count", (count) => count + 1);
+});
+```
+
+Handle updates run in the same queue as control actions.
+
+If state is saved but the message edit fails, Harmonia keeps the saved state and records that delivery is pending. Call `instance.flush()` to retry. Restoring a durable instance also retries pending delivery.
+
+## Keep views across restarts
+
+Set `durable: true` and use a store that survives bot restarts.
+
+Harmonia saves:
+
+- State validated by the view's schema.
+- The definition ID and version.
+- Ownership settings.
+- The message's channel and message IDs.
+- Expiry and idle deadlines.
+- The message revision and pending-delivery status.
+
+Restoration creates a new Solid root from your registered definition. Local signals, closures, and subscriptions are recreated rather than saved.
+
+View state must be a JSON object. Validating saved state again must leave it unchanged. Unlike ordinary component state, view state cannot transform a stored string into a `Date` object. Keep the date as a string and derive a `Date` when rendering.
+
+The definition's `version` defaults to `1`. Increase it when changing the view in a way that cannot read old state. Saved instances with a different version become unavailable; Harmonia does not migrate them automatically.
+
+Durable views require non-ephemeral messages.
+
+Only one bot process should actively manage a given instance. If multiple processes receive interactions, route each instance's interactions and background updates to the same process. A shared state store does not share the action queue.
+
+If an action performs external work, such as creating a payment or sending a notification, handle retries and duplicate requests in that system.
+
+## Available components
+
+Import these components from `@harmonia.js/solid`:
+
+| Group        | Components                                                                                                                                      |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Layout       | `Message`, `Container`, `Text`, `Row`, `Section`, `Divider`                                                                                     |
+| Media        | `Thumbnail`, `MediaGallery`, `MediaItem`, `File`                                                                                                |
+| Controls     | `Button`, `LinkButton`, `StringSelect`, `Option`, `UserSelect`, `RoleSelect`, `ChannelSelect`, `MentionableSelect`                              |
+| Formatting   | `Bold`, `Italic`, `Underline`, `Strikethrough`, `Spoiler`, `Code`, `CodeBlock`, `Literal`, `Link`, `Heading`, `Quote`, `List`, `ListItem`, `Br` |
+| Discord text | `UserMention`, `RoleMention`, `ChannelMention`, `Emoji`, `Timestamp`                                                                            |
+
+A `Row` holds up to five buttons or one select menu. A `Section` contains one to three `Text` children followed by a thumbnail or button accessory.
+
+Select callbacks receive `onChange({ values, interaction })`. `values` contains strings, including IDs for user, role, and channel selections.
+
+### Text and mentions
+
+Strings retain Markdown formatting. Put formatting helpers inside `Text`. Button and option labels use plain text.
+
+Use `Literal` when user-provided text should not be interpreted as Markdown.
+
+`Message.allowedMentions` controls notifications and defaults to `{ parse: [] }`. Displaying a mention does not automatically enable notifications.
+
+### Files
+
+Upload files through `Message.files`. Refer to uploaded files with `attachment://filename` URLs.
+
+## Render a static message
+
+Use `render()` for a message that does not need an active view. This separate module sends a static Components V2 message:
+
+```tsx title="src/modules/status.tsx"
+import { command, defineModule } from "harmonia.js";
+import { Message, Text, render } from "@harmonia.js/solid";
+
+const status = command({
+  name: "status",
+  description: "Show the bot's status",
+  run() {
+    return render(() => (
+      <Message>
+        <Text>The bot is running.</Text>
+      </Message>
+    ));
+  },
+});
+
+export default defineModule({
+  name: "status",
+  commands: [status],
+});
+```
+
+Add the module to your application and deploy its command.
+
+`render()` creates the payload and immediately disposes of its Solid root. Interactive buttons and select menus require a mounted view.
+
+For a custom runtime integration, the package also exports `ViewManager` and `interactionTransport`.

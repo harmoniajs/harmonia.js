@@ -154,6 +154,7 @@ Values returned by `allow()` are added directly to the handler object. Do not us
 - `interaction`
 - `make`
 - `open`
+- `mount`
 - `options`
 - `target`
 - `state`
@@ -167,3 +168,7 @@ Harmonia does not reject these names. A guard value can overwrite a built-in val
 Autocomplete interactions do not run guards. If suggestions require an access check, perform that check in the autocomplete handler.
 
 See [options and autocomplete](../options#add-autocomplete).
+
+## Reactive views
+
+Guards on a command run before it mounts a view. They do not run again when someone uses a Solid view's controls. Perform any additional access checks in the view action callback. See [Solid views](../ui/solid#choose-who-can-use-the-view).

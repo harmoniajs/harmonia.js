@@ -94,3 +94,21 @@ export type { ResponseValue, WrappedResponse } from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 export type { StateStore } from "./store.js";
 export type { Color, ContainerOptions, EmbedOptions, LinkOptions } from "./ui.js";
+export { createViewResponse } from "./integrations.js";
+export { renderMessage } from "./ui-renderer.js";
+export type { MessageNode, MessageRenderOptions, MessageAction } from "./ui-renderer.js";
+export type {
+  Integration,
+  IntegrationContext,
+  IntegrationRuntime,
+  AnyViewDefinition,
+  ViewDefinition,
+  ViewInstance,
+  ViewResponse,
+  ViewMountOptions,
+  ViewMountContext,
+  BoundMount,
+  InitialViewState,
+  ViewHandle,
+  viewHandle,
+} from "./integrations.js";

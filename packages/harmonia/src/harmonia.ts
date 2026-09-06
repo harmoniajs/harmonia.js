@@ -74,6 +74,17 @@ import {
   type StandardSchemaV1,
 } from "./schema.js";
 import type { StateStore } from "./store.js";
+import {
+  isViewResponse,
+  type Integration,
+  type IntegrationRuntime,
+  type AnyViewDefinition,
+  type BoundMount,
+  type InitialViewState,
+  type ViewHandle,
+  type ViewMountContext,
+  type ViewMountOptions,
+} from "./integrations.js";
 
 type RoutedComponentInteraction = ComponentInteractionContext["interaction"];
 type CompletionResponse = CommandResponse | ComponentResponse;
@@ -132,6 +143,7 @@ export interface HarmoniaConfig {
   state: StateStore;
   logger?: LoggerFactory;
   onError?: InteractionErrorHandler;
+  integrations?: readonly Integration[];
 }
 
 export class Harmonia {
@@ -143,12 +155,32 @@ export class Harmonia {
   private readonly commands = new Map<string, RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
   private attached = false;
+  private readonly integrations: readonly Integration[];
+  private readonly runtimes = new Map<string, IntegrationRuntime>();
+  private readonly viewDefinitions = new Map<string, AnyViewDefinition>();
+
+  readonly views = {
+    get: async <Definition extends AnyViewDefinition>(
+      definition: Definition,
+      id: string,
+    ): Promise<ViewHandle<Definition> | undefined> => {
+      const runtime = this.viewRuntime(definition);
+      // SAFETY: the integration owns the registered definition and its corresponding handle type.
+      return (await runtime.get(definition, id)) as ViewHandle<Definition> | undefined;
+    },
+  };
 
   constructor(config: HarmoniaConfig) {
     this.modules = config.modules;
     this.state = config.state;
     this.loggerFactory = config.logger ?? silentLoggerFactory;
     this.onError = config.onError;
+    this.integrations = config.integrations ?? [];
+    if (
+      new Set(this.integrations.map((integration) => integration.name)).size !==
+      this.integrations.length
+    )
+      throw new Error("Duplicate integration name");
     this.register();
   }
 
@@ -176,6 +208,24 @@ export class Harmonia {
 
     client.on(Events.InteractionCreate, listener);
     try {
+      for (const integration of this.integrations) {
+        const runtime = integration.create({
+          client,
+          state: this.state,
+          views: [...this.viewDefinitions.values()].filter(
+            (definition) => definition.integration === integration.name,
+          ),
+          log: this.loggerFactory(integration.name),
+        });
+        this.runtimes.set(integration.name, runtime);
+        cleanups.push(async () => {
+          try {
+            await runtime.detach();
+          } finally {
+            this.runtimes.delete(integration.name);
+          }
+        });
+      }
       for (const module of this.modules) {
         if (!module.setup) continue;
         const cleanup = await module.setup({
@@ -240,6 +290,15 @@ export class Harmonia {
 
   private register(): void {
     for (const module of this.modules) {
+      for (const definition of module.views ?? []) {
+        if (!this.integrations.some((integration) => integration.name === definition.integration))
+          throw new Error(
+            `View ${definition.id} requires the ${definition.integration} integration`,
+          );
+        const key = `${definition.integration}:${definition.id}`;
+        if (this.viewDefinitions.has(key)) throw new Error(`Duplicate view: ${definition.id}`);
+        this.viewDefinitions.set(key, definition);
+      }
       for (const definition of module.commands ?? []) {
         const key = commandKey(definition);
         if (this.commands.has(key))
@@ -258,6 +317,9 @@ export class Harmonia {
   }
 
   private async dispatch(interaction: Interaction): Promise<void> {
+    for (const runtime of this.runtimes.values()) {
+      if (await runtime.dispatch(interaction)) return;
+    }
     if (interaction.isAutocomplete()) return this.dispatchAutocomplete(interaction);
     if (interaction.isChatInputCommand()) return this.dispatchSlashCommand(interaction);
     if (interaction.isUserContextMenuCommand()) return this.dispatchUserCommand(interaction);
@@ -661,7 +723,34 @@ export class Harmonia {
       definition: ComponentOpener<Options, Result>,
       options: NoInfer<Options>,
     ) => definition.open({ ...options, ownerId: interaction.user.id });
-    return { interaction, make, open, ...extra };
+    const mount: BoundMount = (definition, state, options) => {
+      if (!interaction.isRepliable()) throw new Error("This interaction cannot mount a view");
+      return this.mountView(definition, state, options ?? {}, { interaction });
+    };
+    return { interaction, make, open, mount, ...extra };
+  }
+
+  private viewRuntime(definition: AnyViewDefinition): IntegrationRuntime {
+    if (this.viewDefinitions.get(`${definition.integration}:${definition.id}`) !== definition)
+      throw new Error(`Register ${definition.id} in module.views before using it`);
+    const runtime = this.runtimes.get(definition.integration);
+    if (!runtime) throw new Error("Attach Harmonia before using views");
+    return runtime;
+  }
+
+  private async mountView<Definition extends AnyViewDefinition>(
+    definition: Definition,
+    state: InitialViewState<Definition>,
+    options: ViewMountOptions,
+    context: ViewMountContext,
+  ): Promise<ViewHandle<Definition>> {
+    // SAFETY: the runtime is selected by the registered definition's integration and owns its handle.
+    return (await this.viewRuntime(definition).mount(
+      definition,
+      state,
+      options,
+      context,
+    )) as ViewHandle<Definition>;
   }
 
   private async runGuards<
@@ -703,6 +792,14 @@ export class Harmonia {
     policy: ResponsePolicy,
   ): Promise<void> {
     if (response === undefined) return;
+    if (isViewResponse(response)) {
+      await this.mountView(response.definition, response.state, response.options, {
+        interaction,
+        ephemeral: policy.ephemeral,
+        update: policy.update,
+      });
+      return;
+    }
     if (isModalResponse(response)) {
       if (!("showModal" in interaction)) throw new Error("This interaction cannot open a modal");
       await interaction.showModal(response);
