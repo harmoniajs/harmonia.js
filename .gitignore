@@ -2,6 +2,7 @@ node_modules/
 dist/
 .astro/
 .next/
+apps/docs/.source/
 out/
 next-env.d.ts
 *.tgz
