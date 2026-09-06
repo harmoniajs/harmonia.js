@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { DatabaseSync } from "node:sqlite";
 
 import { createFileStore } from "harmonia.js/stores/file";
 
@@ -17,6 +18,7 @@ async function holdWriteLock(marker, durationMs) {
     database.exec("BEGIN IMMEDIATE");
     await writeFile(process.argv[2], "ready");
     await new Promise(resolve => setTimeout(resolve, Number(process.argv[3])));
+    await writeFile(process.argv[2], String(Date.now()));
     database.exec("COMMIT");
     database.close();
   `;
@@ -65,8 +67,19 @@ try {
 
   const setLock = await holdWriteLock(setMarker, 150);
   await store.set("delayed", "value", 25);
+  const completedAt = Date.now();
   assert.equal(await exitCode(setLock), 0);
-  assert.equal(await store.get("delayed"), "value");
+  const releasedAt = Number(await readFile(setMarker, "utf8"));
+  const database = new DatabaseSync(file);
+  try {
+    const row = database
+      .prepare('SELECT "expires_at" FROM "harmonia_state" WHERE "key" = ?')
+      .get("delayed");
+    assert.ok(row.expires_at >= releasedAt + 25);
+    assert.ok(row.expires_at <= completedAt + 25);
+  } finally {
+    database.close();
+  }
 
   const takeLifetimeMs = 1_000;
   await store.set("expiring", "value", takeLifetimeMs);

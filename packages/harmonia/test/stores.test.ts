@@ -61,6 +61,7 @@ async function holdWriteLock(
     database.exec("BEGIN IMMEDIATE");
     await Bun.write(process.argv[2], "ready");
     await Bun.sleep(Number(process.argv[3]));
+    await Bun.write(process.argv[2], String(Date.now()));
     database.exec("COMMIT");
     database.close();
   `;
@@ -194,10 +195,16 @@ describe("file state store", () => {
     try {
       const setLock = await holdWriteLock(path, join(directory, "set-ready"), 150);
       await store.set("delayed", "value", 25);
+      const completedAt = Date.now();
       expect(await setLock.exited).toBe(0);
-      expect(await store.get("delayed")).toBe("value");
-      await Bun.sleep(30);
-      expect(await store.get("delayed")).toBeNull();
+      const releasedAt = Number(await Bun.file(join(directory, "set-ready")).text());
+      using database = new DatabaseSync(path);
+      const row = database
+        .prepare('SELECT "expires_at" FROM "harmonia_state" WHERE "key" = ?')
+        .get("delayed");
+      // Inspect the saved deadline: the value can expire while the child process exits.
+      expect(row?.expires_at).toBeGreaterThanOrEqual(releasedAt + 25);
+      expect(row?.expires_at).toBeLessThanOrEqual(completedAt + 25);
 
       const takeLifetimeMs = 1_000;
       await store.set("expiring", "value", takeLifetimeMs);
