@@ -1,5 +1,7 @@
 import { createMDX } from "fumadocs-mdx/next";
 
+process.env.NEXT_TELEMETRY_DISABLED = "1";
+
 const withMDX = createMDX();
 
 /** @type {import("next").NextConfig} */
