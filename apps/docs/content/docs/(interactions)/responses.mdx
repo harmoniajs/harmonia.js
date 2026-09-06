@@ -1,0 +1,239 @@
+---
+title: Responses
+description: Send replies, defer slow work, update messages, and handle errors.
+---
+
+Return a value from your handler to send a response. Harmonia chooses the Discord.js response method based on whether the interaction has already been answered or deferred.
+
+## Send a reply
+
+Return a string for a text reply:
+
+```ts title="modules/replies.ts"
+import { command, defineModule, ephemeral } from "harmonia.js";
+
+const ping = command({
+  name: "ping",
+  description: "Check that the bot is responding",
+  run() {
+    return "Pong";
+  },
+});
+
+export default defineModule({
+  name: "replies",
+  commands: [ping],
+});
+```
+
+Add this module to your [Harmonia application](../application) and [deploy its command](../deployment). If you already use the Quickstart's `/ping` command, replace its module with this one.
+
+To send a Discord.js reply payload, replace `ping`'s `run` method with:
+
+```ts
+run() {
+  return {
+    content: "Pong",
+    allowedMentions: { parse: [] },
+  };
+}
+```
+
+If the handler returns `undefined`, Harmonia sends nothing. Use this when you have already sent the response through Discord.js.
+
+## Send a private reply
+
+Set `ephemeral: true` on a command or component when its replies should be visible only to the user who triggered it.
+
+Replace `ping` with:
+
+```ts
+const ping = command({
+  name: "ping",
+  description: "Check that the bot is responding",
+  ephemeral: true,
+  run() {
+    return "Pong";
+  },
+});
+```
+
+To make an individual response private, wrap it in `ephemeral()`:
+
+```ts
+run() {
+  return ephemeral("Only you can see this.");
+}
+```
+
+Use this as a replacement for `ping`'s `run` method.
+
+If you defer a reply, choose whether it is private when you defer it. Returning `ephemeral()` later cannot make an already deferred public reply private.
+
+## Defer a response
+
+Discord requires an initial response within three seconds. If a guard or handler needs more time, set `defer: true`.
+
+Harmonia acknowledges the interaction before reading command options and running guards. When your handler returns, Harmonia sends the result with `editReply()`.
+
+This module defers while it fetches server information:
+
+```ts title="modules/server-info.ts"
+import { command, defineModule } from "harmonia.js";
+
+const serverInfo = command({
+  name: "server-info",
+  description: "Look up the current server",
+  defer: true,
+  ephemeral: true,
+  async run({ interaction }) {
+    if (!interaction.inGuild()) return "This command only works in a server.";
+
+    const guild = await interaction.client.guilds.fetch(interaction.guildId);
+    const owner = await guild.fetchOwner();
+    return `${guild.name} is owned by ${owner.user.username}.`;
+  },
+});
+
+export default defineModule({
+  name: "server-info",
+  commands: [serverInfo],
+});
+```
+
+Add this module to your application and deploy its command. Run `/server-info` in a server to try it.
+
+With automatic deferral, guards run after the initial response. A guard that denies the interaction must return a response to finish that deferred reply.
+
+If your code needs to decide how to respond first, defer manually instead. See [use Discord.js directly](#use-discordjs-directly).
+
+## Update a component's message
+
+Set `update: true` on a button or select menu to edit its message instead of sending a new reply.
+
+This module sends a button that replaces its message when clicked:
+
+```ts title="modules/confirmations.ts"
+import { button, command, defineModule, ui } from "harmonia.js";
+
+const confirm = button({
+  id: "confirm",
+  update: true,
+  consume: "once",
+  run() {
+    return { content: "Confirmed.", components: [] };
+  },
+});
+
+const confirmation = command({
+  name: "confirm",
+  description: "Try a confirmation button",
+  async run({ make }) {
+    const button = await make(confirm, {
+      label: "Confirm",
+      style: "success",
+    });
+
+    return {
+      content: "Ready to continue?",
+      components: [ui.row(button)],
+    };
+  },
+});
+
+export default defineModule({
+  name: "confirmations",
+  commands: [confirmation],
+  components: [confirm],
+});
+```
+
+Add this module to your application and deploy its command. Run `/confirm`, then click **Confirm**. Harmonia replaces the message text and removes the button.
+
+For buttons and select menus, these settings determine how Harmonia responds:
+
+| Settings                         | Discord.js methods                  |
+| -------------------------------- | ----------------------------------- |
+| `update: true`                   | `update()`                          |
+| `update: true` and `defer: true` | `deferUpdate()`, then `editReply()` |
+| `defer: true` without `update`   | `deferReply()`, then `editReply()`  |
+
+Do not combine `update: true` with `ephemeral: true`. Harmonia rejects that combination.
+
+Automatic message updates apply to buttons and select menus, not modal submissions.
+
+## Use Discord.js directly
+
+You can call Discord.js response methods from your handler.
+
+In `modules/server-info.ts`, import `MessageFlags` from `discord.js`, remove `defer: true`, and replace `serverInfo`'s `run` method with:
+
+```ts
+async run({ interaction }) {
+  if (!interaction.inGuild()) return "This command only works in a server.";
+
+  await interaction.deferReply({
+    flags: MessageFlags.Ephemeral,
+  });
+
+  const guild = await interaction.client.guilds.fetch(interaction.guildId);
+  const owner = await guild.fetchOwner();
+  return `${guild.name} is owned by ${owner.user.username}.`;
+}
+```
+
+Harmonia uses `editReply()` for the returned value because the interaction is deferred.
+
+If you reply directly without deferring, a returned value becomes a follow-up message. If your code has already sent everything, return nothing.
+
+## Open a modal
+
+Return `open()` from a command, button, or select-menu handler to display a modal.
+
+The modal must be the first response. Do not reply or defer before opening it, and do not enable automatic deferral on the command or component that opens it.
+
+See [modals](../modals) for a complete example.
+
+## Handle errors
+
+Add `onError` to a command or component to handle errors from its guards or handler.
+
+For example, add `ephemeral` to the Harmonia imports in `modules/server-info.ts`, then add this method to the `serverInfo` definition:
+
+```ts
+onError() {
+  return ephemeral("Could not load the server information. Try again later.");
+}
+```
+
+Harmonia tries error handlers in this order:
+
+1. The command or component's `onError`.
+2. The module's `onError`.
+3. The application's `onError`.
+
+Return a response to handle the error. If an error handler returns nothing, Harmonia tries the next one. An error handler can also stop the chain by acknowledging an interaction that had not yet been acknowledged.
+
+If an error handler throws, Harmonia logs that failure and passes the original error to the next handler.
+
+If no handler handles the error, Harmonia logs it and attempts to send `Something went wrong.`
+
+### Error-handler values
+
+A command or component's `onError` receives `error` and the values prepared for its handler. It does not receive values added by guards.
+
+If Harmonia cannot prepare those values—for example, if stored component state fails validation—it skips the command or component's `onError` and starts with the module's error handler.
+
+Module and application error handlers receive `error`, `interaction`, and `module`.
+
+### Error replies
+
+Error-handler responses do not inherit the command or component's `ephemeral` or `update` settings. Use `ephemeral()` when an error reply should be private.
+
+If the interaction is already deferred, its privacy was set when it was deferred.
+
+### Errors outside interactions
+
+These error handlers do not handle failures during setup, cleanup, or command deployment. They also do not handle failures while Harmonia sends the final response.
+
+Handle setup, cleanup, and deployment failures in the code that calls those operations.

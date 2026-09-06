@@ -1,0 +1,157 @@
+---
+title: Define commands
+description: Define slash commands, subcommands, groups, and context-menu commands.
+---
+
+Define a command with `command()`, `userCommand()`, or `messageCommand()`. Then add it to a module. Harmonia calls the command's handler when a user runs it.
+
+## Define a slash command
+
+Use `command()` to define a slash command. Set its name, description, and options. Add a `run` function to handle the command.
+
+```ts title="modules/greetings.ts"
+import { command, defineModule, option } from "harmonia.js";
+
+const greet = command({
+  name: "greet",
+  description: "Greet someone",
+  options: {
+    user: option.user("Who to greet").optional(),
+    greeting: option
+      .string("What to say", {
+        choices: [
+          { name: "Hello", value: "Hello" },
+          { name: "Hi", value: "Hi" },
+        ],
+      })
+      .default("Hello"),
+  },
+  run({ interaction, options }) {
+    const user = options.user ?? interaction.user;
+    return `${options.greeting}, ${user.username}!`;
+  },
+});
+
+export default defineModule({
+  name: "greetings",
+  commands: [greet],
+});
+```
+
+Add this module to your [Harmonia application](../application), then [deploy its command](../deployment). Run `/greet` to try it.
+
+Read option values from `options` in your handler. In this example, `options.user` is a Discord.js user or `undefined`. `options.greeting` is a `string` and defaults to `"Hello"`.
+
+See [options and autocomplete](../options) to configure inputs and suggestions.
+
+## Define subcommands and groups
+
+Add subcommands to the root command's `commands` array. To group subcommands, use `command.group()` and add the group to the root command's `groups` array.
+
+This module lets users browse a small list of help topics:
+
+```ts title="modules/help.ts"
+import { command, defineModule, option } from "harmonia.js";
+
+const topics = new Map([
+  ["commands", "Type / to see available commands."],
+  ["buttons", "Click a button below a message to use it."],
+]);
+
+const list = command({
+  name: "list",
+  description: "List help topics",
+  run() {
+    return [...topics.keys()].join(", ");
+  },
+});
+
+const show = command({
+  name: "show",
+  description: "Show a help topic",
+  options: {
+    name: option.string("Topic name"),
+  },
+  run({ options }) {
+    return topics.get(options.name) ?? "That topic was not found.";
+  },
+});
+
+const topic = command.group({
+  name: "topic",
+  description: "Read help topics",
+  commands: [show],
+});
+
+const help = command({
+  name: "help",
+  description: "Get help with the bot",
+  commands: [list],
+  groups: [topic],
+});
+
+export default defineModule({
+  name: "help",
+  commands: [help],
+});
+```
+
+This example defines two commands:
+
+- `/help list`
+- `/help topic show name:commands`
+
+The root command and group organize the subcommands. They do not have handlers. Set options, guards, and response settings on each subcommand.
+
+## Define context-menu commands
+
+Context-menu commands act on a user or message selected in Discord. Use `userCommand()` for users and `messageCommand()` for messages.
+
+Your handler receives the selected user or message as `target`:
+
+```ts title="modules/context.ts"
+import { defineModule, messageCommand, userCommand } from "harmonia.js";
+
+const inspectUser = userCommand({
+  name: "Inspect user",
+  run({ target }) {
+    return `Selected ${target.username}`;
+  },
+});
+
+const quoteMessage = messageCommand({
+  name: "Quote message",
+  run({ target }) {
+    return target.content || "This message has no text.";
+  },
+});
+
+export default defineModule({
+  name: "context",
+  commands: [inspectUser, quoteMessage],
+});
+```
+
+Context-menu commands support guards, deferred replies, ephemeral replies, and error handlers. They do not accept slash-command options.
+
+## Add the modules to your application
+
+Each example registers its commands in one module. To run all three examples, use this application:
+
+```ts title="app.ts"
+import { Harmonia } from "harmonia.js";
+import { createMemoryStore } from "harmonia.js/stores/memory";
+
+import context from "./modules/context";
+import greetings from "./modules/greetings";
+import help from "./modules/help";
+
+export const app = new Harmonia({
+  modules: [greetings, help, context],
+  state: createMemoryStore(),
+});
+```
+
+Follow the [quickstart](../quickstart) to attach the application to Discord.js and start the bot. [Deploy your commands](../deployment) before trying them in Discord.
+
+Use [guards](../guards) to check access before a command runs. See [responses](../responses) to configure replies.

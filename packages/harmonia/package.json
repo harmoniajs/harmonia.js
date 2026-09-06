@@ -1,0 +1,63 @@
+{
+  "name": "harmonia.js",
+  "version": "0.0.2",
+  "description": "A typed Discord.js framework for commands, components, and interactions",
+  "keywords": [
+    "discord",
+    "discord.js",
+    "framework",
+    "typescript"
+  ],
+  "license": "MIT",
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/esm/index.js"
+    },
+    "./deployment": {
+      "types": "./dist/types/deployment.d.ts",
+      "import": "./dist/esm/deployment.js"
+    },
+    "./stores/memory": {
+      "types": "./dist/types/stores/memory.d.ts",
+      "import": "./dist/esm/stores/memory.js"
+    },
+    "./stores/file": {
+      "types": "./dist/types/stores/file.d.ts",
+      "import": "./dist/esm/stores/file.js"
+    },
+    "./stores/memcached": {
+      "types": "./dist/types/stores/memcached.d.ts",
+      "import": "./dist/esm/stores/memcached.js"
+    },
+    "./stores/redis": {
+      "types": "./dist/types/stores/redis.d.ts",
+      "import": "./dist/esm/stores/redis.js"
+    }
+  },
+  "scripts": {
+    "build": "bun run script/build.ts",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "bun run build"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "1.1.0"
+  },
+  "devDependencies": {
+    "discord.js": "14.22.1"
+  },
+  "peerDependencies": {
+    "discord.js": "^14.22.1"
+  },
+  "engines": {
+    "node": ">=24.15"
+  }
+}

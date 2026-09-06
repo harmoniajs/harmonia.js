@@ -1,0 +1,106 @@
+---
+title: Component state
+description: Store component data, set expiry, and limit components to one use.
+---
+
+Component state holds the data your handler needs when someone uses a button, select menu, or modal. Define a `state` schema on the component, then pass the data when you call `make()` or `open()`.
+
+Use any validator that supports [Standard Schema](https://standardschema.dev/). Harmonia does not require a validator-specific adapter. These examples use Zod.
+
+## Transform stored values
+
+Pass the schema's input type when you create an instance. Your handler receives the schema's output type.
+
+For example, store a date as a string and convert it to a `Date` for the handler:
+
+```ts title="modules/dates.ts"
+import { button, command, defineModule, ui } from "harmonia.js";
+import { z } from "zod";
+
+const showDate = button({
+  id: "show-date",
+  state: z.object({
+    date: z.iso.datetime().transform((value) => new Date(value)),
+  }),
+  run({ state }) {
+    return `The date is ${state.date.toUTCString()}.`;
+  },
+});
+
+const date = command({
+  name: "show-date",
+  description: "Create a button that remembers the current date",
+  async run({ make }) {
+    const button = await make(showDate, {
+      label: "Show date",
+      state: { date: new Date().toISOString() },
+    });
+
+    return { components: [ui.row(button)] };
+  },
+});
+
+export default defineModule({
+  name: "dates",
+  commands: [date],
+  components: [showDate],
+});
+```
+
+Harmonia stores the string. The handler receives a `Date`.
+
+Add this module to your application as shown in [Define components](../components#add-the-module-to-your-application). Deploy the command and run `/show-date`. Clicking the button displays the date stored when the command ran.
+
+## How Harmonia stores state
+
+When you create an instance, Harmonia:
+
+1. Converts the state to JSON and parses it back.
+2. Validates that value with your schema.
+3. Saves the JSON value in your state store.
+
+When someone uses the instance, Harmonia validates the stored value again. It passes the schema's output to your handler.
+
+The value must pass validation after JSON conversion. For example, JSON converts a `Date` to a string, so use a string schema with a transform if your handler needs a `Date`.
+
+Harmonia does not encrypt component state. Do not store secrets in it.
+
+See [state stores](../stores) to choose where instances are stored and whether they survive a restart.
+
+## Set an expiry
+
+Add `lifetime` to the `showDate` definition above. The default is 24 hours.
+
+| Value                                | Meaning                                                            |
+| ------------------------------------ | ------------------------------------------------------------------ |
+| `30000`                              | Expire after 30,000 milliseconds.                                  |
+| `"30s"`, `"10m"`, `"24h"`, or `"7d"` | Expire after the given number of seconds, minutes, hours, or days. |
+| `null`                               | Do not expire automatically.                                       |
+
+The lifetime starts when you create the instance. You cannot override it in a `make()` or `open()` call.
+
+## Limit an instance to one use
+
+By default, an instance can be used until it expires. To allow only one use, add `consume: "once"` to the `showDate` definition above.
+
+Harmonia checks ownership, validates the data, and runs guards before consuming the instance. It then removes the instance from the store before calling your handler.
+
+Only one interaction can consume the instance. If the handler fails, the instance stays consumed. Use this setting when you want to allow one attempt, rather than retries until an action succeeds.
+
+Set `consume: "many"` or omit `consume` to allow repeated use.
+
+## Handle unavailable components
+
+Harmonia responds with `This interaction is no longer available.` when:
+
+- The stored instance is missing, expired, or already consumed.
+- Someone other than the owner tries to use it.
+- The stored record is malformed.
+- The definition is no longer registered.
+- The interaction type does not match the definition.
+
+Harmonia ignores custom IDs that do not belong to it.
+
+If the stored state fails schema validation, Harmonia deletes the instance and passes the error to the module's error handler, then the application's if needed. The component's `onError` does not receive state-validation errors.
+
+See [responses](../responses) for error handling.

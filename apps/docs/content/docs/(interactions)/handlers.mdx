@@ -1,0 +1,90 @@
+---
+title: Handler context
+description: Read interaction data, command options, component state, and guard values.
+---
+
+Harmonia passes an object to each handler. This object contains the Discord.js interaction and the values your handler needs.
+
+## Read handler values
+
+Every command and component handler receives:
+
+| Property      | What it provides                                                     |
+| ------------- | -------------------------------------------------------------------- |
+| `interaction` | The Discord.js interaction for that command or component             |
+| `make`        | A function that creates a button or select menu for the current user |
+| `open`        | A function that creates a modal for the current user                 |
+
+Other properties depend on what the handler handles:
+
+| Handler                 | Additional properties                                                     |
+| ----------------------- | ------------------------------------------------------------------------- |
+| Slash command           | `options`: Command option values                                          |
+| User or message command | `target`: The selected user or message                                    |
+| Component               | `state`: Stored data, or `undefined` if the component has no state schema |
+| Select menu             | `values`: The selected values                                             |
+| Modal                   | `fields`: The submitted text                                              |
+
+Select-menu and modal handlers also receive `state`.
+
+[Guards](../guards) can add values to the handler object. For example, a guard that returns `allow({ guild })` adds a `guild` property.
+
+## Use the context object
+
+You can read properties from the complete object:
+
+```ts title="modules/echo.ts"
+import { command, defineModule, option } from "harmonia.js";
+
+const echo = command({
+  name: "echo",
+  description: "Repeat your text",
+  options: {
+    query: option.string("Text to repeat"),
+  },
+  run(ctx) {
+    return {
+      content: `${ctx.interaction.user.username}: ${ctx.options.query}`,
+      allowedMentions: { parse: [] },
+    };
+  },
+});
+
+export default defineModule({
+  name: "echo",
+  commands: [echo],
+});
+```
+
+Add this module to your [Harmonia application](../application) and [deploy its command](../deployment). Run `/echo` with some text to try it.
+
+To read only the properties you need, replace `echo`'s `run` method with:
+
+```ts
+run({ interaction, options }) {
+  return {
+    content: `${interaction.user.username}: ${options.query}`,
+    allowedMentions: { parse: [] },
+  };
+}
+```
+
+TypeScript infers the same types in both versions.
+
+## Read autocomplete values
+
+Autocomplete handlers receive:
+
+- `interaction`: The Discord.js autocomplete interaction.
+- `value`: What the user has entered in the option they are editing.
+- `options`: The option values Discord has sent so far. Some values might be missing.
+
+See [options and autocomplete](../options#add-autocomplete) for a complete example.
+
+## Read error-handler values
+
+A command or component's `onError` receives `error` and the values prepared for that handler. It does not receive values added by guards.
+
+Module and application error handlers receive `error`, `interaction`, and `module`. They do not receive command options, component state, or guard values.
+
+See [responses](../responses#handle-errors) for when these handlers run and how to respond.

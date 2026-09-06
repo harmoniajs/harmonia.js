@@ -1,0 +1,5 @@
+{
+  "title": "Handling interactions",
+  "defaultOpen": false,
+  "pages": ["handlers", "guards", "responses"]
+}

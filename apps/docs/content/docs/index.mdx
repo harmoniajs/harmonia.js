@@ -1,0 +1,31 @@
+---
+title: Introduction
+description: Add typed commands and stateful components to a Discord.js application.
+---
+
+Harmonia helps you build Discord interactions with Discord.js and TypeScript. You define commands and components, group them into modules, and attach one `Harmonia` application to your Discord.js client.
+
+You keep direct access to Discord.js. Harmonia does not create your client, log it in, or decide how the rest of your bot works. It routes interactions to your handlers and manages the response details around them.
+
+## What you can build
+
+<Cards>
+  <Card title="Commands" href="./commands">
+    Define slash commands, context-menu commands, subcommands, and typed options.
+  </Card>
+  <Card title="Components" href="./components">
+    Create buttons, select menus, and modals with persisted state, ownership, and expiry.
+  </Card>
+  <Card title="Guards" href="./guards">
+    Check access and load typed values before commands and components run.
+  </Card>
+  <Card title="Responses" href="./responses">
+    Return strings or Discord.js payloads while Harmonia handles replies, updates, and deferral.
+  </Card>
+</Cards>
+
+## How Harmonia fits into your application
+
+You own the Discord.js client, deployment environment, database, and process lifecycle. Modules receive your client during setup, so you can register ordinary Discord.js event listeners alongside Harmonia handlers.
+
+Follow the [quickstart](./quickstart) to create and deploy your first command.

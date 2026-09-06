@@ -1,0 +1,101 @@
+---
+title: Modals
+description: Open forms and read the text users submit.
+---
+
+Use a modal to ask users for text. Define its title, fields, and submission handler with `modal()`.
+
+## Define a modal
+
+```ts title="modules/feedback.ts"
+import { command, defineModule, field, modal } from "harmonia.js";
+
+const feedback = modal({
+  id: "feedback",
+  title: "Share feedback",
+  ephemeral: true,
+  fields: {
+    topic: field.text("Topic", { maxLength: 100 }),
+    details: field
+      .paragraph("What would you like to tell us?", {
+        maxLength: 2000,
+        placeholder: "Include examples if you have them.",
+      })
+      .optional(),
+  },
+  run({ fields }) {
+    return {
+      content: [`Topic: ${fields.topic}`, fields.details ?? "No details provided."].join("\n"),
+      allowedMentions: { parse: [] },
+    };
+  },
+});
+
+const sendFeedback = command({
+  name: "feedback",
+  description: "Open the feedback form",
+  run({ open }) {
+    return open(feedback, {});
+  },
+});
+
+export default defineModule({
+  name: "feedback",
+  commands: [sendFeedback],
+  components: [feedback],
+});
+```
+
+The handler runs when the user submits the form. Read submitted values from `fields` using the keys in your definition.
+
+Add this module to your application as shown in [Define components](../components#add-the-module-to-your-application), then deploy its command. Run `/feedback` to open the form. Submitting it sends your entered text back as a private reply.
+
+## Configure fields
+
+Use `field.text()` for a single-line input. Use `field.paragraph()` for multiline text.
+
+Fields are required by default. Call `.optional()` to let the user leave a field empty. Your handler receives `undefined` for an empty optional field.
+
+Both functions accept these settings:
+
+| Setting       | Purpose                             |
+| ------------- | ----------------------------------- |
+| `minLength`   | Minimum text length                 |
+| `maxLength`   | Maximum text length                 |
+| `placeholder` | Hint shown when the field is empty  |
+| `value`       | Initial text that the user can edit |
+| `customId`    | Field ID sent to Discord            |
+
+By default, Harmonia uses the field's object key as its custom ID. Setting `customId` does not change the key your handler reads.
+
+## Open a modal from a handler
+
+Return `open()` from a command, button, or select-menu handler, as `sendFeedback` does above.
+
+The `open` function assigns the current user as the owner. Harmonia shows the form when the handler returns its result.
+
+Opening a modal must be the first response to the interaction. Do not reply or defer before opening it. Do not set `defer: true` on the command or component that opens the modal.
+
+## Open a modal directly
+
+To open the same modal through Discord.js, replace `sendFeedback`'s `run` method with:
+
+```ts
+async run({ interaction }) {
+  const form = await feedback.open({
+    ownerId: interaction.user.id,
+  });
+
+  await interaction.showModal(form);
+}
+```
+
+The definition's `open()` method creates and stores the instance. It returns the modal data; it does not display the form by itself.
+
+## Store data with a modal
+
+Add a `state` schema when the submission handler needs data that is not part of the form. Pass that data when you call `open()`.
+
+Your handler receives stored data as `state` and submitted text as `fields`.
+
+See [component state](../component-state) for schemas, expiry, and one-use instances.

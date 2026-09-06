@@ -1,0 +1,5 @@
+{
+  "title": "Application",
+  "defaultOpen": false,
+  "pages": ["application", "modules"]
+}

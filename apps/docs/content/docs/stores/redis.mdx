@@ -1,0 +1,115 @@
+---
+title: Redis
+description: Share component instances between bot processes.
+---
+
+Use Redis when multiple bot processes need access to the same component instances.
+
+Instances can survive bot restarts. Whether they survive a Redis restart depends on your Redis persistence settings.
+
+## Before you begin
+
+You need:
+
+- Redis 6.2 or later, or a compatible server that supports `GETDEL`.
+- Access to the `GET`, `SET`, `DEL`, and `GETDEL` commands.
+- A Redis connection URL in `REDIS_URL`.
+
+This example uses ioredis. Install it with your package manager:
+
+```package-install
+ioredis
+```
+
+Create `modules/greetings.ts` from [Define components](../../components#create-a-command-with-a-button).
+
+## Create the application
+
+```ts title="app.ts"
+import { Harmonia } from "harmonia.js";
+import { createRedisStore } from "harmonia.js/stores/redis";
+import { Redis } from "ioredis";
+
+import greetings from "./modules/greetings";
+
+const url = process.env.REDIS_URL;
+if (!url) throw new Error("Set REDIS_URL to your Redis connection URL.");
+
+const redis = new Redis(url, { lazyConnect: true });
+redis.on("error", (error) => {
+  console.error("Redis connection failed", error);
+});
+
+export const app = new Harmonia({
+  modules: [greetings],
+  state: createRedisStore(redis),
+});
+
+export async function connectState() {
+  await redis.connect();
+}
+
+export async function closeState() {
+  await redis.quit();
+}
+```
+
+`lazyConnect: true` delays the connection until `connectState()` runs. Your deployment script can import `app` without connecting to Redis.
+
+## Connect before starting the bot
+
+Connect Redis before attaching Harmonia. Detach Harmonia before closing Redis:
+
+```ts title="bot.ts"
+import { Client, GatewayIntentBits } from "discord.js";
+
+import { app, closeState, connectState } from "./app";
+
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds],
+});
+
+await connectState();
+const detach = await app.attach(client);
+
+process.once("SIGTERM", async () => {
+  try {
+    await detach();
+  } finally {
+    client.destroy();
+    await closeState();
+  }
+});
+
+await client.login(process.env.DISCORD_TOKEN!);
+```
+
+[Deploy the command](../../deployment) and run `/hello`. Restart the bot, then click the original button. It keeps working while Redis retains the instance and the component definition still accepts it.
+
+For shared state, connect every bot process to the same Redis database and register the same component definitions.
+
+## Use another Redis client
+
+`createRedisStore()` accepts clients with these methods:
+
+```ts
+interface RedisStoreClient {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string): Promise<string | null>;
+  set(key: string, value: string, expiration: "PX", lifetimeMs: number): Promise<string | null>;
+  del(key: string): Promise<number>;
+  getdel(key: string): Promise<string | null>;
+}
+```
+
+The method names and arguments matter. Harmonia calls lowercase `getdel()` and passes expiry as `set(key, value, "PX", lifetimeMs)`.
+
+ioredis matches this interface. For clients with different method names or arguments, write a wrapper that implements `RedisStoreClient`.
+
+## Expiry and one-use components
+
+Harmonia uses Redis expiry for component lifetimes. An instance with no expiry is written without an expiry option.
+
+For one-use components, `GETDEL` returns and deletes the value in one operation. Harmonia does not use a Lua script.
+
+See [Choose a state store](../#how-one-use-components-work) for what happens if an operation fails after the instance is consumed.

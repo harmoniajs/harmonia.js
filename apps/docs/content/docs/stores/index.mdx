@@ -1,0 +1,61 @@
+---
+title: Choose a state store
+description: Choose where Harmonia saves component instances.
+---
+
+A state store saves the data Harmonia needs when someone uses a button, select menu, or modal. This includes the component definition ID, ownership settings, and state you provide.
+
+Every Harmonia application needs a state store, even if it currently contains only commands.
+
+## Choose a store
+
+| Store                    | When to use it                                                   | What happens to the data                                         |
+| ------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [Memory](./memory)       | Development, tests, or a single bot process                      | Lost when the process exits                                      |
+| [File](./file)           | A bot that needs local storage across restarts                   | Saved in a SQLite database                                       |
+| [Redis](./redis)         | Multiple bot processes that need the same component data         | Stored in Redis; persistence depends on your Redis configuration |
+| [Memcached](./memcached) | Multiple bot processes where losing component data is acceptable | Stored in memory and may be evicted before expiry                |
+
+Start with Memory during development. Use File when you need buttons to keep working after a restart on the same machine. Use Redis when multiple machines or processes need access to the same instances.
+
+The store pages use the greeting-button module from [Define components](../components#create-a-command-with-a-button). This lets you test what happens to an existing button when you restart the bot.
+
+## Set component expiry
+
+Set `lifetime` on the component definition. Harmonia passes that lifetime to the store when it creates an instance.
+
+Changing stores does not change your component definitions. See [component state](../component-state) for expiry, validation, and one-use instances.
+
+## How one-use components work
+
+For a component with `consume: "once"`, Harmonia calls the store's `take()` method before running the handler.
+
+`take()` returns the stored value and removes it in one operation. If two interactions try to consume the same instance, only one receives the value.
+
+This does not guarantee that the handler finishes its work. The handler can fail after the instance has been removed. With a remote store, the connection can also fail after removal but before Harmonia receives the result.
+
+Use a queue or database transaction for work that must be retried until it succeeds.
+
+## Write a custom store
+
+Implement `StateStore` to use another storage system. The exported interface is:
+
+```ts
+interface StateStore {
+  get(key: string): Promise<string | null>;
+  set(key: string, value: string, lifetimeMs: number | null): Promise<void>;
+  delete(key: string): Promise<void>;
+  take(key: string): Promise<string | null>;
+}
+```
+
+Your implementation must follow these rules:
+
+- `get()` returns the stored value, or `null` if it is missing or expired.
+- `set()` replaces both the value and its expiry. `lifetimeMs` is a positive safe integer in milliseconds, or `null` for no expiry.
+- `delete()` removes the value.
+- `take()` returns and removes an unexpired value in one operation. It returns `null` if the value is missing or expired.
+
+If multiple processes share the store, enforce `take()` in the storage system. A JavaScript lock in one bot process cannot coordinate the others.
+
+Harmonia passes string values to the store and handles JSON conversion itself.

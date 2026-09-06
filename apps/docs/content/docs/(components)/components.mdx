@@ -1,0 +1,111 @@
+---
+title: Define components
+description: Define buttons, create them in handlers, and choose who can use them.
+---
+
+Define a component once, then create a new instance each time you need it. The definition contains the handler. Each instance has its own state, owner, and expiry.
+
+Use `make()` to create buttons and select menus. Use `open()` for [modals](../modals). Harmonia saves each instance in your state store and gives it a Discord custom ID.
+
+## Create a command with a button
+
+Define the button and the command that sends it in the same module:
+
+```ts title="modules/greetings.ts"
+import { button, command, defineModule, ui } from "harmonia.js";
+import { z } from "zod";
+
+const greeting = button({
+  id: "greeting",
+  state: z.object({ name: z.string() }),
+  ephemeral: true,
+  run({ state }) {
+    return `Hello, ${state.name}!`;
+  },
+});
+
+const hello = command({
+  name: "hello",
+  description: "Create a greeting button",
+  async run({ interaction, make }) {
+    const button = await make(greeting, {
+      label: "Say hello",
+      style: "primary",
+      state: { name: interaction.user.username },
+    });
+
+    return {
+      content: "Click the button for a greeting.",
+      components: [ui.row(button)],
+    };
+  },
+});
+
+export default defineModule({
+  name: "greetings",
+  commands: [hello],
+  components: [greeting],
+});
+```
+
+The module registers both handlers. `make(greeting, ...)` creates the button that the command sends. When the user clicks it, Harmonia calls the registered `greeting` handler.
+
+The `id` identifies the definition within your Harmonia application. Each component definition needs a unique ID.
+
+The `state` schema describes the data each instance stores. Your handler receives that data as `state`. Omit the schema if the component does not need stored data.
+
+This example uses Zod. Install it with your package manager. See [component state](../component-state) for other validators and storage behavior.
+
+## Add the module to your application
+
+```ts title="app.ts"
+import { Harmonia } from "harmonia.js";
+import { createMemoryStore } from "harmonia.js/stores/memory";
+
+import greetings from "./modules/greetings";
+
+export const app = new Harmonia({
+  modules: [greetings],
+  state: createMemoryStore(),
+});
+```
+
+Follow the [quickstart](../quickstart) to attach this application to Discord.js, deploy the command, and start the bot. Run `/hello`, then click **Say hello** to receive a private greeting.
+
+## Configure the button
+
+A button needs a `label`, an `emoji`, or both. Set `style` to `"primary"`, `"secondary"`, `"success"`, or `"danger"`. The default is `"secondary"`.
+
+Use [UI helpers](../ui) to arrange buttons and select menus in messages.
+
+## Choose who can use a component
+
+The handler's `make` and `open` functions assign the current user as the owner. Only that user can use the instance, even if other users can see it.
+
+To make the greeting button shared, replace the `make()` call in `hello.run()` with:
+
+```ts
+const button = await greeting.make({
+  shared: true,
+  label: "Greet everyone",
+  state: { name: "everyone" },
+});
+```
+
+Pass either `ownerId` or `shared: true`, not both. Shared components still run their [guards](../guards).
+
+To assign a specific owner instead, pass `ownerId: interaction.user.id` to `greeting.make()`.
+
+## Configure replies
+
+Set response options on the component definition:
+
+- `ephemeral: true`: Only the user who interacts with the component sees the reply.
+- `update: true`: For a button or select menu, edit the message containing it instead of sending a reply.
+- `defer: true`: Acknowledge the interaction before running the handler.
+
+Do not combine `update: true` with `ephemeral: true`. Harmonia rejects that combination when you create the definition.
+
+See [responses](../responses) for deferred replies, message updates, and error handling.
+
+Continue with [component state](../component-state), [select menus](../select-menus), or [modals](../modals).

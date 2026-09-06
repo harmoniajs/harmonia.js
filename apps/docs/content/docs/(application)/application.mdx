@@ -1,0 +1,80 @@
+---
+title: Set up a Harmonia application
+description: Create a Harmonia application, attach it to Discord.js, and shut it down.
+---
+
+A `Harmonia` application registers the commands and components from your modules, then routes Discord interactions to their handlers. You still control the Discord.js client, login, event listeners, and process lifecycle.
+
+## Create a Harmonia application
+
+This example uses `modules/core.ts` from the [quickstart](../quickstart#define-a-command). Add other feature modules to the same array.
+
+```ts title="app.ts"
+import { Harmonia } from "harmonia.js";
+import { createMemoryStore } from "harmonia.js/stores/memory";
+
+import core from "./modules/core";
+
+export const app = new Harmonia({
+  modules: [core],
+  state: createMemoryStore(),
+});
+```
+
+Every Harmonia application needs a state store. This example uses the memory store, which loses its data when the process exits and does not share data with other processes. See [state stores](../stores) for the available options.
+
+Creating the application does not connect to Discord or add listeners to a client. You can import it from tests and deployment scripts without opening a Discord connection.
+
+## Optional: Configure logging
+
+Harmonia does not write logs unless you provide a `logger` factory. To log to the console, replace the `app` declaration above with:
+
+```ts
+export const app = new Harmonia({
+  modules: [core],
+  state: createMemoryStore(),
+  logger: (name) => ({
+    debug: (data, message) => console.debug(name, message, data),
+    info: (data, message) => console.info(name, message, data),
+    warn: (data, message) => console.warn(name, message, data),
+    error: (data, message) => console.error(name, message, data),
+  }),
+});
+```
+
+Harmonia calls the factory with a module or route name. Each logger method receives a data object and an optional message.
+
+## Attach Harmonia to Discord.js
+
+Pass your Discord.js client to `attach()` before logging in:
+
+```ts title="bot.ts"
+import { Client, GatewayIntentBits } from "discord.js";
+
+import { app } from "./app";
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const detach = await app.attach(client);
+
+process.once("SIGTERM", async () => {
+  try {
+    await detach();
+  } finally {
+    client.destroy();
+  }
+});
+
+await client.login(process.env.DISCORD_TOKEN!);
+```
+
+`attach()` registers the interaction listener, runs module setup, and returns an asynchronous `detach` function.
+
+A Harmonia application can have only one active attachment. Call `detach()` before attaching it again.
+
+## Shut down the application
+
+The `SIGTERM` listener above calls `detach()` before destroying the Discord.js client. Use the same order in your own shutdown handler.
+
+Calling `detach()` more than once has no effect. The first call stops new Harmonia interactions and runs module cleanup in reverse setup order.
+
+Continue with [modules](../modules) to group routes and register other Discord.js listeners. See [deploy commands](../deployment) to publish your commands.

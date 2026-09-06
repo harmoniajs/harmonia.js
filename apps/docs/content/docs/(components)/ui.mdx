@@ -1,0 +1,106 @@
+---
+title: UI helpers
+description: Build embeds, rows, link buttons, and Components V2 messages.
+---
+
+The `ui` helpers return plain objects that you can use in Discord.js messages and Harmonia responses.
+
+## Create an embed
+
+This module defines a `/status` command that sends an embed:
+
+```ts title="modules/status.ts"
+import { command, defineModule, ui } from "harmonia.js";
+
+const status = command({
+  name: "status",
+  description: "Show the bot's status",
+  run() {
+    return {
+      embeds: [
+        ui.embed({
+          title: "Bot status",
+          description: "Ready to handle commands.",
+          color: "#57f287",
+          timestamp: new Date(),
+          footer: {
+            text: "Status check",
+          },
+        }),
+      ],
+    };
+  },
+});
+
+export default defineModule({
+  name: "status",
+  commands: [status],
+});
+```
+
+Add this module to your [Harmonia application](../application), deploy its command, and run `/status`.
+
+Use a six-digit hex color such as `"#57f287"`, or an integer from `0x000000` through `0xffffff`.
+
+The `timestamp` setting accepts a `Date` or a timestamp string. Use `thumbnail` for an image URL and `footer.iconUrl` for a footer icon URL.
+
+## Arrange buttons and select menus
+
+Use `ui.row()` to put components in an action row. To send two link buttons, replace `status`'s `run` method with:
+
+```ts
+run() {
+  const docs = ui.link({ label: "Documentation", url: "https://example.com/docs" });
+  const support = ui.link({ label: "Support", url: "https://example.com/support" });
+
+  return { components: [ui.row(docs, support)] };
+}
+```
+
+A row can contain one to five buttons or one select menu. You cannot mix buttons and select menus in the same row.
+
+Harmonia rejects empty rows and unsupported component types.
+
+See [define components](../components) to create buttons and [select menus](../select-menus) to create menus.
+
+## Create a link button
+
+Use `ui.link()` to open a URL, as shown above. Replace the example URLs with your own.
+
+Link buttons do not run a handler. They do not need a component definition or stored state.
+
+You can also set `emoji` or `disabled` on a link button.
+
+## Build a Components V2 message
+
+Components V2 lets you arrange text, images, and controls within a message. Use `ui.message()` to create the response and set Discord's Components V2 flag.
+
+Replace `status`'s `run` method with:
+
+```ts
+run({ interaction }) {
+  return ui.message(
+    ui.container(
+      { accentColor: "#23a559" },
+      "### Bot status",
+      ui.divider(),
+      ui.section(
+        "Ready to handle commands.",
+        ui.thumbnail(interaction.client.user.displayAvatarURL()),
+      ),
+      ui.row(
+        ui.link({
+          label: "Read the documentation",
+          url: "https://example.com/docs",
+        }),
+      ),
+    ),
+  );
+}
+```
+
+`ui.container()` converts strings into text-display components. Its settings accept `accentColor` and `spoiler`.
+
+`ui.section()` places one text block beside an accessory, such as a thumbnail or button.
+
+The helpers cover messages, containers, dividers, sections, thumbnails, rows, and links. For other component types, use Discord's component objects directly.

@@ -1,0 +1,84 @@
+---
+title: Modules
+description: Organize related routes, Discord.js listeners, and error handling.
+---
+
+A module groups commands and components that belong together. It can also register Discord.js listeners, apply shared guards, and handle errors from its routes.
+
+A module name labels its logs. It does not prefix command names or component IDs, so routes must still be unique across the Harmonia application.
+
+## Define a module
+
+Use `defineModule()` to create a module:
+
+```ts title="modules/servers.ts"
+import { Events, type Guild } from "discord.js";
+import { command, defineModule } from "harmonia.js";
+
+const serverCount = command({
+  name: "server-count",
+  description: "Show how many servers the bot has joined",
+  run({ interaction }) {
+    return `The bot is in ${interaction.client.guilds.cache.size} servers.`;
+  },
+});
+
+export default defineModule({
+  name: "servers",
+  commands: [serverCount],
+  setup({ client }) {
+    const logJoin = (guild: Guild) => {
+      console.info(`Joined ${guild.name}.`);
+    };
+
+    client.on(Events.GuildCreate, logJoin);
+    return () => {
+      client.off(Events.GuildCreate, logJoin);
+    };
+  },
+});
+```
+
+Add this module to your [Harmonia application](../application) and [deploy its command](../deployment). Run `/server-count` to see the current count. The listener logs servers the bot joins while it is running.
+
+Harmonia calls `setup()` when you attach the application to a Discord.js client. The function can be synchronous or asynchronous. Return a cleanup function to remove listeners and release other resources.
+
+Harmonia sets up modules in registration order and cleans them up in reverse order. If setup fails, `attach()` rejects and Harmonia cleans up the modules that already started.
+
+## Apply shared guards
+
+A module can run the same guards before each of its commands and components. See [guards](../guards) to configure module guards and understand how they affect handler types.
+
+## Handle module errors
+
+Add `onError()` to handle errors from any route in the module:
+
+```ts title="modules/server-info.ts"
+import { command, defineModule, ephemeral } from "harmonia.js";
+
+const serverInfo = command({
+  name: "server-info",
+  description: "Look up the current server",
+  defer: true,
+  ephemeral: true,
+  async run({ interaction }) {
+    if (!interaction.guildId) return "This command only works in a server.";
+
+    const guild = await interaction.client.guilds.fetch(interaction.guildId);
+    const owner = await guild.fetchOwner();
+    return `${guild.name} is owned by ${owner.user.username}.`;
+  },
+});
+
+export default defineModule({
+  name: "server-info",
+  commands: [serverInfo],
+  onError() {
+    return ephemeral("Could not load the server information. Try again later.");
+  },
+});
+```
+
+Harmonia tries the command or component's error handler first, followed by the module and application error handlers. Return a response to handle the error. If an error handler returns nothing, Harmonia tries the next one. An error handler can also stop the chain by acknowledging an interaction that had not yet been acknowledged.
+
+See [responses](../responses) for error-handler context and response behavior.

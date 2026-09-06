@@ -1,0 +1,119 @@
+---
+title: Quickstart
+description: Install harmonia.js and deploy a slash command with Discord.js.
+---
+
+In this quickstart, you create a `/ping` command, attach Harmonia to a Discord.js client, and deploy the command to Discord.
+
+## Before you begin
+
+You need:
+
+- Discord.js 14.22 or later.
+- Node.js 24.15 or later.
+- Bun 1.4 or later to run the TypeScript examples.
+- A Discord application and bot token.
+
+The examples use these environment variables:
+
+- `DISCORD_APPLICATION_ID`: Your Discord application ID.
+- `DISCORD_TOKEN`: Your bot token.
+- `DISCORD_DEV_GUILD_ID`: The ID of the server where you test the command.
+
+## Install the packages
+
+```package-install
+harmonia.js discord.js
+```
+
+## Define a command
+
+```ts title="modules/core.ts"
+import { command, defineModule } from "harmonia.js";
+
+const ping = command({
+  name: "ping",
+  description: "Measure round-trip latency",
+  run({ interaction }) {
+    return `Pong: ${interaction.client.ws.ping}ms`;
+  },
+});
+
+export default defineModule({
+  name: "core",
+  commands: [ping],
+});
+```
+
+A handler can return a string or a Discord.js response payload. Return `undefined` if the handler sends the response through Discord.js directly.
+
+## Create the Harmonia application
+
+```ts title="app.ts"
+import { Harmonia } from "harmonia.js";
+import { createMemoryStore } from "harmonia.js/stores/memory";
+
+import core from "./modules/core";
+
+export const app = new Harmonia({
+  modules: [core],
+  state: createMemoryStore(),
+});
+```
+
+Every Harmonia application needs a state store. Components use the store to persist data for buttons, select menus, and modals.
+
+## Attach Harmonia to Discord.js
+
+```ts title="bot.ts"
+import { Client, GatewayIntentBits } from "discord.js";
+
+import { app } from "./app";
+
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const detach = await app.attach(client);
+
+await client.login(process.env.DISCORD_TOKEN!);
+
+process.once("SIGTERM", async () => {
+  await detach();
+  client.destroy();
+});
+```
+
+`attach()` registers the interaction listener and runs module setup. The returned function stops interaction routing and runs module cleanup.
+
+## Deploy the command
+
+Attaching Harmonia does not publish commands to Discord. Create a separate deployment script:
+
+```ts title="deploy.ts"
+import { deployCommands } from "harmonia.js/deployment";
+
+import { app } from "./app";
+
+await deployCommands({
+  app,
+  applicationId: process.env.DISCORD_APPLICATION_ID!,
+  token: process.env.DISCORD_TOKEN!,
+  scope: {
+    guildId: process.env.DISCORD_DEV_GUILD_ID!,
+  },
+});
+```
+
+Deploy the command:
+
+```sh
+bun run deploy.ts
+```
+
+Guild commands update faster than global commands, so use a guild while developing. See [deploy commands](../deployment) when you are ready to deploy globally.
+
+Start the bot:
+
+```sh
+bun run bot.ts
+```
+
+Run `/ping` in your test server. Continue with [defining commands](../commands), [setting up a Harmonia application](../application), or [modules](../modules).

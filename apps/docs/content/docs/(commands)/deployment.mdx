@@ -1,0 +1,105 @@
+---
+title: Deploy commands
+description: Publish the commands in a Harmonia application to Discord.
+---
+
+Use `deployCommands()` to publish your commands to Discord. Run it from a separate script. Calling `app.attach()` does not publish commands.
+
+## Create a deployment script
+
+Import the `app.ts` application from the [quickstart](../quickstart#create-the-harmonia-application). It contains the modules whose commands you want to deploy.
+
+This script reads your application ID and bot token from environment variables. If you set `DISCORD_DEV_GUILD_ID`, it deploys to that server. Otherwise, it deploys globally.
+
+```ts title="deploy.ts"
+import { deployCommands } from "harmonia.js/deployment";
+
+import { app } from "./app";
+
+await deployCommands({
+  app,
+  applicationId: process.env.DISCORD_APPLICATION_ID!,
+  token: process.env.DISCORD_TOKEN!,
+  scope: process.env.DISCORD_DEV_GUILD_ID
+    ? { guildId: process.env.DISCORD_DEV_GUILD_ID }
+    : "global",
+});
+```
+
+Run the script with Bun whenever you change a command's name, description, options, or other settings:
+
+```sh
+bun run deploy.ts
+```
+
+Run it when you add or remove commands, too. Changes to handler code alone do not require deployment.
+
+## Choose a deployment scope
+
+Set `scope` to choose where to publish commands.
+
+During development, replace the `scope` value in the script above with your test server's ID:
+
+```ts
+scope: { guildId: "123456789012345678" },
+```
+
+These commands are available only in that server.
+
+To publish global commands, use this `scope` value instead:
+
+```ts
+scope: "global",
+```
+
+Each deployment replaces the commands in the selected scope. If you remove a command from your Harmonia application, the next deployment deletes it from that scope in Discord.
+
+## Delete every command
+
+Harmonia refuses to deploy an application with no commands. This helps catch missing modules before a deployment deletes your commands.
+
+To delete every command in your test server, run this separate script. It creates an application with no modules and sets `allowEmpty: true`:
+
+```ts title="delete-commands.ts"
+import { Harmonia } from "harmonia.js";
+import { deployCommands } from "harmonia.js/deployment";
+import { createMemoryStore } from "harmonia.js/stores/memory";
+
+const guildId = process.env.DISCORD_DEV_GUILD_ID;
+if (!guildId) throw new Error("Set DISCORD_DEV_GUILD_ID to the test server ID.");
+
+await deployCommands({
+  app: new Harmonia({ modules: [], state: createMemoryStore() }),
+  applicationId: process.env.DISCORD_APPLICATION_ID!,
+  token: process.env.DISCORD_TOKEN!,
+  scope: { guildId },
+  allowEmpty: true,
+});
+```
+
+## Validation
+
+When you create a Harmonia application, it rejects commands with the same type and name.
+
+Before sending a deployment request, Harmonia converts your definitions to Discord command data. It rejects applications with more than 100 commands.
+
+Discord checks names, descriptions, options, and other command requirements when it receives the request.
+
+## Keep deployment separate from startup
+
+Run deployment as a separate release or administration step.
+
+If you deploy during startup, every bot process sends a deployment request. A failed request can also stop your bot from starting.
+
+## Use another deployment system
+
+Call `app.commandData()` to get command data in Discord's API format. For example, this script prints it as JSON:
+
+```ts title="print-commands.ts"
+import { app } from "./app";
+
+const commands = app.commandData();
+console.log(JSON.stringify(commands, null, 2));
+```
+
+This does not send a request to Discord. Pass the result to your deployment system.

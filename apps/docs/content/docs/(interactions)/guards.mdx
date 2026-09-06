@@ -1,0 +1,169 @@
+---
+title: Guards
+description: Check access and provide values before commands and components run.
+---
+
+Guards run before command and component handlers. Use them to check access or load data that a handler needs.
+
+## Define and use a guard
+
+Create a guard with `guard()`. Call `allow()` to continue or `deny()` to stop.
+
+This module checks that a command runs in a server, fetches that server, and passes it to the command handler:
+
+```ts title="modules/server-info.ts"
+import { command, defineModule, ephemeral, guard } from "harmonia.js";
+
+const inServer = guard(async ({ interaction, allow, deny }) => {
+  if (!interaction.inGuild()) {
+    return deny(ephemeral("This command only works in a server."));
+  }
+
+  const guild = await interaction.client.guilds.fetch(interaction.guildId);
+  return allow({ guild });
+});
+
+const serverInfo = command({
+  name: "server-info",
+  description: "Show information about this server",
+  defer: true,
+  ephemeral: true,
+  guards: [inServer],
+  run({ guild }) {
+    return `${guild.name} has ${guild.memberCount} members.`;
+  },
+});
+
+export default defineModule({
+  name: "server-info",
+  commands: [serverInfo],
+});
+```
+
+Add this module to your [Harmonia application](../application) and [deploy its command](../deployment). Run `/server-info` in a server to try it.
+
+Add a guard to a command or component's `guards` array. In this example, `allow({ guild })` makes `guild` available to the command handler. TypeScript infers its type.
+
+## Deny an interaction
+
+Pass a response to `deny()` to explain why the interaction cannot continue:
+
+```ts
+return deny(ephemeral("This command only works in a server."));
+```
+
+This is the denial used in `inServer` above. `ephemeral()` makes the response private.
+
+Calling `deny()` without a response stops the handler but sends nothing to Discord. If the interaction is already deferred, it stays incomplete. Return a response when denying an automatically deferred interaction.
+
+See [responses](../responses#defer-a-response) for deferral behavior.
+
+The `allow` and `deny` functions are also package exports if you need to use them outside a guard callback.
+
+## Guard order
+
+Harmonia runs guards in this order:
+
+1. Module guards, from left to right.
+2. Command or component guards, from left to right.
+3. The command or component handler.
+
+Each guard finishes before the next one starts. A denial stops the remaining guards and the handler.
+
+If a guard throws, Harmonia passes the error to the [error handlers](../responses#handle-errors).
+
+## Chain guards that share data
+
+Use `.and()` when a guard needs a value from another guard.
+
+Add this definition between `inServer` and `serverInfo` in the example above:
+
+```ts
+const withOwner = inServer.and(async ({ guild, allow }) => {
+  const owner = await guild.fetchOwner();
+  return allow({ owner });
+});
+```
+
+Replace `serverInfo` with:
+
+```ts
+const serverInfo = command({
+  name: "server-info",
+  description: "Show information about this server",
+  defer: true,
+  ephemeral: true,
+  guards: [withOwner],
+  run({ guild, owner }) {
+    return `${guild.name} is owned by ${owner.user.username}.`;
+  },
+});
+```
+
+The second guard receives `guild` from the first. The command handler receives both `guild` and `owner`.
+
+Separate guards in a `guards` array add their values at runtime, but TypeScript does not infer those values in the next guard. Use `.and()` when the next guard needs them.
+
+## Apply a guard to a module
+
+Add guards to the module's `guards` array to run them before every command and component in that module.
+
+This module limits its command to the server owner:
+
+```ts title="modules/owner-tools.ts"
+import { command, defineModule, ephemeral, guard } from "harmonia.js";
+
+const ownerOnly = guard(async ({ interaction, allow, deny }) => {
+  if (!interaction.inGuild()) {
+    return deny(ephemeral("This command only works in a server."));
+  }
+
+  const guild = await interaction.client.guilds.fetch(interaction.guildId);
+  if (guild.ownerId !== interaction.user.id) {
+    return deny(ephemeral("Only the server owner can use this command."));
+  }
+
+  return allow();
+});
+
+const ownerCheck = command({
+  name: "owner-check",
+  description: "Check that you own this server",
+  defer: true,
+  ephemeral: true,
+  run() {
+    return "You own this server.";
+  },
+});
+
+export default defineModule({
+  name: "owner-tools",
+  commands: [ownerCheck],
+  guards: [ownerOnly],
+});
+```
+
+Add this module to your application and deploy its command. Run `/owner-check` in a server to try it.
+
+TypeScript does not add module guard values to command or component handler types. If a handler needs a typed value from a guard, put that guard on the command or component.
+
+## Avoid built-in property names
+
+Values returned by `allow()` are added directly to the handler object. Do not use these property names:
+
+- `interaction`
+- `make`
+- `open`
+- `options`
+- `target`
+- `state`
+- `values`
+- `fields`
+
+Harmonia does not reject these names. A guard value can overwrite a built-in value.
+
+## Autocomplete
+
+Autocomplete interactions do not run guards. If suggestions require an access check, perform that check in the autocomplete handler.
+
+See [options and autocomplete](../options#add-autocomplete).
