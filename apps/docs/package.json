@@ -6,7 +6,6 @@
   "scripts": {
     "build": "next build",
     "dev": "next dev",
-    "postbuild": "bun scripts/upload-source-maps.ts",
     "start": "serve out",
     "typecheck": "next typegen && tsc --noEmit"
   },
@@ -20,7 +19,6 @@
     "react-dom": "19.2.8"
   },
   "devDependencies": {
-    "@posthog/cli": "0.16.0",
     "@tailwindcss/postcss": "4.3.3",
     "@types/mdx": "2.0.14",
     "@types/node": "26.3.0",
