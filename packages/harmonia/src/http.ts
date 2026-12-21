@@ -7,8 +7,10 @@ import {
   type APIApplicationCommandOption,
   type APIChatInputApplicationCommandInteractionData,
   type APIInteraction,
+  type APIAllowedMentions,
   type APIInteractionResponseCallbackData,
   type APIMessage,
+  type APIMessageTopLevelComponent,
   type APIUser,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
@@ -17,10 +19,20 @@ import { verifyRequest } from "./internal/discord-signature.js";
 import { isObject, isPrimitive } from "./internal/values.js";
 
 export { ApplicationIntegrationType, InteractionContextType } from "discord-api-types/v10";
+export { ui } from "./ui.js";
+export type { Color, ContainerOptions, EmbedOptions, LinkOptions } from "./ui.js";
+
+/** A Components V2 message, such as one built with `ui.message()`. */
+export interface HttpComponentsReply {
+  components: APIMessageTopLevelComponent[];
+  flags: MessageFlags.IsComponentsV2;
+  allowed_mentions?: APIAllowedMentions;
+}
 
 export type HttpReply =
   | string
-  | Pick<APIInteractionResponseCallbackData, "content" | "embeds" | "allowed_mentions">;
+  | Pick<APIInteractionResponseCallbackData, "content" | "embeds" | "allowed_mentions">
+  | HttpComponentsReply;
 
 export interface HttpContext<Env> {
   env: Env;
@@ -71,18 +83,23 @@ function serialize<Env>(command: HttpCommand<Env>): RESTPostAPIApplicationComman
   };
 }
 
-function message(reply: HttpReply) {
-  const { content, embeds, allowed_mentions } = isObject(reply) ? reply : { content: reply };
-  return { content, embeds, allowed_mentions: allowed_mentions ?? { parse: [] } };
+function message(reply: HttpReply): APIInteractionResponseCallbackData {
+  if (!isObject(reply)) return { content: reply, allowed_mentions: { parse: [] } };
+  const allowed_mentions = reply.allowed_mentions ?? { parse: [] };
+  if ("components" in reply) {
+    return { components: reply.components, flags: MessageFlags.IsComponentsV2, allowed_mentions };
+  }
+  return { content: reply.content, embeds: reply.embeds, allowed_mentions };
 }
 
 function immediate(reply: HttpReply, ephemeral = true) {
   const data = message(reply);
   if (data.content && data.content.length > 2000)
     throw new RangeError("Immediate replies cannot exceed 2,000 characters; use defer: true");
+  const flags = (data.flags ?? 0) | (ephemeral ? MessageFlags.Ephemeral : 0);
   return Response.json({
     type: InteractionResponseType.ChannelMessageWithSource,
-    data: { ...data, flags: ephemeral ? MessageFlags.Ephemeral : undefined },
+    data: { ...data, flags: flags || undefined },
   });
 }
 

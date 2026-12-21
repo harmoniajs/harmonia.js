@@ -73,3 +73,21 @@ Run `bun run deploy.ts`, install the app on your Discord account, then right-cli
 Discord requires an initial response within three seconds. For work such as transcribing audio, set `defer: true` alongside `ephemeral: true`. Harmonia acknowledges the command, schedules the handler with `ctx.waitUntil`, and edits the original reply with the result.
 
 Deferred text over 2,000 characters continues in follow-ups with the same visibility. Discord limits user-only installations to five follow-ups per interaction. Workers can terminate background work 30 seconds after the initial response. Keep both limits in mind for long recordings.
+
+## Reply with components
+
+Return `ui.message()` to send a [Components V2 message](../ui#build-a-components-v2-message). On Workers, import `ui` from `harmonia.js/http`:
+
+```ts
+run: () =>
+  ui.message(
+    ui.container(
+      { accentColor: "#5865f2" },
+      "Pick up some milk on the way home.",
+      ui.divider(),
+      "-# 0:04 · English",
+    ),
+  ),
+```
+
+A Components V2 reply is one message and isn't split into follow-ups. Discord allows 4,000 characters of text across its components.

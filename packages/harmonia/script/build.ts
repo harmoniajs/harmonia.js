@@ -33,5 +33,13 @@ for (const entrypoint of entrypoints) {
     process.exit(1);
   }
   await $`bun --check ${result.outputs[0]!.path}`;
+  if (entrypoint === "src/http.ts") {
+    const imports = new Bun.Transpiler().scanImports(await result.outputs[0]!.text());
+    const discordJs = imports.filter(({ path }) => path.split("/")[0] === "discord.js");
+    if (discordJs.length > 0) {
+      console.error("src/http.ts must not import discord.js");
+      process.exit(1);
+    }
+  }
 }
 await $`tsc -p tsconfig.build.json --emitDeclarationOnly --declaration --declarationMap`;

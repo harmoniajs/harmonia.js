@@ -1,4 +1,4 @@
-import { ButtonStyle, ComponentType, MessageFlags } from "discord.js";
+import { ButtonStyle, ComponentType, MessageFlags } from "discord-api-types/v10";
 import type {
   APIActionRowComponent,
   APIButtonComponentWithURL,
@@ -13,7 +13,7 @@ import type {
   APISectionComponent,
   APISeparatorComponent,
   APIThumbnailComponent,
-} from "discord.js";
+} from "discord-api-types/v10";
 
 import { isPrimitive } from "./internal/values.js";
 

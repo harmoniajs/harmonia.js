@@ -7,7 +7,7 @@ description: Function arguments, configuration options, return values, and defau
 
 ### `createHandler<Env>(config)`
 
-Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, ctx)` and `commandData()`. The execution context must provide `waitUntil(promise)` for deferred commands. See [Receive commands over HTTP](../http).
+Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, ctx)` and `commandData()`. The execution context must provide `waitUntil(promise)` for deferred commands. Command handlers return text, `{ content, embeds, allowed_mentions }`, or a `ui.message()` reply. See [Receive commands over HTTP](../http).
 
 | Property    | Required | Description                                                                             |
 | ----------- | -------- | --------------------------------------------------------------------------------------- |
@@ -540,7 +540,7 @@ See [Responses](../responses) for deferral, message updates, and error handling.
 
 ## UI helpers
 
-Import `ui` and UI types from `harmonia.js`. Helpers return plain Discord-compatible objects.
+Import `ui` and UI types from `harmonia.js`, or from `harmonia.js/http` on Workers. Helpers return plain Discord-compatible objects.
 
 ### `ui.embed(options)`
 

@@ -2,6 +2,7 @@ import {
   ApplicationIntegrationType,
   InteractionContextType,
   createHandler,
+  ui,
 } from "harmonia.js/http";
 
 interface Env {
@@ -23,9 +24,11 @@ export default createHandler<Env>({
       ],
       defer: true,
       ephemeral: true,
-      run({ target, env }) {
+      async run({ target, env }) {
         const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
-        return audio ? env.transcribe(audio.url) : "Select a voice message.";
+        if (!audio) return "Select a voice message.";
+        const text = await env.transcribe(audio.url);
+        return ui.message(ui.container({ accentColor: "#5865f2" }, text));
       },
     },
   ],
