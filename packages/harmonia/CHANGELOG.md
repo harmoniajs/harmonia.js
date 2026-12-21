@@ -1,3 +1,15 @@
+## 0.1.0-alpha.4 (2026-12-21)
+
+### Breaking Changes
+
+- move the ui helpers to harmonia.js/ui ([#24](https://github.com/harmoniajs/harmonia.js/pull/24)) ([`3a5ef54`](https://github.com/harmoniajs/harmonia.js/commit/3a5ef54d8837280ddee6cb7809491b1e0f48ae02))
+- rebuild reactive views on Solid 2 ([#25](https://github.com/harmoniajs/harmonia.js/pull/25)) ([`242fb78`](https://github.com/harmoniajs/harmonia.js/commit/242fb785f91501c8a01f9c46c19116fb9ef60fda))
+- serve components and Solid views over HTTP ([#26](https://github.com/harmoniajs/harmonia.js/pull/26)) ([`d9507fd`](https://github.com/harmoniajs/harmonia.js/commit/d9507fd399c722bc8239e55859b688efae063d29))
+
+### Fixes
+
+- clear content and embeds on Components V2 updates ([#20](https://github.com/harmoniajs/harmonia.js/pull/20)) ([`2a6d89a`](https://github.com/harmoniajs/harmonia.js/commit/2a6d89ad0fd4356ff3fb51893f5137851be24d56))
+
 ## 0.1.0-alpha.3 (2026-12-21)
 
 ### Breaking Changes
