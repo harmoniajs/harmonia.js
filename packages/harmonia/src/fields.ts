@@ -3,8 +3,8 @@ import {
   TextInputStyle,
   type APIActionRowComponent,
   type APITextInputComponent,
-  type ModalSubmitInteraction,
-} from "discord.js";
+} from "discord-api-types/v10";
+import type { ModalSubmitInteraction } from "discord.js";
 
 export interface FieldData {
   readonly customId?: string;
@@ -77,6 +77,11 @@ export class FieldDescriptor<Value> {
 
   extract(interaction: ModalSubmitInteraction, fallbackCustomId?: string): Value {
     const value = interaction.fields.getTextInputValue(this.fieldId(fallbackCustomId));
+    return this.parse(value);
+  }
+
+  /** Converts an empty optional text input to `undefined`. */
+  parse(value: string): Value {
     if (!this.required && value.length === 0) {
       return undefined as Value;
     }

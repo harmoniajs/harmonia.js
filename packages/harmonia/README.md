@@ -6,8 +6,9 @@ This package is under active development. It includes the guides as MDX in `docs
 
 ## Discord over HTTP
 
-`harmonia.js/http` exports a Fetch handler for Discord application commands. It uses Web Crypto
-and runs on Cloudflare Workers without a Gateway connection or Node compatibility flags.
+`harmonia.js/http` exports a Fetch handler for commands, buttons, select menus, modals, autocomplete
+and Solid views. It uses Web Crypto and runs on Cloudflare Workers without a Gateway connection or
+Node compatibility flags.
 
 ```ts
 import { createHandler, messageCommand } from "harmonia.js/http";
@@ -46,8 +47,10 @@ context; set `install` and `contexts` per command to narrow that.
 
 Guards run before Harmonia answers Discord. `allow()` adds values to the handler; `deny()` sends an
 immediate reply instead, private when wrapped in `ephemeral()`. `.and()` chains a check that reads
-another guard's values. Components, modals, autocomplete and reactive views remain on the
-Discord.js entry point.
+another guard's values.
+
+Components and durable views need `state`: a store, or a function that creates one from `env`. The
+HTTP guide shows both, and `docs/stores/durable-objects.mdx` has a store for Workers.
 
 Return a string, `{ content, embeds, allowed_mentions }` or `ui.message()`. Mentions are disabled by
 default. For slow operations set `defer: true`: Harmonia acknowledges immediately, runs the handler
@@ -60,6 +63,10 @@ Discord replies.
 
 ## State stores
 
+Implement `StateStore` to use any database, and check it with `verifyStateStore()` from
+`harmonia.js/stores/testing`. The optional `compareAndSet()` saves a value only if nobody changed it
+first. Durable views over HTTP need it.
+
 `StateStore.take()` is an atomic destructive read. A successful take can still be lost if a remote
 store executes it and the connection fails before delivering the response; it is an at-most-once
 primitive, not a durable job claim.
@@ -69,7 +76,8 @@ within one JavaScript process. The Redis store uses native `GETDEL` and requires
 or a compatible service. Its client shape directly matches Bun's `RedisClient` and positional
 ioredis-style commands: lowercase `getdel()` and `set(key, value, "PX", milliseconds)`. Node-redis
 and Upstash use different method or option shapes and need a thin adapter. Redis credentials need
-`GET`, `SET`, `DEL`, and `GETDEL`; scripting permission is not required.
+`GET`, `SET`, `DEL`, and `GETDEL`. `compareAndSet()` also needs `EVAL`, and is only there when the
+client has `eval()`.
 
 The file store uses `node:sqlite` in Bun and Node 24.15 or newer. It opens and owns an independent
 SQLite database configured with `createFileStore({ file: "./data/harmonia.sqlite" })`, creates its
@@ -80,5 +88,5 @@ default; set `busyTimeoutMs` to opt into a synchronous lock wait that blocks the
 
 The Memcached store accepts a normalized promise client exposing `gets`, `set`, `cas`, and `delete`.
 CAS replaces a value with a short-lived consumed marker before deletion, so only one caller receives
-it. Memcached TTLs have one-second precision, values may be evicted, and lifetimes beyond 30 days use
+it. `compareAndSet()` needs the client's optional `add()`. Memcached TTLs have one-second precision, values may be evicted, and lifetimes beyond 30 days use
 absolute Unix timestamps as required by the Memcached protocol.

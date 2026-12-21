@@ -1,78 +1,66 @@
 import { createStore, flush, reconcile, snapshot } from "solid-js";
 import type { StateStore } from "harmonia.js";
-import { save, storeKey, validateState, type SavedView, type Target } from "./record.js";
+import { storeKey, validateState, type SavedView } from "./record.js";
 import { layout, type Frame } from "./tree.js";
 import type { DurableRequest } from "./view.js";
 
-type Lifetime = Pick<SavedView, "owner" | "idleAt" | "expiresAt">;
-
 type State = SavedView["state"];
+type Details = Omit<SavedView, "definition" | "version" | "state" | "revision" | "layout">;
 
+/** Another request or process saved the view first. */
+export class StaleView extends Error {
+  override name = "StaleView";
+  constructor() {
+    super("The view changed elsewhere. Load it again before updating it.");
+  }
+}
+
+/** @param encoded - The saved record this view was restored from. */
 export async function createPersistence(
   store: StateStore,
   id: string,
   { definition, initial }: DurableRequest<State>,
-  saved?: SavedView,
+  encoded: string | null = null,
 ) {
-  const data = await validateState(definition.state, initial);
-  const [state, set] = createStore(structuredClone(data));
+  let saved = await validateState(definition.state, initial);
+  const [state, set] = createStore(structuredClone(saved));
 
-  function update(write: (draft: State) => void) {
-    set((draft) => {
-      write(draft);
-    });
-  }
-
-  async function initialize(target: Target, frame: Frame, lifetime: Lifetime) {
-    saved = await save(store, id, {
-      ...target,
-      ...lifetime,
-      definition: definition.id,
-      version: definition.version ?? 1,
-      state: data,
-      revision: frame.revision,
-      layout: layout(frame),
-      pending: false,
-    });
-  }
-
-  // Persist first. If Discord fails, the next click or restore retries this exact revision.
-  async function prepare(frame: Frame, idleAt: number | null) {
-    if (!saved) throw new Error("Cannot update a view before its first reply");
-    const next = await validateState(definition.state, snapshot(state));
-    saved = await save(store, id, {
-      ...saved,
-      state: next,
-      idleAt,
-      revision: frame.revision,
-      layout: layout(frame),
-      pending: true,
-    });
-  }
-
-  async function delivered() {
-    if (saved?.pending) saved = await save(store, id, { ...saved, pending: false });
-  }
-
-  function rollback() {
-    if (!saved) return;
-    set(reconcile(structuredClone(saved.state)));
-    flush();
+  async function write(next: string | null, lifetime: number | null) {
+    const key = storeKey(id);
+    if (store.compareAndSet) {
+      if (!(await store.compareAndSet(key, encoded, next, lifetime))) throw new StaleView();
+    } else if (next === null) await store.delete(key);
+    else await store.set(key, next, lifetime);
+    encoded = next;
   }
 
   return {
     definition,
     state,
-    update,
-    initialize,
-    prepare,
-    delivered,
-    rollback,
     render: () => definition.render(state, set),
-    get pending() {
-      return saved?.pending;
+    update(change: (draft: State) => void) {
+      set((draft) => {
+        change(draft);
+      });
     },
-    clear: () => store.delete(storeKey(id)),
+    async save(frame: Frame, details: Details) {
+      const next = await validateState(definition.state, snapshot(state));
+      const record: SavedView = {
+        ...details,
+        definition: definition.id,
+        version: definition.version ?? 1,
+        state: next,
+        revision: frame.revision,
+        layout: await layout(frame),
+      };
+      await write(JSON.stringify(record), record.expiresAt - Date.now());
+      saved = next;
+    },
+    rollback() {
+      set(reconcile(structuredClone(saved)));
+      flush();
+    },
+    clear: () => write(null, null),
   };
 }
 

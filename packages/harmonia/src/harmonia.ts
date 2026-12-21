@@ -48,8 +48,8 @@ import {
   type ComponentResponse,
   type ComponentState,
   type ComponentStateInputValue,
+  type OptionalArguments,
   bindComponent,
-  lifetimeMs,
 } from "./components.js";
 import type { FieldMap, InferFields } from "./fields.js";
 import {
@@ -62,43 +62,35 @@ import {
   type GuardDeny,
   type GuardExtensions,
 } from "./guards.js";
-import { hasProperty, isPrimitive, toError } from "./internal/values.js";
+import { isPrimitive, toError } from "./internal/values.js";
+import {
+  componentKey,
+  mintComponent,
+  parseInstance,
+  parseComponentState,
+  parseSelectValues,
+  type ComponentInstance,
+} from "./internal/component-state.js";
 import { defaultLoggerFactory, type Logger, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
 import { isWrappedResponse, responseData } from "./responses.js";
-import {
-  isJsonValue,
-  jsonRoundTrip,
-  parseSchema,
-  type JsonValue,
-  type SchemaOutput,
-  type StandardSchemaV1,
-} from "./schema.js";
+import type { StandardSchemaV1 } from "./schema.js";
 import type { StateStore } from "./store.js";
 import {
   isViewResponse,
+  ownerOf,
   type Integration,
   type IntegrationRuntime,
   type BoundMount,
   type ViewDefinition,
   type ViewHandle,
-  type ViewMountContext,
   type ViewResponse,
 } from "./integrations.js";
+import { editMessage, gatewayClick, gatewayMount } from "./internal/gateway-views.js";
 
 type RoutedComponentInteraction = ComponentInteractionContext["interaction"];
 type CompletionResponse = CommandResponse | ComponentResponse;
 type ErrorBoundary = (error: Error) => ComponentResponse | Promise<ComponentResponse>;
-
-const componentKeyPrefix = "harmonia:component:";
-const componentCustomIdPrefix = "h:";
-
-interface ComponentInstance {
-  definitionId: string;
-  ownerId?: string;
-  shared: boolean;
-  state?: JsonValue;
-}
 
 interface RegisteredCommand {
   definition: AnyCommandDefinition;
@@ -243,27 +235,7 @@ export class Harmonia {
     stateInput: ComponentStateInputValue<Schema>,
     ownership: ComponentOwnership,
   ): Promise<string> {
-    let state: JsonValue | undefined;
-    if (definition.state) {
-      state = jsonRoundTrip(stateInput);
-      await parseSchema(definition.state, state);
-    } else if (stateInput !== undefined) {
-      throw new Error(`Component ${definition.id} does not accept state`);
-    }
-
-    const token = randomToken();
-    const instance: ComponentInstance = {
-      definitionId: definition.id,
-      ownerId: ownership.ownerId,
-      shared: ownership.shared,
-      state,
-    };
-    await this.state.set(
-      componentKeyPrefix + token,
-      JSON.stringify(instance),
-      lifetimeMs(definition.lifetime),
-    );
-    return componentCustomIdPrefix + token;
+    return mintComponent(this.state, definition, stateInput, ownership);
   }
 
   private register(): void {
@@ -288,13 +260,14 @@ export class Harmonia {
   }
 
   private async dispatch(interaction: Interaction): Promise<void> {
-    for (const runtime of this.runtimes.values()) {
-      if (await runtime.dispatch(interaction)) return;
-    }
     if (interaction.isAutocomplete()) return this.dispatchAutocomplete(interaction);
     if (interaction.isChatInputCommand()) return this.dispatchSlashCommand(interaction);
     if (interaction.isUserContextMenuCommand()) return this.dispatchUserCommand(interaction);
     if (interaction.isMessageContextMenuCommand()) return this.dispatchMessageCommand(interaction);
+    if (interaction.isMessageComponent()) {
+      const integration = ownerOf(interaction.customId, this.runtimes.keys());
+      if (integration) return this.runtime(integration).dispatch(gatewayClick(interaction));
+    }
     if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) {
       return this.dispatchComponent(interaction);
     }
@@ -461,10 +434,8 @@ export class Harmonia {
   }
 
   private async dispatchComponent(interaction: RoutedComponentInteraction): Promise<void> {
-    const token = componentToken(interaction.customId);
-    if (!token) return;
-
-    const key = componentKeyPrefix + token;
+    const key = componentKey(interaction.customId);
+    if (!key) return;
     const serialized = await this.state.get(key);
     if (!serialized) return this.unavailable(interaction);
 
@@ -689,19 +660,15 @@ export class Harmonia {
   ) {
     const make: BoundMake = <Options extends object, Result>(
       definition: ComponentMaker<Options, Result>,
-      options: NoInfer<Options>,
-    ) => definition.make({ ...options, ownerId: interaction.user.id });
+      ...[options]: OptionalArguments<NoInfer<Options>>
+    ) => definition.make({ ...(options as Options), ownerId: interaction.user.id });
     const open: BoundOpen = <Options extends object, Result>(
       definition: ComponentOpener<Options, Result>,
-      options: NoInfer<Options>,
-    ) => definition.open({ ...options, ownerId: interaction.user.id });
+      ...[options]: OptionalArguments<NoInfer<Options>>
+    ) => definition.open({ ...(options as Options), ownerId: interaction.user.id });
     const mount: BoundMount = (view) => {
       if (!interaction.isRepliable()) throw new Error("This interaction cannot mount a view");
-      return this.mountView(view, {
-        interaction,
-        ephemeral: policy.ephemeral,
-        update: policy.update,
-      });
+      return this.mountView(view, interaction, policy);
     };
     return { interaction, make, open, mount, ...extra };
   }
@@ -709,14 +676,17 @@ export class Harmonia {
   private runtime(integration: Integration): IntegrationRuntime {
     const existing = this.runtimes.get(integration);
     if (existing) return existing;
-    if (!this.client) throw new Error("Attach Harmonia before using views");
+    const { client } = this;
+    if (!client) throw new Error("Attach Harmonia before using views");
+    const log = this.loggerFactory(integration.name);
     const runtime = integration.create({
-      client: this.client,
       state: this.state,
       views: [...this.viewDefinitions.values()].filter(
         (definition) => definition.integration === integration,
       ),
-      log: this.loggerFactory(integration.name),
+      resident: true,
+      edit: (target, message) => editMessage(client, target, message),
+      report: (cause) => log.error({ error: toError(cause) }, "view failed"),
     });
     this.runtimes.set(integration, runtime);
     return runtime;
@@ -735,9 +705,11 @@ export class Harmonia {
 
   private async mountView<View extends ViewResponse>(
     view: View,
-    context: ViewMountContext,
+    interaction: RepliableInteraction,
+    policy: ResponsePolicy,
   ): Promise<ViewHandle<View>> {
-    return (await this.runtime(view.integration).mount(view, context)) as ViewHandle<View>;
+    const mount = gatewayMount(interaction, policy);
+    return (await this.runtime(view.integration).mount(view, mount)) as ViewHandle<View>;
   }
 
   private async runGuards<
@@ -779,11 +751,7 @@ export class Harmonia {
   ): Promise<void> {
     if (response === undefined) return;
     if (isViewResponse(response)) {
-      await this.mountView(response, {
-        interaction,
-        ephemeral: policy.ephemeral,
-        update: policy.update,
-      });
+      await this.mountView(response, interaction, policy);
       return;
     }
     if (isModalResponse(response)) {
@@ -961,15 +929,6 @@ function autocompleteOptions<Options extends OptionMap>(
   return Object.fromEntries(entries) as AutocompleteOptionValues<Options>;
 }
 
-async function parseSelectValues<Schema extends StandardSchemaV1>(
-  schema: Schema,
-  values: readonly string[],
-): Promise<SchemaOutput<Schema>[]> {
-  const parsed = [];
-  for (const value of values) parsed.push(await parseSchema(schema, value));
-  return parsed;
-}
-
 function extractFields<Fields extends FieldMap>(
   fields: Fields,
   interaction: ModalSubmitInteraction,
@@ -981,61 +940,9 @@ function extractFields<Fields extends FieldMap>(
   return Object.fromEntries(entries) as InferFields<Fields>;
 }
 
-async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(
-  definition: ComponentDefinitionBase<Schema, readonly AnyGuard[] | undefined>,
-  state: JsonValue | undefined,
-): Promise<ComponentState<Schema>> {
-  if (definition.state) {
-    if (state === undefined) throw new Error(`Component ${definition.id} is missing state`);
-    const parsed = await parseSchema(definition.state, state);
-    return parsed as ComponentState<Schema>;
-  }
-  if (state !== undefined) throw new Error(`Component ${definition.id} does not accept state`);
-  return undefined as ComponentState<Schema>;
-}
-
 function requiredCollectionValue<Value>(value: Value | undefined, kind: string, id: string): Value {
   if (value === undefined) throw new Error(`Discord did not resolve ${kind} ${id}`);
   return value;
-}
-
-function componentToken(customId: string): string | undefined {
-  if (!customId.startsWith(componentCustomIdPrefix)) return undefined;
-  const token = customId.slice(componentCustomIdPrefix.length);
-  return /^[a-f0-9]{32}$/.test(token) ? token : undefined;
-}
-
-function randomToken(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function parseInstance(serialized: string): ComponentInstance {
-  const cause: unknown = JSON.parse(serialized);
-  if (
-    !hasProperty(cause, "definitionId", (value): value is string => isPrimitive(value, "string")) ||
-    !hasProperty(cause, "shared", (value): value is boolean => isPrimitive(value, "boolean"))
-  ) {
-    throw new Error("Malformed component instance");
-  }
-
-  let ownerId: string | undefined;
-  if ("ownerId" in cause) {
-    if (!hasProperty(cause, "ownerId", (value): value is string => isPrimitive(value, "string"))) {
-      throw new Error("Malformed component owner");
-    }
-    ownerId = cause.ownerId;
-  }
-
-  let state: JsonValue | undefined;
-  if ("state" in cause) {
-    if (!hasProperty(cause, "state", isJsonValue)) {
-      throw new Error("Malformed component state");
-    }
-    state = cause.state;
-  }
-
-  return { definitionId: cause.definitionId, ownerId, shared: cause.shared, state };
 }
 
 function isModalResponse(

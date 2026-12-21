@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import type { APIMessageTopLevelComponent } from "discord.js";
-import { disableControls } from "../src/discord.js";
+import type { APIMessageTopLevelComponent } from "discord-api-types/v10";
+import { disabled } from "../src/discord.js";
 import { durable } from "../src/index.js";
 import { counter, expiring } from "./fixtures.js";
 import { discord } from "./discord.js";
-import { readRecord, storeKey } from "../src/record.js";
+import { storeKey } from "../src/record.js";
 
 test("only changes disabled fields in nested controls", () => {
   const components: APIMessageTopLevelComponent[] = [
@@ -26,12 +26,12 @@ test("only changes disabled fields in nested controls", () => {
     },
   ];
   const original = structuredClone(components);
-  const disabled = disableControls(components);
+  const result = disabled({ flags: 32768, components, allowedMentions: {} }).components;
   const expected = JSON.stringify(original)
     .replace('"label":"Finish"', '"label":"Finish","disabled":true')
     .replace('"label":"Open"', '"label":"Open","disabled":true')
     .replace('"custom_id":"select"', '"custom_id":"select","disabled":true');
-  expect(disabled).toEqual(JSON.parse(expected));
+  expect(result).toEqual(JSON.parse(expected));
   expect(components).toEqual(original);
 });
 
@@ -56,22 +56,50 @@ test("idle views can supply a replacement", async () => {
   expect(bot.json()).toContain("Expired");
 });
 
-test("restoring an idle view disables its message before any render or pending delivery", async () => {
+test("an idle view expires on lookup, on wake or on the next click", async () => {
+  const definition = expiring(() => {});
+  await using bot = discord([definition], { resident: false });
+  async function idle() {
+    const handle = await bot.mount(definition({ count: 0, visible: true }));
+    const click = bot.click();
+    await bot.restart();
+    await Bun.sleep(60);
+    return { ...handle, click };
+  }
+  const lookup = await idle();
+  expect(await bot.get(definition, lookup.id)).toBeUndefined();
+  expect(bot.json()).toContain("Expired");
+
+  const alarm = await idle();
+  await bot.wake(alarm.id);
+  expect(bot.json()).toContain("Expired");
+  expect(await bot.store.get(storeKey(alarm.id))).toBeNull();
+
+  const late = await idle();
+  await late.click.dispatch();
+  expect(bot.json()).toContain("Expired");
+  expect(late.click.replies).toEqual([]);
+});
+
+test("an early wake asks the host for the current deadline", async () => {
   const definition = durable({ ...counter(), idle: "10m" });
-  await using bot = discord([definition]);
-  const handle = await bot.mount(definition({ count: 9, visible: true }));
-  const key = storeKey(handle.id);
-  const record = readRecord((await bot.store.get(key))!);
-  await bot.store.set(key, JSON.stringify({ ...record, idleAt: 0, pending: true }), null);
-  const afterRestart = durable({
-    ...definition,
-    render() {
-      throw new Error("Must not rerender");
-    },
-  });
-  await bot.restart([afterRestart]);
-  expect(await bot.get(afterRestart, handle.id)).toBeUndefined();
+  await using bot = discord([definition], { resident: false });
+  const handle = await bot.mount(definition({ count: 0, visible: true }));
+  await bot.click().dispatch();
+  await bot.restart();
+  await bot.wake(handle.id);
+  expect(bot.scheduled).toHaveLength(3);
+  expect(bot.scheduled[2]).toBe(bot.scheduled[1]!);
   expect(bot.sent).toHaveLength(2);
-  expect(bot.json()).toContain('"disabled":true');
-  expect(await bot.store.get(key)).toBeNull();
+});
+
+test("a private durable view works without idle", async () => {
+  const definition = counter();
+  const expires = durable({ ...counter(), id: "expires", idle: "10m" });
+  await using bot = discord([definition, expires]);
+  const initial = { count: 0, visible: true };
+  await expect(bot.mount(expires(initial), true)).rejects.toThrow("public message");
+  await bot.mount(definition(initial), true);
+  await bot.click().dispatch();
+  expect(bot.json()).toContain("**Counter:** 1 / 2");
 });

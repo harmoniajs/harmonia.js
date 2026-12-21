@@ -1,11 +1,5 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
-import type {
-  ChatInputCommandInteraction,
-  Client,
-  InteractionEditReplyOptions,
-  InteractionReplyOptions,
-} from "discord.js";
+import type { ViewMessage } from "harmonia.js/integrations";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import { createSignal, onCleanup } from "solid-js";
 import { Bold, Text, render, view } from "@harmonia.js/solid";
@@ -22,23 +16,21 @@ const response = view(() => {
   });
   return <Text>Count: {count()}</Text>;
 });
+const edited = Promise.withResolvers<ViewMessage>();
+const edit = async (message: ViewMessage) => edited.resolve(message);
 const runtime = response.integration.create({
   views: [],
-  log: console,
   state: createMemoryStore(),
-  client: new EventEmitter() as Client,
+  resident: true,
+  edit: (_, message) => edit(message),
+  report: (cause) => edited.reject(cause),
 });
-const edited = Promise.withResolvers<InteractionEditReplyOptions>();
 await runtime.mount(response, {
-  interaction: {
-    user: { id: "owner" },
-    createdTimestamp: Date.now(),
-    reply: async (_payload: InteractionReplyOptions): Promise<any> => ({
-      resource: { message: { channelId: "channel", id: "message" } },
-    }),
-    editReply: async (payload: InteractionEditReplyOptions): Promise<any> =>
-      edited.resolve(payload),
-  } as ChatInputCommandInteraction,
+  userId: "owner",
+  createdAt: Date.now(),
+  ephemeral: false,
+  send: async () => ({ channelId: "channel", messageId: "message" }),
+  edit,
 });
 update(2);
 assert.deepEqual((await edited.promise).components, [{ type: 10, content: "Count: 2" }]);

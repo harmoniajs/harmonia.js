@@ -10,6 +10,8 @@ export type MemcachedCasToken = string | number | bigint;
 export interface MemcachedStoreClient {
   gets(key: string): PromiseLike<MemcachedCasEntry | null>;
   set(key: string, value: string, lifetimeSeconds: number): PromiseLike<void>;
+  /** Enables `compareAndSet`. Resolves to `false` if the key exists. */
+  add?(key: string, value: string, lifetimeSeconds: number): PromiseLike<boolean>;
   cas(
     key: string,
     value: string,
@@ -46,6 +48,7 @@ function decode(value: string): string | null {
 }
 
 export function createMemcachedStore(client: MemcachedStoreClient): StateStore {
+  const add = client.add?.bind(client);
   return {
     async get(key) {
       const entry = await client.gets(key);
@@ -58,6 +61,19 @@ export function createMemcachedStore(client: MemcachedStoreClient): StateStore {
     async delete(key) {
       await client.delete(key);
     },
+    compareAndSet:
+      add &&
+      (async (key, expected, next, lifetimeMs) => {
+        const ttl = expiration(lifetimeMs);
+        const entry = await client.gets(key);
+        if (!entry) {
+          if (expected !== null) return false;
+          return next === null || add(key, valuePrefix + next, ttl);
+        }
+        if (decode(entry.value) !== expected) return false;
+        if (next === null) return client.cas(key, consumedValue, entry.cas, 60);
+        return client.cas(key, valuePrefix + next, entry.cas, ttl);
+      }),
     async take(key) {
       while (true) {
         const entry = await client.gets(key);
@@ -67,7 +83,7 @@ export function createMemcachedStore(client: MemcachedStoreClient): StateStore {
 
         const consumed = await client.cas(key, consumedValue, entry.cas, 60);
         if (!consumed) continue;
-        await client.delete(key);
+        // A later writer may already have replaced this tombstone.
         return value;
       }
     },

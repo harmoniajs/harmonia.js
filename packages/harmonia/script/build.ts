@@ -9,13 +9,20 @@ const entrypoints = [
   "src/index.ts",
   "src/http.ts",
   "src/ui.ts",
+  "src/integrations.ts",
+  "src/stores/testing.ts",
   "src/deployment.ts",
   "src/stores/file.ts",
   "src/stores/memory.ts",
   "src/stores/memcached.ts",
   "src/stores/redis.ts",
 ];
-const workerEntrypoints = new Set(["src/http.ts", "src/ui.ts"]);
+const workerEntrypoints = new Set([
+  "src/http.ts",
+  "src/ui.ts",
+  "src/integrations.ts",
+  "src/stores/testing.ts",
+]);
 for (const entrypoint of entrypoints) {
   const result = await Bun.build({
     entrypoints: [entrypoint],

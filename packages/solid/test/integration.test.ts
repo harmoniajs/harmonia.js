@@ -36,7 +36,7 @@ test("a live response starts the runtime and routes clicks without registration"
       return { resource: { message } };
     },
   });
-  const customId = (await sent.promise).match(/hv:[a-f0-9]{32}:\d+:\d+/)?.[0];
+  const customId = (await sent.promise).match(/solid:[a-f0-9]{32}:\d+:\d+/)?.[0];
   expect(customId).toBeDefined();
   client.emit(Events.InteractionCreate, {
     user,
@@ -45,6 +45,10 @@ test("a live response starts the runtime and routes clicks without registration"
     componentType: 2,
     customId,
     createdTimestamp: Date.now(),
+    isAutocomplete: () => false,
+    isChatInputCommand: () => false,
+    isUserContextMenuCommand: () => false,
+    isMessageContextMenuCommand: () => false,
     isMessageComponent: () => true,
     isAnySelectMenu: () => false,
     async update(payload: InteractionReplyOptions) {
@@ -62,9 +66,10 @@ test("returns a callable view from a command and gets a typed handle through the
   const memory = createMemoryStore();
   const store = {
     ...memory,
-    async set(key: string, value: string, lifetime: number | null) {
-      await memory.set(key, value, lifetime);
-      mounted.resolve(key.slice(storeKey("").length));
+    async compareAndSet(...args: Parameters<typeof memory.compareAndSet>) {
+      const saved = await memory.compareAndSet(...args);
+      mounted.resolve(args[0].slice(storeKey("").length));
+      return saved;
     },
   };
   const app = new Harmonia({
@@ -84,14 +89,6 @@ test("returns a callable view from a command and gets a typed handle through the
   });
   const emitter = new EventEmitter();
   const client = emitter as Client;
-  Object.assign(client, {
-    channels: {
-      fetch: async () => ({
-        isTextBased: () => true,
-        messages: { fetch: async () => ({ edit: async () => {} }) },
-      }),
-    },
-  });
   const detach = await app.attach(client);
   const fixture = {
     id: "interaction",

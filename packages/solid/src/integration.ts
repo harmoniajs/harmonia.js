@@ -2,50 +2,44 @@ import type {
   Integration,
   IntegrationContext,
   IntegrationRuntime,
-  ViewMountContext,
+  ViewMount,
   ViewResponse,
-} from "harmonia.js";
-import {
-  acknowledge,
-  disableControls,
-  isPrivate,
-  messageAt,
-  parseCustomId,
-  unavailable,
-} from "./discord.js";
+} from "harmonia.js/integrations";
+import { parseCustomId } from "./discord.js";
+import { StaleView } from "./persistence.js";
 import { readRecord, storeKey } from "./record.js";
-import { render } from "./serialize.js";
-import { openSession, type Session } from "./session.js";
+import { changed, openSession, tokenLifetime, unavailable, type Session } from "./session.js";
 import type { DurableView, Request } from "./view.js";
+
+const durableLifetime = 24 * 60 * 60_000;
 
 export const integration: Integration = { name: "solid", create };
 
 function create(app: IntegrationContext): IntegrationRuntime {
+  if (!app.resident && !app.state.compareAndSet)
+    throw new Error("Durable views over HTTP need a state store with compareAndSet");
   const definitions = new Map(app.views.map((view) => [view.id, view as DurableView<object>]));
   const sessions = new Map<string, Promise<Session | undefined>>();
   let detached = false;
 
-  function report(cause: unknown) {
-    const error = cause instanceof Error ? cause : new Error(String(cause), { cause });
-    app.log.error({ error }, "Solid view failed");
-  }
-
   function options(id: string, owner: string | null, expiresAt: number) {
-    return { id, owner, expiresAt, app, report, remove: () => sessions.delete(id) };
+    return { id, app, owner, expiresAt, closed: () => sessions.delete(id) };
   }
 
-  function mount(id: string, view: ViewResponse, context: ViewMountContext) {
+  async function mount(id: string, view: ViewResponse, context: ViewMount) {
     const request = view as ViewResponse & Request;
-    const owner = view.options.shared ? null : context.interaction.user.id;
+    const owner = view.options.shared ? null : context.userId;
     if ("live" in request) {
-      const expiresAt = context.interaction.createdTimestamp + 15 * 60_000;
+      if (!app.resident)
+        throw new Error("Live views need `resident: true`. Use durable() on serverless hosts.");
+      const expiresAt = context.createdAt + tokenLifetime;
+      if (expiresAt <= Date.now()) throw new Error("This interaction is too old for a live view");
       return openSession(options(id, owner, expiresAt), request, context);
     }
     const { definition } = request;
     if (definitions.get(definition.id) !== definition)
-      throw new Error(`Register ${definition.id} in module.views before using it`);
-    if (isPrivate(context)) throw new Error("Durable views require a public message");
-    return openSession(options(id, owner, Date.now() + 86_400_000), request, context);
+      throw new Error(`Register ${definition.id} in \`views\` before using it`);
+    return openSession(options(id, owner, Date.now() + durableLifetime), request, context);
   }
 
   async function restore(id: string) {
@@ -53,23 +47,11 @@ function create(app: IntegrationContext): IntegrationRuntime {
     const record = encoded && readRecord(encoded);
     if (!record || record.expiresAt <= Date.now()) return;
     const definition = definitions.get(record.definition);
-    if (!definition || definition.version !== record.version) return;
-    if (record.idleAt !== null && record.idleAt <= Date.now()) {
-      const message = await messageAt(app.client, record);
-      const replacement = definition.onIdle
-        ? render(definition.onIdle)
-        : {
-            components: disableControls(message.components.map((item) => item.toJSON())),
-            allowedMentions: { parse: [] },
-          };
-      await message.edit(replacement);
-      await app.state.delete(storeKey(id));
-      return;
-    }
+    if (definition?.version !== record.version) return;
     return openSession(
       options(id, record.owner, record.expiresAt),
       { definition, initial: record.state },
-      record,
+      { record, encoded },
     );
   }
 
@@ -99,22 +81,25 @@ function create(app: IntegrationContext): IntegrationRuntime {
     },
     async get(definition, id) {
       const session = await load(id);
-      return session?.definition === definition ? session.handle : undefined;
+      if (session?.definition !== definition) return;
+      await session.expire();
+      return session.closed ? undefined : session.handle;
     },
-    async dispatch(interaction) {
-      if (!interaction.isMessageComponent() || !interaction.customId.startsWith("hv:"))
-        return false;
-      const reply = acknowledge(interaction);
+    async wake(id) {
+      const session = await load(id);
+      await session?.expire();
+    },
+    async dispatch(click) {
       try {
-        const action = parseCustomId(interaction.customId);
+        const action = parseCustomId(click.customId);
         const session = action && (await load(action.id));
-        if (action && session) await session.dispatch(reply, action.revision, action.index);
-        else await reply.tell(unavailable);
+        if (session) await session.dispatch(click, action.revision, action.index);
+        else await click.tell(unavailable);
       } catch (error) {
-        report(error);
-        await reply.tell("This view could not be updated.").catch(report);
+        const stale = error instanceof StaleView;
+        if (!stale) app.report(error);
+        await click.tell(stale ? changed : "This view could not be updated.").catch(app.report);
       }
-      return true;
     },
     async detach() {
       detached = true;

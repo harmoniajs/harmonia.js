@@ -1,6 +1,6 @@
 # @harmonia.js/solid
 
-Build interactive Discord messages with Solid 2. Return a view from a Harmonia gateway handler and the message updates when its signals change.
+Build interactive Discord messages with Solid 2. Return a view from a Harmonia handler and the message updates when its signals change.
 
 ```tsx
 import { Button, view } from "@harmonia.js/solid";
@@ -37,11 +37,13 @@ preload = ["@harmonia.js/solid/preload"]
 
 On Node 24.15+, use ESM and run `node --import @harmonia.js/solid/register src/bot.tsx`.
 
+On Cloudflare Workers, or anything else built with Vite, add `solid()` from `@harmonia.js/solid/vite` to `plugins`.
+
 ## Choose a lifetime
 
 - `render(() => <Text>Hello</Text>)` returns a static Discord.js reply.
-- `view(() => <Counter />)` keeps a live message in memory for up to 15 minutes. It can be ephemeral.
-- `durable({ id, state, render })` saves state for up to 24 hours. Register the definition in your module's `views`, use a persistent store and send a public message. Bring any Standard Schema validator that preserves your JSON state.
+- `view(() => <Counter />)` keeps a live message in memory for up to 15 minutes. It needs a process that stays running.
+- `durable({ id, state, render })` saves state for up to 24 hours. Register the definition in your module's `views` and use a persistent store. It works over HTTP on Workers. Bring any Standard Schema validator that preserves your JSON state.
 
 Only the person who opened a view can use its controls by default. Pass `{ shared: true }` to share it.
 

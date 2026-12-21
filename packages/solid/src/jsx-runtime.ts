@@ -1,9 +1,8 @@
 import type { Element as RenderElement } from "solid-js";
+import { setup } from "./setup.js";
 
 function missingCompiler(): never {
-  throw new Error(
-    "Solid JSX needs @harmonia.js/solid/preload on Bun or --import @harmonia.js/solid/register on Node.",
-  );
+  throw new Error(`Solid JSX needs a compiler. ${setup}`);
 }
 
 export {

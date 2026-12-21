@@ -1,4 +1,8 @@
-import { createViewResponse, type ViewMountOptions, type ViewResponse } from "harmonia.js";
+import {
+  createViewResponse,
+  type ViewMountOptions,
+  type ViewResponse,
+} from "harmonia.js/integrations";
 import type { Element } from "solid-js";
 import { integration } from "./integration.js";
 import type { DurableRequest, LiveRequest } from "./view.js";

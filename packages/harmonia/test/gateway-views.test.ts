@@ -1,0 +1,80 @@
+import { expect, test } from "bun:test";
+import type {
+  ButtonInteraction,
+  ChatInputCommandInteraction,
+  InteractionReplyOptions,
+} from "discord.js";
+import type { ViewMessage } from "../src/integrations.js";
+import { gatewayClick, gatewayMount } from "../src/internal/gateway-views.js";
+
+const message: ViewMessage = {
+  flags: 32768,
+  components: [{ type: 10, content: "Hello" }],
+  allowedMentions: { parse: [] },
+};
+
+interface Call {
+  method: string;
+  payload?: InteractionReplyOptions;
+}
+
+function button(age = 0) {
+  const calls: Call[] = [];
+  const record =
+    (method: string) =>
+    async (payload?: InteractionReplyOptions): Promise<any> => {
+      calls.push({ method, payload });
+      if (method === "deferUpdate") interaction.deferred = true;
+    };
+  const interaction = Object.assign({} as ButtonInteraction, {
+    customId: "test:1",
+    componentType: 2,
+    user: { id: "user" },
+    channelId: "channel",
+    message: { id: "message", flags: { has: () => false } },
+    createdTimestamp: Date.now() - age,
+    deferred: false,
+    replied: false,
+    ephemeral: null,
+    isMessageComponent: () => true,
+    isAnySelectMenu: () => false,
+    deferUpdate: record("deferUpdate"),
+    editReply: record("editReply"),
+    followUp: record("followUp"),
+    reply: record("reply"),
+    update: record("update"),
+  });
+  return { calls, interaction };
+}
+
+test("mounting over an existing message clears its content and embeds", async () => {
+  const { calls, interaction } = button();
+  const mount = gatewayMount(interaction, { update: true });
+  expect(await mount.send(message)).toEqual({ channelId: "channel", messageId: "message" });
+  expect(calls[0]?.method).toBe("update");
+  expect(calls[0]?.payload).toMatchObject({ ...message, content: null, embeds: [] });
+});
+
+test("a private view can't answer a public deferral", async () => {
+  const command = { deferred: true, ephemeral: false, user: { id: "user" } };
+  const mount = gatewayMount(command as ChatInputCommandInteraction, { ephemeral: true });
+  expect(() => mount.send(message)).toThrow("public deferral");
+});
+
+test("a quick click updates the message directly", async () => {
+  const { calls, interaction } = button();
+  const click = gatewayClick(interaction);
+  await click.update(message);
+  expect(click).toMatchObject({ customId: "test:1", userId: "user", values: [] });
+  expect(calls.map(({ method }) => method)).toEqual(["update"]);
+});
+
+test("a slow click is deferred before Discord gives up, then edited", async () => {
+  const { calls, interaction } = button(2500);
+  const click = gatewayClick(interaction);
+  await Bun.sleep(10);
+  await click.update(message);
+  await click.tell("Private");
+  expect(calls.map(({ method }) => method)).toEqual(["deferUpdate", "editReply", "followUp"]);
+  expect(calls[2]?.payload).toEqual({ content: "Private", flags: 64 });
+});

@@ -1,32 +1,22 @@
-import { isDeepStrictEqual } from "node:util";
-import type { StandardSchemaV1, StateStore } from "harmonia.js";
+import type { ViewTarget } from "harmonia.js/integrations";
+import type { StandardSchemaV1 } from "harmonia.js";
 
-export interface Target {
-  channelId: string;
-  messageId: string;
-}
-
-export interface SavedView extends Target {
+export interface SavedView {
   definition: string;
   version: number;
   owner: string | null;
+  /** Null until Discord confirms the message, or someone uses it. */
+  target: ViewTarget | null;
   state: object;
   revision: number;
+  /** Identifies the controls that `revision` rendered. */
   layout: string;
-  pending: boolean;
   idleAt: number | null;
   expiresAt: number;
 }
 
 export function storeKey(id: string): string {
   return `harmonia:view:2:${id}`;
-}
-
-export async function save(store: StateStore, id: string, record: SavedView): Promise<SavedView> {
-  const lifetime = record.expiresAt - Date.now();
-  if (lifetime <= 0) throw new Error("View expired");
-  await store.set(storeKey(id), JSON.stringify(record), lifetime);
-  return record;
 }
 
 function id(value: string): string {
@@ -43,18 +33,21 @@ function integer(value: number, min = 0): number {
 export function readRecord(encoded: string): SavedView | undefined {
   try {
     const data = JSON.parse(encoded);
-    if (data.pending !== true && data.pending !== false) return;
-    if (!isJsonObject(data.state)) return;
+    if (!isPlainObject(data.state)) return;
     return {
       definition: id(data.definition),
       version: integer(data.version, 1),
       owner: data.owner === null ? null : id(data.owner),
-      channelId: id(data.channelId),
-      messageId: id(data.messageId),
+      target:
+        data.target === null
+          ? null
+          : {
+              channelId: id(data.target.channelId),
+              messageId: id(data.target.messageId),
+            },
       state: data.state,
       revision: integer(data.revision),
       layout: id(data.layout),
-      pending: data.pending,
       idleAt: data.idleAt === null ? null : integer(data.idleAt),
       expiresAt: integer(data.expiresAt),
     };
@@ -63,20 +56,27 @@ export function readRecord(encoded: string): SavedView | undefined {
   }
 }
 
-function isJsonObject(cause: unknown): cause is object {
-  return cause !== null && cause instanceof Object && !Array.isArray(cause);
+function isPlainObject(cause: unknown): cause is object {
+  return cause instanceof Object && !Array.isArray(cause);
 }
 
+/** JSON with sorted keys, because schemas can return them in their own order. */
+function canonical(cause: unknown): string {
+  return JSON.stringify(cause, (_, value) =>
+    isPlainObject(value) ? Object.fromEntries(Object.entries(value).sort()) : value,
+  );
+}
+
+/** Checks that saving and restoring `input` gives the same state. */
 export async function validateState<State extends object>(
   schema: StandardSchemaV1<State, State>,
   input: State,
 ): Promise<State> {
   const value = JSON.parse(JSON.stringify(input));
-  if (!isJsonObject(value) || !isDeepStrictEqual(input, value))
-    throw new TypeError("Durable state must be a JSON object");
+  if (!isPlainObject(value)) throw new TypeError("Durable state must be a JSON object");
   const result = await schema["~standard"].validate(value);
   if (result.issues) throw new TypeError(result.issues.map((issue) => issue.message).join("; "));
-  if (!isDeepStrictEqual(input, result.value))
-    throw new TypeError("Durable state must round-trip through its schema without changes");
+  if (canonical(result.value) !== canonical(value))
+    throw new TypeError("Durable state must pass through its schema without changes");
   return result.value;
 }

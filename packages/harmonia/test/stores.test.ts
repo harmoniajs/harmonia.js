@@ -11,6 +11,7 @@ import {
   type MemcachedStoreClient,
 } from "../src/stores/memcached.js";
 import { createMemoryStore } from "../src/stores/memory.js";
+import { verifyStateStore } from "../src/stores/testing.js";
 import { createRedisStore, type RedisStoreClient } from "../src/stores/redis.js";
 
 class RedisFixture implements RedisStoreClient {
@@ -80,6 +81,20 @@ async function holdWriteLock(
   subprocess.kill();
   throw new Error("Timed out waiting for SQLite write lock");
 }
+
+test("the public store contract works across SQLite clients and in memory", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "harmonia-store-"));
+  const file = join(dir, "store.sqlite");
+  const first = createFileStore({ file });
+  const second = createFileStore({ file });
+  try {
+    await Promise.all([verifyStateStore(createMemoryStore()), verifyStateStore(first, second)]);
+  } finally {
+    first.close();
+    second.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 describe("memory state store", () => {
   test("supports persistence, expiry, deletion, and atomic take", async () => {

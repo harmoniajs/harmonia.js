@@ -1,0 +1,251 @@
+import {
+  ApplicationCommandType,
+  InteractionResponseType,
+  InteractionType,
+  type APIApplicationCommandAutocompleteInteraction,
+  type APIApplicationCommandInteraction,
+  type APIInteraction,
+  type APIMessageComponentInteraction,
+  type APIModalSubmitInteraction,
+} from "discord-api-types/v10";
+import type { AutocompleteChoices, AutocompleteOptions, HttpCommand, HttpConfig } from "../http.js";
+import { isDenied, runGuards, type GuardCheck } from "../http-guards.js";
+import type { HttpComponent } from "../http-components.js";
+import type { Handler, HandlerContext, HttpEnv, HttpOwner } from "../http-handlers.js";
+import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
+import {
+  isViewResponse,
+  type ViewDefinition,
+  type ViewHandle,
+  type ViewResponse,
+} from "../integrations.js";
+import type { CommandAvailability, CommandRegistry } from "./command-registry.js";
+import {
+  componentKey,
+  mintComponent,
+  parseComponentState,
+  parseInstance,
+} from "./component-state.js";
+import type { ReplyPolicy, Responder } from "./http-responder.js";
+import { httpClick, httpMount, type HttpViews } from "./http-views.js";
+import { reportTo, storeFor } from "./http-config.js";
+import { toError } from "./values.js";
+
+type Guards = readonly GuardCheck<HandlerContext>[] | undefined;
+
+interface RegisteredCommand extends CommandAvailability {
+  readonly commandKind: HttpCommand["commandKind"];
+  readonly name: string;
+  readonly command: HttpCommand;
+  readonly guards: Guards;
+}
+
+export interface RegisteredComponent {
+  readonly definition: HttpComponent;
+  readonly guards: Guards;
+}
+
+export interface HttpApp {
+  readonly config: HttpConfig;
+  readonly commands: CommandRegistry<{ definition: RegisteredCommand }>;
+  readonly components: ReadonlyMap<string, RegisteredComponent>;
+  readonly views: ReadonlyMap<string, ViewDefinition>;
+}
+
+type Submitted = Exclude<APIInteraction, { type: InteractionType.Ping }>;
+
+interface CreateOptions {
+  ownerId?: string;
+  shared?: boolean;
+  state?: unknown;
+}
+
+const unavailable = ephemeral("This interaction is no longer available.");
+
+/** Runs an interaction's handler. Always answers, and never rejects. */
+export async function dispatch(
+  { config, commands, components }: HttpApp,
+  views: HttpViews,
+  interaction: Submitted,
+  env: HttpEnv,
+  responder: Responder,
+): Promise<void> {
+  const state = storeFor(config, env);
+  const userId = interaction.member?.user.id ?? interaction.user?.id;
+  let name = "name" in interaction.data ? interaction.data.name : "component";
+
+  const report = (cause: unknown) => reportTo(config, cause, name, interaction.id);
+  const scope = views.open({ env, state, report });
+
+  try {
+    switch (interaction.type) {
+      case InteractionType.ApplicationCommand:
+        return await command(interaction);
+      case InteractionType.ApplicationCommandAutocomplete:
+        return await autocomplete(interaction);
+      default:
+        return await component(interaction);
+    }
+  } catch (cause) {
+    report(cause);
+    if (!responder.replied) await fail().catch(() => {});
+  } finally {
+    await scope.close().catch(report);
+  }
+
+  function fail() {
+    const subject = interaction.type === InteractionType.ApplicationCommand ? "command" : "action";
+    return responder.reply(`The ${subject} could not be completed.`, { ephemeral: true });
+  }
+
+  function actions(policy: ReplyPolicy) {
+    async function create<Options extends object, Data>(
+      definition: HttpComponent<Options, Data>,
+      ...[options]: [options?: Options & HttpOwner]
+    ) {
+      if (components.get(definition.id)?.definition !== definition)
+        throw new Error(`Register ${definition.id} in \`components\` before using it`);
+      const { state: input, shared = false, ownerId }: CreateOptions = options ?? {};
+      const owner = { shared, ownerId: shared ? undefined : (ownerId ?? userId) };
+      const customId = await mintComponent(state(), definition, input, owner);
+      return definition.build(customId, options ?? ({} as Options));
+    }
+    async function mount<View extends ViewResponse>(view: View) {
+      if (interaction.type === InteractionType.ApplicationCommandAutocomplete || !userId)
+        throw new Error("This interaction cannot mount a view");
+      const runtime = scope.runtime(view.integration);
+      const context = httpMount(interaction, userId, responder, policy);
+      return (await runtime.mount(view, context)) as ViewHandle<View>;
+    }
+    return { env, make: create, open: create, mount };
+  }
+
+  async function command(interaction: APIApplicationCommandInteraction) {
+    const { data } = interaction;
+    switch (data.type) {
+      case ApplicationCommandType.Message: {
+        const { command, guards } = commands.get("message", data.name)?.definition ?? {};
+        const target = data.resolved?.messages?.[data.target_id];
+        if (command?.commandKind !== "message" || !target) break;
+        return run(command, { ...actions(command), interaction, target }, guards);
+      }
+      case ApplicationCommandType.User: {
+        const { command, guards } = commands.get("user", data.name)?.definition ?? {};
+        const target = data.resolved?.users?.[data.target_id];
+        if (command?.commandKind !== "user" || !target) break;
+        return run(command, { ...actions(command), interaction, target }, guards);
+      }
+      case ApplicationCommandType.ChatInput: {
+        const { command, guards } = commands.get("slash", data.name)?.definition ?? {};
+        if (command?.commandKind !== "slash") break;
+        const { options = [] } = data;
+        return run(command, { ...actions(command), interaction, options }, guards);
+      }
+    }
+    await responder.reply(ephemeral("This command or its target is unavailable."));
+  }
+
+  async function autocomplete(interaction: APIApplicationCommandAutocompleteInteraction) {
+    const { name, options } = interaction.data;
+    const command = commands.get("slash", name)?.definition.command;
+    const option = focused(options);
+    let choices: AutocompleteChoices = [];
+    try {
+      const handlers = command?.commandKind === "slash" ? command.autocomplete : undefined;
+      const handler = option && handlers?.[option.name];
+      if (handler) choices = await handler({ env, interaction, options, value: option.value });
+    } catch (cause) {
+      report(cause);
+    }
+    responder.respond({
+      type: InteractionResponseType.ApplicationCommandAutocompleteResult,
+      data: { choices: choices.slice(0, 25) },
+    });
+  }
+
+  async function component(
+    interaction: APIMessageComponentInteraction | APIModalSubmitInteraction,
+  ) {
+    const { type, data } = interaction;
+    const runtime = type === InteractionType.MessageComponent && scope.find(data.custom_id);
+    if (runtime && userId) {
+      const timer = setTimeout(() => responder.defer({ update: true }), 2000);
+      const click = httpClick(interaction, userId, responder);
+      return runtime.dispatch(click).finally(() => clearTimeout(timer));
+    }
+
+    const key = componentKey(data.custom_id);
+    const saved = key && (await state().get(key));
+    if (!saved) return responder.reply(unavailable);
+    const instance = parseInstance(saved);
+    const { definition, guards } = components.get(instance.definitionId) ?? {};
+    const kind = type === InteractionType.ModalSubmit ? "modal" : data.component_type;
+    const allowed = instance.shared || instance.ownerId === userId;
+    if (definition?.type !== kind || !allowed) return responder.reply(unavailable);
+
+    name = definition.id;
+    const context = {
+      ...actions({ ...definition, update: definition.update && !!interaction.message }),
+      interaction,
+      state: await parseComponentState(definition, instance.state),
+      ...(await definition.read(interaction)),
+    };
+    await run(definition, context, guards, async () => {
+      return definition.consume !== "once" || (await state().take(key)) !== null;
+    });
+  }
+
+  async function run<Context extends HandlerContext>(
+    handler: Handler<Context> & { update?: boolean },
+    context: Context,
+    guards: Guards = [],
+    claim: () => boolean | Promise<boolean> = () => true,
+  ) {
+    const { ephemeral } = handler;
+    const update = !!handler.update && !!interaction.message;
+    let result: HttpResult;
+    try {
+      const guarded = await runGuards([...guards, ...(handler.guards ?? [])], context);
+      if (isDenied(guarded)) result = guarded.reply;
+      else if (!(await claim())) result = unavailable;
+      else {
+        if (handler.defer) responder.defer({ update, ephemeral });
+        result = await handler.run({ ...context, ...guarded.extension });
+      }
+    } catch (cause) {
+      const error = toError(cause);
+      report(error);
+      const reply = await Promise.resolve()
+        .then(() => handler.onError?.({ ...context, error }))
+        .catch(report);
+      return reply === undefined ? fail() : responder.reply(reply, { ephemeral });
+    }
+
+    if (isViewResponse(result)) await context.mount(result);
+    else if (result === undefined) finish(update);
+    else if (!isModal(result)) await responder.reply(result, { update, ephemeral });
+    else if (responder.deferral || responder.replied)
+      throw new Error("Open a modal as the first response, without `defer`");
+    else responder.respond({ type: InteractionResponseType.Modal, data: result });
+  }
+
+  /** A handler can finish without a reply if its message can stay as it is. */
+  function finish(update: boolean) {
+    if (responder.replied) return;
+    if (!interaction.message || (responder.deferral && !update))
+      throw new Error("Return a reply, a modal or a view");
+    responder.defer({ update: true });
+  }
+}
+
+function focused(options: AutocompleteOptions = []): FocusedOption | undefined {
+  for (const option of options) {
+    if ("options" in option) return focused(option.options);
+    if ("focused" in option && option.focused) return option;
+  }
+}
+
+interface FocusedOption {
+  name: string;
+  value: string | number;
+}

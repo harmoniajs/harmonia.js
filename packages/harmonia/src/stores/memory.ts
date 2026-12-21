@@ -1,11 +1,11 @@
-import { assertLifetime, type StateStore } from "../store.js";
+import { assertLifetime, type AtomicStateStore } from "../store.js";
 
 interface Entry {
   value: string;
   expiresAt: number | null;
 }
 
-export function createMemoryStore(): StateStore {
+export function createMemoryStore(): AtomicStateStore {
   const entries = new Map<string, Entry>();
   let nextSweepAt = Number.POSITIVE_INFINITY;
 
@@ -32,20 +32,28 @@ export function createMemoryStore(): StateStore {
     return entry;
   }
 
+  function write(key: string, value: string, lifetimeMs: number | null) {
+    const now = Date.now();
+    if (now >= nextSweepAt) sweep(now);
+    const expiresAt = lifetimeMs === null ? null : now + lifetimeMs;
+    entries.set(key, { value, expiresAt });
+    if (expiresAt !== null) nextSweepAt = Math.min(nextSweepAt, expiresAt);
+  }
+
   return {
     async get(key) {
       return read(key)?.value ?? null;
     },
     async set(key, value, lifetimeMs) {
       assertLifetime(lifetimeMs);
-      const now = Date.now();
-      if (now >= nextSweepAt) sweep(now);
-      const entry: Entry = {
-        value,
-        expiresAt: lifetimeMs === null ? null : now + lifetimeMs,
-      };
-      entries.set(key, entry);
-      if (entry.expiresAt !== null) nextSweepAt = Math.min(nextSweepAt, entry.expiresAt);
+      write(key, value, lifetimeMs);
+    },
+    async compareAndSet(key, expected, next, lifetimeMs) {
+      assertLifetime(lifetimeMs);
+      if ((read(key)?.value ?? null) !== expected) return false;
+      if (next === null) entries.delete(key);
+      else write(key, next, lifetimeMs);
+      return true;
     },
     async delete(key) {
       entries.delete(key);

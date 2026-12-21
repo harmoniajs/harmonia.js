@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { z } from "zod";
 import {
   Bold,
@@ -225,6 +225,30 @@ export function finishable(cleanup: () => void) {
         end(() => <Text>Done: {state.count}</Text>);
       }
       return <Button onClick={finish}>Finish</Button>;
+    },
+  });
+}
+
+export function settling() {
+  return durable({
+    id: "settling",
+    state: z.object({ count: z.number() }),
+    render(state, setState) {
+      const [label, setLabel] = createSignal("Loading");
+      createEffect(
+        () => {},
+        () => void setLabel("Ready"),
+      );
+      function add() {
+        setState((draft) => {
+          draft.count++;
+        });
+      }
+      return (
+        <Button onClick={add}>
+          {label()} {state.count}
+        </Button>
+      );
     },
   });
 }

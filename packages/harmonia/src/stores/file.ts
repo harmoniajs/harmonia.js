@@ -3,9 +3,9 @@ import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { hasProperty, isPrimitive } from "../internal/values.js";
-import { assertLifetime, type StateStore } from "../store.js";
+import { assertLifetime, type AtomicStateStore } from "../store.js";
 
-export interface FileStore extends StateStore {
+export interface FileStore extends AtomicStateStore {
   close(): void;
 }
 
@@ -115,6 +115,23 @@ export function createFileStore(options: FileStoreOptions): FileStore {
       },
       async delete(key) {
         remove.run(key);
+      },
+      async compareAndSet(key, expected, next, lifetimeMs) {
+        assertLifetime(lifetimeMs);
+        database.exec("BEGIN IMMEDIATE");
+        try {
+          const matches = (get.get(key)?.value ?? null) === expected;
+          if (matches) {
+            const ttl = lifetimeMs === null ? null : BigInt(lifetimeMs);
+            if (next === null) remove.run(key);
+            else set.run(key, next, ttl, ttl);
+          }
+          database.exec("COMMIT");
+          return matches;
+        } catch (error) {
+          database.exec("ROLLBACK");
+          throw error;
+        }
       },
       async take(key) {
         const row = take.get(key);

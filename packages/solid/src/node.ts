@@ -1,5 +1,6 @@
 import {
   ComponentType,
+  type APIMessageComponentInteraction,
   type APIComponentInContainer,
   type APIComponentInMessageActionRow,
   type APIMediaGalleryItem,
@@ -17,8 +18,13 @@ export type Wire =
   | APISectionAccessoryComponent;
 
 export interface ActionEvent {
-  /** The button click or menu submission. Harmonia acknowledges it. */
-  readonly interaction: MessageComponentInteraction;
+  /**
+   * The button click or menu submission, which Harmonia acknowledges. It's Discord's payload over
+   * HTTP.
+   */
+  readonly interaction: MessageComponentInteraction | APIMessageComponentInteraction;
+  /** The ID of the user who clicked. */
+  readonly userId: string;
   /** The values a select menu submitted. Empty for buttons. */
   readonly values: readonly string[];
 }
