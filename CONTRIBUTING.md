@@ -91,11 +91,7 @@ merged release is published. To skip a version that can't be published, push its
 Maintainers set these up once:
 
 - Allow GitHub Actions to create pull requests in **Settings → Actions → General**.
-- Make `release.yml` the trusted publisher for both packages:
-
-  ```sh
-  npm trust github harmonia.js --repo harmoniajs/harmonia.js --file release.yml
-  npm trust github @harmonia.js/solid --repo harmoniajs/harmonia.js --file release.yml
-  ```
-
 - Install the [autofix.ci app](https://github.com/apps/autofix-ci/installations/new).
+
+Both packages trust `release.yml` to publish to npm. Renaming or moving the workflow breaks
+publishing until each package trusts the new file.
