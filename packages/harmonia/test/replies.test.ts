@@ -133,7 +133,6 @@ test("clears content and embeds when an update switches to Components V2", async
   });
   const app = new Harmonia({ state: createMemoryStore(), modules: [{ components: [upgrade] }] });
   const emitter = new EventEmitter();
-  // SAFETY: Harmonia attaches only EventEmitter listeners for this button.
   const detach = await app.attach(emitter as Client);
   const updated = Promise.withResolvers<InteractionUpdateOptions>();
   emitter.emit(Events.InteractionCreate, {
