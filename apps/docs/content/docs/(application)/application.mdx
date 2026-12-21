@@ -33,7 +33,7 @@ Harmonia starts integrations when you call `attach()` and cleans them up when yo
 
 ## Optional: Configure logging
 
-Harmonia does not write logs unless you provide a `logger` factory. To log to the console, replace the `app` declaration above with:
+By default, Harmonia logs error summaries to the console without the underlying payload. To include structured details and other log levels, replace the `app` declaration above with:
 
 ```ts
 export const app = new Harmonia({

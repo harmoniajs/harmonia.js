@@ -77,9 +77,12 @@ function message(reply: HttpReply) {
 }
 
 function immediate(reply: HttpReply, ephemeral = true) {
+  const data = message(reply);
+  if (data.content && data.content.length > 2000)
+    throw new RangeError("Immediate replies cannot exceed 2,000 characters; use defer: true");
   return Response.json({
     type: InteractionResponseType.ChannelMessageWithSource,
-    data: { ...message(reply), flags: ephemeral ? MessageFlags.Ephemeral : undefined },
+    data: { ...data, flags: ephemeral ? MessageFlags.Ephemeral : undefined },
   });
 }
 
@@ -110,8 +113,9 @@ async function completeDeferred(
     });
   let response = await edit();
   // A fast handler can finish before Discord has recorded the deferred response.
-  if (response.status === 404) {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+  for (const delay of [200, 400, 800]) {
+    if (response.status !== 404) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
     response = await edit();
   }
   if (!response.ok) throw new Error(`Discord reply edit failed (${response.status})`);
