@@ -27,9 +27,7 @@ Creating the application does not connect to Discord or add listeners to a clien
 
 ## Add a reactive UI integration
 
-Pass reactive UI integrations in the application's `integrations` array. Register the matching view definitions in each module's `views` array.
-
-Harmonia starts integrations when you call `attach()` and cleans them up when you detach. See [Solid views](../ui/solid#add-the-solid-integration) for a complete application using `solid()`.
+Return a [Solid view](../ui/solid) from a handler. Harmonia starts its integration automatically and disposes mounted views when you detach. Register durable definitions in your module's `views` array so Harmonia can restore them after a restart.
 
 ## Optional: Configure logging
 

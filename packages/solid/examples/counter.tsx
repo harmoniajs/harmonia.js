@@ -1,42 +1,32 @@
+import { Bold, Button, Container, Row, Text, durable, useView } from "@harmonia.js/solid";
 import { command, defineModule } from "harmonia.js";
-import { createMemo } from "solid-js";
 import { z } from "zod";
-import { Bold, Button, Container, Message, Row, Text, view } from "../src/index.js";
 
-export const counter = view({
+export const counter = durable({
   id: "counter",
   state: z.object({ count: z.number().int().nonnegative() }),
-  durable: true,
   idle: "10m",
-  render({ state, setState, end }) {
-    const doubled = createMemo(() => state.count * 2);
+  render(state, setState) {
+    const { end } = useView();
+    function increment() {
+      setState((draft) => {
+        draft.count++;
+      });
+    }
+
     return (
-      <Message>
-        <Container accentColor={state.count ? "#57f287" : "#5865f2"}>
-          <Text>
-            <Bold>Counter:</Bold> {state.count}
-          </Text>
-          <Text>**Doubled:** {doubled()}</Text>
-          <Row>
-            <Button action="increment" onClick={() => setState("count", (count) => count + 1)}>
-              Increment
-            </Button>
-            <Button
-              action="finish"
-              style="secondary"
-              onClick={() => {
-                end(() => (
-                  <Message>
-                    <Text>Finished at {state.count}.</Text>
-                  </Message>
-                ));
-              }}
-            >
-              Finish
-            </Button>
-          </Row>
-        </Container>
-      </Message>
+      <Container accentColor="#5865f2">
+        <Bold>Counter:</Bold> {state.count}
+        <Row>
+          <Button onClick={increment}>Increment</Button>
+          <Button
+            style="secondary"
+            onClick={() => end(() => <Text>Finished at {state.count}.</Text>)}
+          >
+            Finish
+          </Button>
+        </Row>
+      </Container>
     );
   },
 });
@@ -44,9 +34,7 @@ export const counter = view({
 const count = command({
   name: "count",
   description: "Start a persistent counter",
-  run() {
-    return counter({ count: 0 });
-  },
+  run: () => counter({ count: 0 }),
 });
 
 export default defineModule({ commands: [count], views: [counter] });

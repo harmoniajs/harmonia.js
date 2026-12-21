@@ -1,7 +1,7 @@
 {
   "name": "@harmonia.js/solid",
   "version": "0.1.0-alpha.2",
-  "description": "Solid reactive Discord views for Harmonia",
+  "description": "Reactive Discord messages with Solid",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,18 +11,39 @@
   "files": [
     "dist",
     "docs",
-    "src",
     "README.md",
     "LICENSE",
     "examples/counter.tsx"
   ],
   "type": "module",
+  "sideEffects": [
+    "./dist/preload.js",
+    "./dist/register.js"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./runtime": {
+      "types": "./dist/runtime.d.ts",
+      "import": "./dist/runtime.js"
+    },
+    "./preload": {
+      "bun": "./dist/preload.js"
+    },
+    "./register": {
+      "node": "./dist/register.js"
+    },
+    "./bun": {
+      "types": "./dist/bun.d.ts",
+      "bun": "./dist/bun.js"
+    },
     "./jsx-runtime": {
+      "types": "./dist/jsx-runtime.d.ts",
+      "import": "./dist/jsx-runtime.js"
+    },
+    "./jsx-dev-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
       "import": "./dist/jsx-runtime.js"
     }
@@ -33,7 +54,8 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "zod": "4.5.4"
+    "@solidjs/compiler": "2.0.5",
+    "discord-api-types": "0.38.54"
   },
   "devDependencies": {
     "harmonia.js": "workspace:*"
@@ -41,7 +63,7 @@
   "peerDependencies": {
     "discord.js": "^14.22.1",
     "harmonia.js": "~0.1.0-alpha.2",
-    "solid-js": "^1.9.9"
+    "solid-js": "^2.0.6"
   },
   "engines": {
     "node": ">=24.15"

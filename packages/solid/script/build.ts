@@ -4,7 +4,9 @@ import { copyGuide } from "../../../tools/guides.ts";
 await $`rm -rf dist docs`;
 copyGuide("ui/solid.mdx", "docs/solid.mdx");
 const result = await Bun.build({
-  entrypoints: ["src/index.ts", "src/jsx-runtime.ts"],
+  entrypoints: ["index", "jsx-runtime", "runtime", "bun", "preload", "register"].map(
+    (name) => `src/${name}.ts`,
+  ),
   outdir: "dist",
   root: "src",
   target: "node",
@@ -15,15 +17,20 @@ const result = await Bun.build({
       // tsconfig paths point harmonia.js at core's source, which `packages` doesn't cover.
       name: "external-harmonia",
       setup(build) {
-        build.onResolve({ filter: /^harmonia\.js$/ }, ({ path }) => ({ path, external: true }));
+        build.onResolve({ filter: /^harmonia\.js(\/ui)?$/ }, ({ path }) => ({
+          path,
+          external: true,
+        }));
       },
     },
   ],
 });
 if (!result.success) throw new AggregateError(result.logs, "Solid package build failed");
 const index = result.outputs.find((output) => output.path.endsWith("/index.js"));
-const imports = new Bun.Transpiler().scanImports(await index!.text());
-if (!imports.some(({ path }) => path === "harmonia.js")) {
-  throw new Error("dist/index.js must import harmonia.js instead of bundling it");
+if (!index) throw new Error("Missing dist/index.js");
+const imports = new Bun.Transpiler().scanImports(await index.text());
+for (const name of ["harmonia.js", "harmonia.js/ui"]) {
+  if (!imports.some(({ path }) => path === name))
+    throw new Error(`Missing external import: ${name}`);
 }
 await $`tsc -p tsconfig.build.json`;

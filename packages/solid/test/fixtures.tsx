@@ -17,48 +17,65 @@ import {
   Text,
   Timestamp,
   Option,
-  StringSelect,
+  Select,
   UserSelect,
   RoleSelect,
   ChannelSelect,
   MentionableSelect,
-  LinkButton,
   Section,
   Thumbnail,
-  MediaGallery,
-  MediaItem,
+  Gallery,
+  Media,
   File,
+  durable,
+  useView,
   view,
 } from "../src/index.js";
 
 export const counter = (cleanup: () => void = () => {}) =>
-  view({
+  durable({
     id: "counter",
     state: z.object({ count: z.number().int().min(0), visible: z.boolean() }),
-    render({ state, setState }) {
+    render(state, setState) {
       onCleanup(cleanup);
       const doubled = createMemo(() => state.count * 2);
       return (
-        <Message>
-          <Container accentColor={state.count ? "#57f287" : "#5865f2"}>
-            <Text>
-              <Bold>Counter:</Bold> {state.count} / {doubled()}
-            </Text>
-            <Show when={state.visible}>
-              <Row>
-                <Button action="increment" onClick={() => setState("count", (count) => count + 1)}>
-                  Increment
-                </Button>
-                <Button action="hide" onClick={() => setState("visible", false)}>
-                  Hide
-                </Button>
-                <Button action="invalid" onClick={() => setState("count", -1)}>
-                  Invalid
-                </Button>
-              </Row>
-            </Show>
-          </Container>
-        </Message>
+        <Container accentColor={state.count ? "#57f287" : "#5865f2"}>
+          <Text>
+            <Bold>Counter:</Bold> {state.count} / {doubled()}
+          </Text>
+          <Show when={state.visible}>
+            <Row>
+              <Button
+                onClick={() =>
+                  setState((draft) => {
+                    draft.count++;
+                  })
+                }
+              >
+                Increment
+              </Button>
+              <Button
+                onClick={() =>
+                  setState((draft) => {
+                    draft.visible = false;
+                  })
+                }
+              >
+                Hide
+              </Button>
+              <Button
+                onClick={() =>
+                  setState((draft) => {
+                    draft.count = -1;
+                  })
+                }
+              >
+                Invalid
+              </Button>
+            </Row>
+          </Show>
+        </Container>
       );
     },
   });
@@ -90,21 +107,22 @@ export function background(
   update: (write: (value: number[]) => void) => void,
   cleanup: () => void,
 ) {
-  return view({
-    id: "background",
-    state: z.object({ title: z.string() }),
-    render({ state }) {
+  return view(
+    () => {
       const [items, setItems] = createSignal([1, 2]);
       update(setItems);
       onCleanup(cleanup);
       return (
         <Message>
-          <Text>{state.title}</Text>
+          <Section accessory={<Thumbnail url={`https://example.com/${items().length}.png`} />}>
+            Progress
+          </Section>
           <For each={items()}>{(item) => <Text>{item}</Text>}</For>
         </Message>
       );
     },
-  });
+    { shared: true },
+  );
 }
 
 export function invalidLayout() {
@@ -112,7 +130,7 @@ export function invalidLayout() {
     <Message>
       <Text>
         <Row>
-          <LinkButton href="https://example.com">Open</LinkButton>
+          <Button href="https://example.com">Open</Button>
         </Row>
       </Text>
     </Message>
@@ -121,15 +139,14 @@ export function invalidLayout() {
 
 export function media() {
   return (
-    <Message>
+    <Message files={[{ attachment: Buffer.from("hello"), name: "report.txt" }]}>
       <Container>
-        <Section>
+        <Section accessory={<Thumbnail url="https://example.com/a.png" />}>
           <Text>Profile</Text>
-          <Thumbnail url="https://example.com/a.png" />
         </Section>
-        <MediaGallery>
-          <MediaItem url="https://example.com/b.png" description="Preview" />
-        </MediaGallery>
+        <Gallery>
+          <Media url="https://example.com/b.png" description="Preview" />
+        </Gallery>
         <File url="attachment://report.txt" />
       </Container>
     </Message>
@@ -137,86 +154,50 @@ export function media() {
 }
 
 export function selects() {
-  return view({
-    id: "selects",
-    state: z.object({ value: z.string() }),
-    render({ state, setState }) {
-      return (
-        <Message>
-          <Text>{state.value}</Text>
-          <Row>
-            <StringSelect action="choose" onChange={({ values }) => setState("value", values[0]!)}>
-              <Option value="one">One</Option>
-              <Option value="two">Two</Option>
-            </StringSelect>
-          </Row>
-          <Row>
-            <UserSelect action="user" onChange={() => {}} />
-          </Row>
-          <Row>
-            <RoleSelect action="role" onChange={() => {}} />
-          </Row>
-          <Row>
-            <ChannelSelect action="channel" channelTypes={[0]} onChange={() => {}} />
-          </Row>
-          <Row>
-            <MentionableSelect action="mentionable" onChange={() => {}} />
-          </Row>
-        </Message>
-      );
-    },
+  return view(() => {
+    const [value, setValue] = createSignal("Choose");
+    return (
+      <>
+        <Text>{value()}</Text>
+        <Select onChange={({ values }) => setValue(values[0]!)}>
+          <Option value="one">One</Option>
+          <Option value="two">Two</Option>
+        </Select>
+        <UserSelect disabled onChange={() => setValue("disabled")} />
+        <RoleSelect onChange={() => {}} />
+        <ChannelSelect channelTypes={[0]} onChange={() => {}} />
+        <MentionableSelect onChange={() => {}} />
+      </>
+    );
   });
 }
 
 export function slowCounter(wait: Promise<void>) {
-  return view({
-    id: "slow",
-    state: z.object({ count: z.number() }),
-    render({ state, setState }) {
-      return (
-        <Message>
-          <Text>{state.count}</Text>
-          <Row>
-            <Button
-              action="slow"
-              onClick={async () => {
-                await wait;
-                setState("count", (count) => count + 1);
-              }}
-            >
-              Wait
-            </Button>
-          </Row>
-        </Message>
-      );
-    },
+  return view(() => {
+    const [count, setCount] = createSignal(0);
+    async function add() {
+      await wait;
+      setCount((n) => n + 1);
+    }
+    return <Button onClick={add}>Wait {count()}</Button>;
   });
 }
 
 export function expiring(cleanup: () => void) {
-  return view({
+  return durable({
     ...counter(cleanup),
     id: "expiring",
     idle: 50,
-    onIdle: (handle) =>
-      handle.end(() => (
-        <Message>
-          <Text>Expired</Text>
-        </Message>
-      )),
+    onIdle: () => <Text>Expired</Text>,
   });
 }
 
 export function oversized() {
-  return view({
+  return durable({
     id: "oversized",
     state: z.object({ text: z.string() }),
-    render({ state }) {
-      return (
-        <Message>
-          <Text>{state.text}</Text>
-        </Message>
-      );
+    render(state) {
+      return <Text>{state.text}</Text>;
     },
   });
 }
@@ -231,31 +212,19 @@ export function staticCleanup(cleanup: () => void) {
 }
 
 export function finishable(cleanup: () => void) {
-  return view({
+  return durable({
     id: "finishable",
     state: z.object({ count: z.number() }),
-    render({ state, setState, end }) {
+    render(state, setState) {
+      const { end } = useView();
       onCleanup(cleanup);
-      return (
-        <Message>
-          <Text>{state.count}</Text>
-          <Row>
-            <Button
-              action="finish"
-              onClick={() => {
-                setState("count", (count) => count + 1);
-                end(() => (
-                  <Message>
-                    <Text>Done: {state.count}</Text>
-                  </Message>
-                ));
-              }}
-            >
-              Finish
-            </Button>
-          </Row>
-        </Message>
-      );
+      function finish() {
+        setState((draft) => {
+          draft.count++;
+        });
+        end(() => <Text>Done: {state.count}</Text>);
+      }
+      return <Button onClick={finish}>Finish</Button>;
     },
   });
 }

@@ -1,328 +1,262 @@
-/* eslint-disable anti-slop/no-runtime-typeof */
-import { runWithOwner, batch, type Owner } from "solid-js";
-import { reconcile, unwrap, type SetStoreFunction, type Store } from "solid-js/store";
-import {
-  MessageFlags,
-  type InteractionReplyOptions,
-  type MessageComponentInteraction,
-} from "discord.js";
-import type { StateStore } from "harmonia.js";
-import type { Element } from "./renderer.js";
-import { createTree } from "./renderer.js";
-import { render, serialize, type RenderAction } from "./serialize.js";
-import { clone, validateState, type SavedView } from "./persistence.js";
-import { ActionQueue, DeadlineTimer, elapsed, milliseconds } from "./lifecycle.js";
-import { accepts } from "./interaction.js";
-import { createViewRoot } from "./view-root.js";
-import { type ViewDefinition, type ViewHandle } from "./definition.js";
-import type { ViewTransport } from "./transport.js";
+import { flush, type Element } from "solid-js";
+import type { IntegrationContext, ViewMountContext } from "harmonia.js";
+import { accepts, disabledMessage, edit, send, unavailable, type Click } from "./discord.js";
+import { milliseconds, Queue } from "./lifecycle.js";
+import { createPersistence, type Persistence } from "./persistence.js";
+import type { SavedView, Target } from "./record.js";
+import { render, type MessagePayload } from "./serialize.js";
+import { createTree, type Frame } from "./tree.js";
+import type { DurableHandle, LiveRequest, Request, ViewHandle } from "./view.js";
 
-export interface SessionBase {
-  readonly definition: ViewDefinition<any>;
-  readonly handle: ViewHandle<any>;
-  close(remove: boolean): Promise<void>;
-  dispatch(
-    action: string,
-    revision: number,
-    interaction: MessageComponentInteraction,
-  ): Promise<boolean>;
+type Replacement = () => Element;
+
+interface SessionOptions {
+  id: string;
+  app: IntegrationContext;
+  owner: string | null;
+  expiresAt: number;
+  report(cause: unknown): void;
+  remove(): void;
 }
 
-export class Session<State extends object> implements SessionBase {
-  readonly handle: ViewHandle<State>;
-  readonly definition: ViewDefinition<State>;
-  private readonly record: SavedView;
-  private readonly store: StateStore;
-  private readonly edit: ViewTransport["edit"];
-  private readonly report: <Failure>(error: Failure) => void;
-  private readonly removed: () => void;
-  private readonly disable?: ViewTransport["disable"];
-  private readonly state: Store<State>;
-  private readonly set: SetStoreFunction<State>;
-  private readonly tree: ReturnType<typeof createTree>;
-  private readonly owner: Owner | null;
-  private readonly cleanup: () => void;
-  private actions = new Map<string, RenderAction>();
-  private readonly queue = new ActionQueue();
-  private readonly timer = new DeadlineTimer();
-  private dirty = false;
-  private ready = false;
+export async function openSession(
+  options: SessionOptions,
+  request: Request,
+  origin: ViewMountContext | SavedView,
+) {
+  const { id, app, expiresAt } = options;
+  if (expiresAt <= Date.now()) throw new Error("View expired");
+  const saved = "revision" in origin ? origin : undefined;
+  const view =
+    "live" in request ? request.live : await createPersistence(app.state, id, request, saved);
+  const session = new Session(options, view, saved);
+  await session.start(origin);
+  return session;
+}
+
+export class Session {
+  private readonly queue = new Queue();
+  private readonly tree;
+  private readonly idle;
+  private readonly onIdle;
+  private readonly persistence?: Persistence;
+  private live?: ViewMountContext;
+  private idleAt: number | null;
+  private timer?: ReturnType<typeof setTimeout>;
+  private target?: Target;
+  private current: Frame;
+  private pending = false;
   private closed = false;
-  private mutating = false;
-  private scheduled = false;
-  private lastPayload = "";
-  private commits = 0;
-  private ending?: { replacement?: () => Element };
+  private updating = false;
+  private ending?: { replacement?: Replacement };
+  readonly handle: ViewHandle | DurableHandle<object>;
 
   constructor(
-    definition: ViewDefinition<State>,
-    record: SavedView,
-    store: StateStore,
-    edit: ViewTransport["edit"],
-    report: <Failure>(error: Failure) => void,
-    removed: () => void,
-    disable?: ViewTransport["disable"],
+    private readonly options: SessionOptions,
+    view: LiveRequest | Persistence,
+    saved?: SavedView,
   ) {
-    this.definition = definition;
-    this.record = record;
-    this.store = store;
-    this.edit = edit;
-    this.report = report;
-    this.removed = removed;
-    this.disable = disable;
-    const root = createViewRoot(definition, clone(record.state) as State, {
-      changed: () => this.changed(),
-      assertAction: () => {
-        if (!this.mutating) throw new Error("Use a view action or its handle to change a view");
+    const { id, report } = options;
+    const settings = "definition" in view ? view.definition : view;
+    if ("definition" in view) this.persistence = view;
+    this.idle = settings.idle === undefined ? null : milliseconds(settings.idle);
+    if (settings.onIdle && !this.idle) throw new Error("onIdle requires idle");
+    this.onIdle = settings.onIdle;
+    this.idleAt = saved ? saved.idleAt : this.nextIdle();
+
+    const { persistence } = this;
+    const end = (replacement?: Replacement) => this.queue.run(() => this.finish(replacement));
+    this.handle = persistence
+      ? {
+          id,
+          end,
+          state: persistence.state,
+          setState: (update) => this.queue.run(() => this.change(() => persistence.update(update))),
+        }
+      : { id, end };
+    this.tree = createTree(
+      () => view.render(),
+      {
+        id,
+        end: (replacement) => {
+          if (this.updating) this.ending = { replacement };
+          else void this.handle.end(replacement).catch(report);
+        },
       },
-      end: (replacement) => {
-        this.ending = { replacement };
-      },
-    });
-    this.state = root.state;
-    this.set = root.set;
-    this.tree = root.tree;
-    this.owner = root.owner;
-    this.cleanup = root.dispose;
-    this.handle = {
-      id: record.id,
-      state: this.state,
-      setState: (update) =>
-        this.transaction(async () => {
-          if (typeof update === "function") await update(this.set, this.state);
-          else this.set(reconcile({ ...unwrap(this.state), ...update }));
-        }),
-      flush: () => this.enqueue(() => this.flush()),
-      end: (replacement) =>
-        this.enqueue(async () => {
-          if (this.closed) return;
-          const payload = render(replacement);
-          await this.finish(true);
-          if (record.target) await this.edit(record.target, payload);
-        }),
-      dispose: () => this.close(true),
-    };
+      () => this.changed(),
+      saved,
+    );
+    try {
+      this.current = this.tree.read();
+    } catch (error) {
+      this.tree.dispose();
+      throw error;
+    }
   }
 
-  initial(): InteractionReplyOptions {
-    this.actions = new Map();
-    const payload = this.payload(this.record.revision, this.actions);
-    this.lastPayload = this.record.pending ? "" : JSON.stringify(payload);
-    this.dirty = false;
-    return payload;
+  get definition() {
+    return this.persistence?.definition;
   }
 
-  async start(): Promise<void> {
-    await this.persist();
-    this.ready = true;
-    this.scheduleTimer();
-    if (this.record.pending) await this.flush();
-    if (this.dirty) this.changed();
-  }
-
-  private payload(revision: number, actions: Map<string, RenderAction>): InteractionReplyOptions {
-    return serialize(this.tree.root, {
-      actions,
-      customId: (action) => `hv:${this.record.id}:${revision}:${action}`,
-    });
-  }
-
-  private changed(): void {
-    this.dirty = true;
-    if (!this.ready || this.closed || this.mutating || this.scheduled) return;
-    this.scheduled = true;
-    queueMicrotask(() => {
-      this.scheduled = false;
-      void this.enqueue(() => this.flush()).catch(this.report);
-    });
-  }
-
-  private enqueue<Value>(operation: () => Promise<Value>): Promise<Value> {
-    return this.queue.run(operation);
-  }
-
-  private async persist(): Promise<void> {
-    const lifetime = this.record.expiresAt === null ? null : this.record.expiresAt - Date.now();
-    if (lifetime !== null && lifetime <= 0) throw new Error("View expired");
-    await this.store.set(`harmonia:view:${this.record.id}`, JSON.stringify(this.record), lifetime);
-    this.commits++;
-  }
-
-  private transaction(operation: () => void | Promise<void>): Promise<void> {
-    return this.enqueue(async () => {
-      if (this.closed) throw new Error("View is disposed");
-      const before = clone(unwrap(this.state));
-      const beforeCommits = this.commits;
-      const beforeIdle = this.record.idleAt;
-      this.mutating = true;
+  start(origin: ViewMountContext | SavedView) {
+    return this.queue.run(async () => {
       try {
-        await runWithOwner(this.owner, operation);
-        const value = await validateState(this.definition.state, unwrap(this.state));
-        batch(() => this.set(reconcile(value)));
-        this.record.state = value;
-        this.mutating = false;
-        if (this.ending) {
-          const replacement = this.ending.replacement;
-          this.ending = undefined;
-          const payload = replacement ? render(replacement) : undefined;
-          await this.finish(true);
-          if (payload && this.record.target) await this.edit(this.record.target, payload);
-          return;
-        }
-        await this.flush();
+        if ("interaction" in origin) await this.mount(origin);
+        else await this.restore(origin);
+        this.schedule();
       } catch (error) {
-        this.ending = undefined;
-        if (!this.closed && this.commits === beforeCommits) {
-          batch(() => this.set(reconcile(before)));
-          this.record.state = before;
-          this.record.idleAt = beforeIdle;
-          this.scheduleTimer();
-        }
+        await this.close(false);
         throw error;
-      } finally {
-        this.mutating = false;
       }
     });
   }
 
-  private async flush(): Promise<void> {
-    if (this.closed || !this.ready) return;
-    const nextActions = new Map<string, RenderAction>();
-    const candidate = this.payload(this.record.revision, nextActions);
-    if (!this.record.pending && JSON.stringify(candidate) === this.lastPayload) {
-      await this.persist();
-      this.actions = nextActions;
-      this.dirty = false;
+  private async mount(context: ViewMountContext) {
+    this.target = await send(context, this.current.payload);
+    if (!this.persistence) {
+      this.live = context;
       return;
     }
-    const previousRevision = this.record.revision;
-    const previousPending = this.record.pending;
-    if (!this.record.pending) this.record.revision++;
-    this.record.pending = true;
-    const actions = new Map<string, RenderAction>();
-    const payload = this.payload(this.record.revision, actions);
+    const { owner, expiresAt, report } = this.options;
     try {
-      await this.persist();
-    } catch (error) {
-      this.record.revision = previousRevision;
-      this.record.pending = previousPending;
-      throw error;
-    }
-    this.actions = actions;
-    if (!this.record.target) throw new Error("View message has not been sent");
-    await this.edit(this.record.target, payload);
-    this.record.pending = false;
-    try {
-      await this.persist();
-    } catch (error) {
-      this.record.pending = true;
-      throw error;
-    }
-    this.lastPayload = JSON.stringify(payload);
-    this.dirty = false;
-  }
-
-  async dispatch(
-    action: string,
-    revision: number,
-    interaction: MessageComponentInteraction,
-  ): Promise<boolean> {
-    const record = this.record;
-    if (
-      this.closed ||
-      !record.target ||
-      interaction.message.id !== record.target.messageId ||
-      interaction.channelId !== record.target.channelId
-    )
-      return false;
-    if (
-      (record.expiresAt !== null && Date.now() >= record.expiresAt) ||
-      (record.idleAt !== null && Date.now() >= record.idleAt)
-    )
-      return false;
-    if (!record.shared && record.ownerId !== interaction.user.id) {
-      await interaction.reply({
-        content: "This interaction belongs to someone else.",
-        flags: MessageFlags.Ephemeral,
+      await this.persistence.initialize(this.target, this.current, {
+        owner,
+        expiresAt,
+        idleAt: this.idleAt,
       });
-      return true;
+    } catch (error) {
+      await this.write(disabledMessage(this.current.payload)).catch(report);
+      throw error;
     }
-    // Acknowledge before waiting for another action, which can take longer than Discord's deadline.
-    await interaction.deferUpdate();
-    // Authorization and action lookup are repeated inside the queue after earlier updates finish.
-    let accepted = false;
-    return this.transaction(async () => {
-      const record = this.record;
-      if (
-        !record.target ||
-        interaction.message.id !== record.target.messageId ||
-        interaction.channelId !== record.target.channelId ||
-        revision !== record.revision ||
-        (record.expiresAt !== null && Date.now() >= record.expiresAt) ||
-        (record.idleAt !== null && Date.now() >= record.idleAt)
-      )
-        return;
-      const registered = this.actions.get(action);
-      if (!registered || !accepts(registered, interaction)) return;
-      const values = interaction.isAnySelectMenu() ? interaction.values : [];
-      accepted = true;
-      record.idleAt = this.definition.idle ? Date.now() + milliseconds(this.definition.idle) : null;
-      this.scheduleTimer();
-      await registered.handler({ interaction, values });
-    }).then(() => accepted);
   }
 
-  private scheduleTimer(): void {
-    this.timer.clear();
-    if (this.closed) return;
-    this.timer.schedule([this.record.expiresAt, this.record.idleAt], () => {
-      if (elapsed(this.record.expiresAt)) void this.close(true).catch(this.report);
-      else if (this.definition.onIdle)
-        void Promise.resolve()
-          .then(() => this.definition.onIdle?.(this.handle))
-          .catch(this.report);
-      else void this.expireIdle().catch(this.report);
-    });
+  private async restore(record: SavedView) {
+    this.target = record;
+    if (this.current.revision !== record.revision)
+      await this.persistence?.prepare(this.current, this.idleAt);
+    if (this.persistence?.pending) await this.deliver();
   }
 
-  private expireIdle(): Promise<void> {
-    return this.enqueue(async () => {
-      if (this.closed || !elapsed(this.record.idleAt)) return;
-      try {
-        if (this.record.target && this.disable) await this.disable(this.record.target);
-      } finally {
-        await this.finish(true);
+  dispatch(reply: Click, revision: number, index: number) {
+    return this.queue.run(() => this.click(reply, revision, index));
+  }
+
+  private async click(reply: Click, revision: number, index: number) {
+    const { interaction } = reply;
+    const { owner, expiresAt } = this.options;
+    if (this.closed || Date.now() >= expiresAt) return reply.tell(unavailable);
+    if (
+      interaction.message.id !== this.target?.messageId ||
+      interaction.channelId !== this.target.channelId
+    )
+      return reply.tell(unavailable);
+    if (owner !== null && interaction.user.id !== owner)
+      return reply.tell("This interaction belongs to someone else.");
+    if (this.idleAt !== null && Date.now() >= this.idleAt) return this.finish(this.onIdle, reply);
+    if (this.pending || this.current.revision !== revision) {
+      if (this.pending) await this.deliver(reply);
+      return reply.tell("This message changed. Try again.");
+    }
+    const action = this.current.actions[index];
+    if (!action || !accepts(action, interaction)) return reply.tell(unavailable);
+    const values = interaction.isAnySelectMenu() ? interaction.values : [];
+    await this.change(() => action.handler({ interaction, values }), reply);
+  }
+
+  private async change(operation?: () => void, reply?: Click) {
+    if (this.closed) throw new Error("This view has ended");
+    this.updating = true;
+    try {
+      if (operation) await this.tree.run(operation);
+      if (this.ending) {
+        flush();
+        return await this.finish(this.ending.replacement, reply);
       }
-    });
+      const next = this.tree.read();
+      if (!operation && next === this.current) return;
+      const deadline = reply ? this.nextIdle() : this.idleAt;
+      await this.persistence?.prepare(next, deadline);
+      this.current = next;
+      this.idleAt = deadline;
+    } catch (error) {
+      if (!this.closed) this.persistence?.rollback();
+      throw error;
+    } finally {
+      this.updating = false;
+      this.ending = undefined;
+    }
+    // A background signal may have changed while the store was saving this revision.
+    if (this.tree.latest !== this.current) this.changed();
+    if (reply) this.schedule();
+    await this.deliver(reply);
   }
 
-  close(remove: boolean): Promise<void> {
-    return this.enqueue(() => this.finish(remove));
+  private changed() {
+    if (this.updating || this.closed) return;
+    void this.queue
+      .run(async () => {
+        if (!this.closed) await this.change();
+      })
+      .catch(this.options.report);
   }
 
-  private async finish(remove: boolean): Promise<void> {
+  private async write(payload: MessagePayload, reply?: Click) {
+    if (reply) return reply.update(payload);
+    if (this.live) await this.live.interaction.editReply(payload);
+    else if (this.target) await edit(this.options.app.client, this.target, payload);
+  }
+
+  private async deliver(reply?: Click) {
+    // A failed edit leaves the old controls on Discord, even for an in-memory view.
+    this.pending = true;
+    await this.write(this.current.payload, reply);
+    await this.persistence?.delivered();
+    this.pending = false;
+  }
+
+  private nextIdle() {
+    return this.idle ? Date.now() + this.idle : null;
+  }
+
+  private schedule() {
+    clearTimeout(this.timer);
+    const deadline = Math.min(this.idleAt ?? Infinity, this.options.expiresAt);
+    this.timer = setTimeout(() => {
+      void this.queue.run(() => this.expire()).catch(this.options.report);
+    }, deadline - Date.now());
+    this.timer.unref?.();
+  }
+
+  private async expire() {
+    if (this.closed) return;
+    if (Date.now() >= this.options.expiresAt) return this.close(true);
+    if (this.idleAt !== null && Date.now() >= this.idleAt) return this.finish(this.onIdle);
+    this.schedule();
+  }
+
+  private async finish(replacement?: Replacement, reply?: Click) {
+    if (this.closed) return;
+    try {
+      const payload = replacement ? render(replacement) : disabledMessage(this.current.payload);
+      await this.write(payload, reply);
+    } finally {
+      await this.close(true);
+    }
+  }
+
+  detach() {
+    return this.queue.run(() => this.close(false));
+  }
+
+  private async close(remove: boolean) {
     if (this.closed) return;
     this.closed = true;
-    this.timer.clear();
-    const errors = [];
-    try {
-      if (remove || !this.record.durable)
-        await this.store.delete(`harmonia:view:${this.record.id}`);
-    } catch (error) {
-      errors.push(error);
-    }
+    clearTimeout(this.timer);
+    this.options.remove();
     try {
       this.tree.dispose();
-    } catch (error) {
-      errors.push(error);
+    } finally {
+      if (remove) await this.persistence?.clear();
     }
-    try {
-      this.cleanup();
-    } catch (error) {
-      errors.push(error);
-    }
-    this.removed();
-    this.actions.clear();
-    if (errors.length) throw new AggregateError(errors, "View cleanup failed");
   }
 }

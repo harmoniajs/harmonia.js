@@ -199,7 +199,7 @@ See [modals](../modals) for a complete example.
 
 ## Return a reactive view
 
-Return a view response from a command or component handler to mount it through its configured integration. For example, a Solid view definition returns a view response when called with initial state.
+Return a view response from a command or component handler. For example, `view(() => <Counter />)` creates a live Solid view.
 
 Use the handler's `mount()` function when you need an instance handle. It sends the message itself, so return nothing afterward unless you want another response.
 

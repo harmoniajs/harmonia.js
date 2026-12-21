@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import type { APIMessageTopLevelComponent } from "discord.js";
-import { createMemoryStore } from "harmonia.js/stores/memory";
 import { disableControls } from "../src/discord.js";
-import { view, ViewManager } from "../src/index.js";
-import { counter } from "./fixtures.js";
-import { parseSavedView } from "../src/persistence.js";
+import { durable } from "../src/index.js";
+import { counter, expiring } from "./fixtures.js";
+import { discord } from "./discord.js";
+import { readRecord, storeKey } from "../src/record.js";
 
 test("only changes disabled fields in nested controls", () => {
   const components: APIMessageTopLevelComponent[] = [
@@ -37,69 +37,41 @@ test("only changes disabled fields in nested controls", () => {
 
 test("default idle disables the displayed message and disposes the root", async () => {
   let cleaned = 0;
-  let edits = 0;
-  const disabled = Promise.withResolvers<void>();
-  const store = createMemoryStore();
-  const manager = new ViewManager({
-    state: store,
-    edit: async () => {
-      edits++;
-    },
-    disable: async () => {
-      disabled.resolve();
-    },
-  });
-  const definition = view({ ...counter(() => cleaned++), idle: "0.02s" });
-  const handle = await manager.mount(definition, {
-    state: { count: 9, visible: true },
-    shared: true,
-    transport: {
-      send: async () => ({ channelId: "channel", messageId: "message" }),
-      edit: async () => {
-        edits++;
-      },
-    },
-  });
-  await disabled.promise;
-  await handle.flush();
+  const definition = durable({ ...counter(() => cleaned++), idle: "0.02s" });
+  await using bot = discord([definition]);
+  const handle = await bot.mount(definition({ count: 9, visible: true }));
+  await Bun.sleep(60);
   expect(cleaned).toBe(1);
-  expect(edits).toBe(0);
-  expect(await store.get(`harmonia:view:${handle.id}`)).toBeNull();
+  expect(bot.json()).toContain('"disabled":true');
+  expect(await bot.store.get(storeKey(handle.id))).toBeNull();
+});
+
+test("idle views can supply a replacement", async () => {
+  let cleaned = 0;
+  const definition = expiring(() => cleaned++);
+  await using bot = discord([definition]);
+  await bot.mount(definition({ count: 0, visible: true }));
+  await Bun.sleep(100);
+  expect(cleaned).toBe(1);
+  expect(bot.json()).toContain("Expired");
 });
 
 test("restoring an idle view disables its message before any render or pending delivery", async () => {
-  const store = createMemoryStore();
-  const manager = new ViewManager({ state: store, edit: async () => {}, disable: async () => {} });
-  const definition = view({ ...counter(), durable: true, idle: "10m" });
-  const handle = await manager.mount(definition, {
-    state: { count: 9, visible: true },
-    shared: true,
-    transport: {
-      send: async () => ({ channelId: "channel", messageId: "message" }),
-      edit: async () => {},
-    },
-  });
-  await manager.detach();
-  const key = `harmonia:view:${handle.id}`;
-  const record = parseSavedView((await store.get(key))!);
-  await store.set(key, JSON.stringify({ ...record, idleAt: 0, pending: true }), null);
-  let disabled = false;
-  const restored = new ViewManager({
-    state: store,
-    edit: async () => {
-      throw new Error("Must not deliver pending state");
-    },
-    disable: async () => {
-      disabled = true;
-    },
-  });
-  const afterRestart = view({
+  const definition = durable({ ...counter(), idle: "10m" });
+  await using bot = discord([definition]);
+  const handle = await bot.mount(definition({ count: 9, visible: true }));
+  const key = storeKey(handle.id);
+  const record = readRecord((await bot.store.get(key))!);
+  await bot.store.set(key, JSON.stringify({ ...record, idleAt: 0, pending: true }), null);
+  const afterRestart = durable({
     ...definition,
     render() {
       throw new Error("Must not rerender");
     },
   });
-  expect(await restored.restore(handle.id, afterRestart)).toBeUndefined();
-  expect(disabled).toBe(true);
-  expect(await store.get(key)).toBeNull();
+  await bot.restart([afterRestart]);
+  expect(await bot.get(afterRestart, handle.id)).toBeUndefined();
+  expect(bot.sent).toHaveLength(2);
+  expect(bot.json()).toContain('"disabled":true');
+  expect(await bot.store.get(key)).toBeNull();
 });

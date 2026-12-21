@@ -6,8 +6,9 @@
     "paths": {
       "harmonia.js": ["../harmonia/src/index.ts"],
       "harmonia.js/*": ["../harmonia/src/*.ts"],
+      "@harmonia.js/solid": ["./src/index.ts"],
       "@harmonia.js/solid/jsx-runtime": ["./src/jsx-runtime.ts"]
     }
   },
-  "include": ["src", "test", "script", "examples"]
+  "include": ["src", "test", "script", "examples", "consumer"]
 }
