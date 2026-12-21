@@ -5,16 +5,94 @@ description: Function arguments, configuration options, return values, and defau
 
 ## Application
 
-### `createHandler<Env>(config)`
+### `createHandler(config)`
 
-Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, ctx)` and `commandData()`. The execution context must provide `waitUntil(promise)` for deferred commands. Command handlers return text, `{ content, embeds, allowed_mentions }`, or a `ui.message()` reply. See [Receive commands over HTTP](../http).
+Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, ctx)` and `commandData()`. The execution context must provide `waitUntil(promise)` for deferred commands. See [Receive commands over HTTP](../http).
 
-| Property    | Required | Description                                                                             |
-| ----------- | -------- | --------------------------------------------------------------------------------------- |
-| `publicKey` | Yes      | Discord's hex public key or a function that reads it from `env`.                        |
-| `commands`  | Yes      | An array of `HttpCommand<Env>` definitions.                                             |
-| `onError`   | No       | Receives `{ error, command, interactionId }` when a handler or deferred delivery fails. |
-| `fetch`     | No       | Overrides the global `fetch` used to edit replies and send follow-ups.                  |
+| Property    | Required | Description                                                                                       |
+| ----------- | -------- | ------------------------------------------------------------------------------------------------- |
+| `publicKey` | Yes      | Discord's hex public key or a function that reads it from `env`.                                  |
+| `commands`  | Yes      | Commands from `messageCommand()`, `userCommand()`, or `command()`.                                |
+| `install`   | No       | Default `install` for commands that don't set one.                                                |
+| `contexts`  | No       | Default `contexts` for commands that don't set them.                                              |
+| `onError`   | No       | Receives `{ error, command, interactionId }` for errors from guards, handlers, or reply delivery. |
+| `fetch`     | No       | Overrides the global `fetch` used to edit replies and send follow-ups.                            |
+
+The handler's and each command's `onError` receive `error` as an `Error`. If something else is thrown, Harmonia wraps it and keeps the original value as `cause`.
+
+## HTTP commands
+
+Import these from `harmonia.js/http`. They mirror the Discord.js command functions, but handlers receive Discord API payloads.
+
+### `messageCommand(config)`
+
+Defines a message context-menu command. Returns a `MessageCommand`.
+
+| Property    | Required | Description                                                                                                     |
+| ----------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `name`      | Yes      | Command name sent to Discord.                                                                                   |
+| `run`       | Yes      | Handler that receives `env`, `interaction`, `target`, and values added by guards. Returns the reply.            |
+| `guards`    | No       | Guards to run in order before the interaction is acknowledged.                                                  |
+| `defer`     | No       | Acknowledge before `run`, then edit in its reply. Defaults to `false`.                                          |
+| `ephemeral` | No       | Make replies private. Defaults to `false`.                                                                      |
+| `install`   | No       | `"guild"`, `"user"`, or an array of both. Defaults to the handler's `install`.                                  |
+| `contexts`  | No       | An array of `"guild"`, `"botDM"`, and `"privateChannel"`. Defaults to the handler's `contexts`.                 |
+| `onError`   | No       | Returns the reply when a guard or `run` throws. Receives the command context and `error`, without guard values. |
+
+The handler's `target` is the selected message as an `APIMessage`. When `install` includes `"user"` and no `contexts` are set, the command is available in every context.
+
+Handlers return text, `{ content, embeds, allowed_mentions }`, or a `ui.message()` reply.
+
+### `userCommand(config)`
+
+Defines a user context-menu command. Returns a `UserCommand`. Accepts the same settings as `messageCommand()`. The handler's `target` is the selected user as an `APIUser`.
+
+### `command(config)`
+
+Defines a slash command. Returns a `SlashCommand`. Accepts the same settings as `messageCommand()`, plus a required `description` and optional `options` in Discord's JSON format. The handler receives Discord's option payloads as `options`.
+
+### `guard(check)`
+
+Defines a guard that several commands share and returns `check` unchanged. A guard receives the command context and returns `allow()` or `deny()`, or a promise for one.
+
+| Function               | Context                                                     | Use on             |
+| ---------------------- | ----------------------------------------------------------- | ------------------ |
+| `guard(check)`         | `env` and `interaction`                                     | Any command        |
+| `guard.message(check)` | `MessageContext`, with the message as `target`              | `messageCommand()` |
+| `guard.user(check)`    | `UserContext`, with the user as `target`                    | `userCommand()`    |
+| `guard.slash(check)`   | `SlashContext`, with Discord's option payloads as `options` | `command()`        |
+
+Guards run before Harmonia answers Discord, so they share Discord's three-second limit.
+
+### `httpGuard.and(next)`
+
+Returns a guard that runs `next` after the original guard allows the command. `next` receives the values the original guard added, and the returned guard adds the values of both.
+
+Later guards in a `guards` array also receive earlier values, but only at runtime. Chain a check with `.and()` when it reads another guard's values.
+
+### `allow(values?)`
+
+Lets the command run. With an object, adds its properties to the handler context.
+
+### `deny(reply)`
+
+Stops the remaining guards and the handler, and sends `reply` as an immediate response, even for deferred commands. The reply follows the command's `ephemeral` setting unless it comes from `ephemeral()`.
+
+### `ephemeral(reply)`
+
+Marks a guard's reply as private.
+
+### `Register`
+
+Declares the `env` type that handlers receive. Without it, `env` is `Cloudflare.Env`, which Workers type generators fill in.
+
+```ts
+declare module "harmonia.js/http" {
+  interface Register {
+    env: Env;
+  }
+}
+```
 
 ### `new Harmonia(config)`
 
@@ -106,7 +184,7 @@ All `HarmoniaModule` properties are optional:
 
 `setup` can return nothing, a cleanup function, or a promise for either. `ModuleSetupContext` contains the Discord.js client. A `ModuleCleanup` function returns nothing or `Promise<void>`.
 
-Module and application error handlers use `InteractionErrorHandler`. Its `InteractionErrorContext` contains `error`, `interaction`, and optional `module`. Return a response to handle the error.
+Module and application error handlers use `InteractionErrorHandler`. Its `InteractionErrorContext` contains `error`, `interaction`, and optional `module`. Return a response to handle the error. `error` is always an `Error`. If something else is thrown, such as a string, Harmonia wraps it in an `Error` and keeps the original value as `cause`.
 
 See [Modules](../modules) for complete examples and [Responses](../responses#handle-errors) for error-handler order.
 

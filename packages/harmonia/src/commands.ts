@@ -92,7 +92,8 @@ export interface SlashLeafConfig<
   onError?: (
     context: CommandBaseContext<ChatInputCommandInteraction> & {
       options: OptionValues<Options>;
-      error: unknown;
+      /** The thrown value, or an `Error` with it as `cause` if it isn't one. */
+      error: Error;
     },
   ) => CommandResponse | Promise<CommandResponse>;
   run(context: SlashCommandContext<Options, Guards>): CommandResponse | Promise<CommandResponse>;
@@ -187,7 +188,8 @@ interface ContextCommandConfig<
   onError?: (
     context: CommandBaseContext<Interaction> & {
       target: InteractionTarget<Interaction>;
-      error: unknown;
+      /** The thrown value, or an `Error` with it as `cause` if it isn't one. */
+      error: Error;
     },
   ) => CommandResponse | Promise<CommandResponse>;
   run(
