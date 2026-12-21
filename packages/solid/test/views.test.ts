@@ -69,7 +69,6 @@ function interaction(customId: string, user = "owner", componentType = 2, values
       replies.push(value);
     },
   };
-  // SAFETY: this fixture implements every interaction member used by ViewManager dispatch.
   return { interaction: fixture as StringSelectMenuInteraction, fixture, replies };
 }
 

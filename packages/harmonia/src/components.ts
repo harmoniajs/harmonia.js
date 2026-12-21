@@ -608,7 +608,6 @@ async function makeNativeSelect<
   channelTypes?: readonly ChannelType[],
 ): Promise<Data> {
   const customId = await mint(definition, options);
-  // SAFETY: Data is selected by the literal component type supplied by each native select factory.
   return {
     type,
     custom_id: customId,
@@ -634,7 +633,6 @@ async function mint<
     throw new Error("Direct component construction requires ownerId or shared: true");
   }
 
-  // SAFETY: ComponentStateInput uses this definition's schema to type its state property.
   const state = options.state as ComponentStateInputValue<Schema>;
   return definition.runtime.mint(definition, state, {
     ownerId: options.ownerId,

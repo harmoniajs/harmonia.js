@@ -62,7 +62,6 @@ interface ButtonInteractionFixtureData {
 
 function clientFixture(): Client {
   const emitter = new EventEmitter();
-  // SAFETY: routing tests use only Client's EventEmitter-compatible on/off/emit methods.
   return emitter as Client;
 }
 
@@ -92,7 +91,6 @@ function interactionFixture(customId: string, userId: string): InteractionFixtur
       resolveResponse(data);
     },
   };
-  // SAFETY: component tests exercise only the ButtonInteraction members implemented above.
   return { interaction: interaction as ButtonInteraction, response };
 }
 

@@ -164,7 +164,6 @@ export const command: CommandFactory = Object.assign(
     if (!("run" in config) && !config.commands?.length && !config.groups?.length) {
       throw new Error(`Command ${config.name} must define run, commands, or groups`);
     }
-    // SAFETY: overloads admit only leaf or structural root configs, both represented by this descriptor.
     return { ...config, commandKind: "slash" } as SlashCommandDefinition<Options, Guards>;
   },
   {
@@ -300,7 +299,6 @@ export function serializeOptions(
 }
 
 function optionToApi(data: OptionData & { name: string }): APIApplicationCommandBasicOption {
-  // SAFETY: OptionData excludes subcommands and only carries fields valid for Discord basic options.
   return {
     type: data.type,
     name: data.name,

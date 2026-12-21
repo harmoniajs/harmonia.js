@@ -35,7 +35,6 @@ export function parseSavedView(serialized: string): SavedView {
 export function clone<Value>(value: Value): Value {
   const encoded = JSON.stringify(value);
   if (encoded === undefined) throw new Error("View state must be JSON serializable");
-  // SAFETY: callers validate state with its schema before using a detached JSON copy.
   return JSON.parse(encoded) as Value;
 }
 

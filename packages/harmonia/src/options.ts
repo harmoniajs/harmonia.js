@@ -87,7 +87,6 @@ export class OptionDescriptor<Value> {
   }
 
   default(value: Exclude<Value, undefined>): OptionDescriptor<Exclude<Value, undefined>> {
-    // SAFETY: default() removes undefined and this descriptor's reader only returns its declared value.
     return new OptionDescriptor(
       { ...this.data, required: false },
       this.read as OptionReader<Exclude<Value, undefined>>,
@@ -109,7 +108,6 @@ export class OptionDescriptor<Value> {
     if (this.defaultValue !== noDefault) return this.defaultValue;
     if (this.required) throw new Error(`Required option "${name}" is missing`);
 
-    // SAFETY: only optional descriptors reach this branch, and optional() adds undefined to Value.
     return undefined as Value;
   }
 
@@ -130,7 +128,6 @@ function createOption<Value>(
   config: BaseOptionConfig,
   read: OptionReader<Value>,
 ): OptionDescriptor<Value> {
-  // SAFETY: each option factory passes fields allowed by its matching Discord option type.
   return new OptionDescriptor({ type, description, required: true, ...config } as OptionData, read);
 }
 

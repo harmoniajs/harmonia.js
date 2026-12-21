@@ -35,7 +35,6 @@ async function dispatch(kind: "slash" | "message" | "button", privateDefer = fal
     ],
   });
   const emitter = new EventEmitter();
-  // SAFETY: Harmonia attaches only EventEmitter listeners for these commands.
   const detach = await app.attach(emitter as Client);
   const sent = Promise.withResolvers<void>();
   const calls: [string, InteractionReplyOptions][] = [];

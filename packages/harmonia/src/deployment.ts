@@ -37,6 +37,5 @@ export async function deployCommands({
       ? Routes.applicationCommands(applicationId)
       : Routes.applicationGuildCommands(applicationId, scope.guildId);
   const rest = suppliedRest ?? new REST({ version: "10" }).setToken(token);
-  // SAFETY: Discord's bulk application-command endpoint returns application command records.
   return (await rest.put(route, { body: commands })) as APIApplicationCommand[];
 }

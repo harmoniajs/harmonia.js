@@ -23,12 +23,10 @@ interface IntegerResolverFixture {
 function commandInteraction(
   options: StringResolverFixture | IntegerResolverFixture,
 ): ChatInputCommandInteraction {
-  // SAFETY: option tests invoke only the resolver method supplied by each fixture.
   return { options } as ChatInputCommandInteraction;
 }
 
 function modalInteraction(values: Record<string, string>): ModalSubmitInteraction {
-  // SAFETY: field tests invoke only fields.getTextInputValue, which this fixture implements.
   return {
     fields: {
       getTextInputValue(customId: string) {

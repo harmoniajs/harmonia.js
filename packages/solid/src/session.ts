@@ -1,4 +1,4 @@
-/* eslint-disable anti-slop/no-runtime-typeof -- Persisted records are an external data boundary. */
+/* eslint-disable anti-slop/no-runtime-typeof */
 import { runWithOwner, batch, type Owner } from "solid-js";
 import { reconcile, unwrap, type SetStoreFunction, type Store } from "solid-js/store";
 import {
@@ -70,7 +70,6 @@ export class Session<State extends object> implements SessionBase {
     this.report = report;
     this.removed = removed;
     this.disable = disable;
-    // SAFETY: mount and restore validate record.state against this definition before construction.
     const root = createViewRoot(definition, clone(record.state) as State, {
       changed: () => this.changed(),
       assertAction: () => {

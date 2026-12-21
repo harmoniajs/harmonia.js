@@ -22,7 +22,6 @@ export async function parseSchema<Schema extends StandardSchemaV1>(
     throw new Error(`Schema validation failed: ${message}`);
   }
 
-  // SAFETY: Standard Schema success results carry the output type declared by this exact schema.
   return result.value as SchemaOutput<Schema>;
 }
 

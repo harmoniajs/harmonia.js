@@ -46,7 +46,6 @@ interface AutocompleteInteractionFixture {
 
 function clientFixture(): Client {
   const emitter = new EventEmitter();
-  // SAFETY: routing tests use only Client's EventEmitter-compatible on/off/emit methods.
   return emitter as Client;
 }
 
@@ -78,7 +77,6 @@ function autocompleteFixture(): AutocompleteInteractionFixture {
       resolveResponse(choices);
     },
   };
-  // SAFETY: autocomplete tests exercise only the AutocompleteInteraction members implemented above.
   return { interaction: interaction as AutocompleteInteraction, response };
 }
 

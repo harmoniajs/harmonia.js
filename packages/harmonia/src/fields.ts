@@ -78,10 +78,8 @@ export class FieldDescriptor<Value> {
   extract(interaction: ModalSubmitInteraction, fallbackCustomId?: string): Value {
     const value = interaction.fields.getTextInputValue(this.fieldId(fallbackCustomId));
     if (!this.required && value.length === 0) {
-      // SAFETY: optional descriptors are the only instances that can return undefined.
       return undefined as Value;
     }
-    // SAFETY: every required and non-empty optional text field has string output.
     return value as Value;
   }
 

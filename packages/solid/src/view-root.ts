@@ -19,10 +19,8 @@ export function createViewRoot<State extends object>(
     const root = createRoot((cleanup) => {
       dispose = cleanup;
       const [state, set] = createStore(initial);
-      // SAFETY: preserve Solid's setter overloads while forwarding the same arguments.
       const setState = ((...args: any[]) => {
         lifecycle.assertAction();
-        // SAFETY: args came from the overloaded SetStoreFunction exposed to the component.
         (set as (...values: any[]) => void)(...args);
       }) as SetStoreFunction<State>;
       const end = (replacement?: () => Element) => {
