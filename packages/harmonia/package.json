@@ -22,6 +22,10 @@
       "types": "./dist/types/index.d.ts",
       "import": "./dist/esm/index.js"
     },
+    "./http": {
+      "types": "./dist/types/http.d.ts",
+      "import": "./dist/esm/http.js"
+    },
     "./deployment": {
       "types": "./dist/types/deployment.d.ts",
       "import": "./dist/esm/deployment.js"
@@ -49,7 +53,8 @@
     "prepublishOnly": "bun run build"
   },
   "dependencies": {
-    "@standard-schema/spec": "1.1.0"
+    "@standard-schema/spec": "1.1.0",
+    "discord-api-types": "0.38.54"
   },
   "devDependencies": {
     "discord.js": "14.22.1"

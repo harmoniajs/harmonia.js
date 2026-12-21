@@ -4,6 +4,67 @@ A typed Discord.js framework for commands, components, guards, persisted interac
 
 This package is under active development.
 
+## Discord over HTTP
+
+`harmonia.js/http` exports a Fetch handler for Discord application commands. It uses Web Crypto
+and runs on Cloudflare Workers without a Gateway connection or Node compatibility flags.
+
+```ts
+import {
+  ApplicationIntegrationType,
+  InteractionContextType,
+  createHandler,
+} from "harmonia.js/http";
+
+interface Env {
+  DISCORD_PUBLIC_KEY: string;
+}
+
+export default createHandler<Env>({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  commands: [
+    {
+      commandKind: "message",
+      name: "Audio details",
+      integrationTypes: [ApplicationIntegrationType.UserInstall],
+      contexts: [
+        InteractionContextType.Guild,
+        InteractionContextType.BotDM,
+        InteractionContextType.PrivateChannel,
+      ],
+      ephemeral: true,
+      run({ target }) {
+        const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+        return audio ? `${audio.filename} (${audio.size} bytes)` : "Select a voice message.";
+      },
+    },
+  ],
+});
+```
+
+1. Enable User Install with `applications.commands` in the Discord developer portal. Set
+   `DISCORD_PUBLIC_KEY` to the application's hex public key and deploy the Worker.
+2. Set Discord's Interactions Endpoint URL to the Worker URL. Harmonia verifies the signature
+   over the original request bytes, rejects timestamps more than five minutes away, and answers PING.
+   Discord sends interactions to this URL instead of the Gateway for the entire application.
+3. Import the default export as `app` in your deployment script and pass it to `deployCommands`
+   from `harmonia.js/deployment` with `scope: "global"`, `applicationId`, and `token`.
+   This replaces **all** global commands. Keep the bot token in the deployment environment.
+
+The handler receives `{ interaction, env }` plus `target` for message and user commands or
+`options` for slash commands. These are Discord API payloads: attachments are arrays and keys
+use `snake_case`. Slash command definitions accept Discord's JSON options. The HTTP entry point
+currently handles application commands only; Gateway guards, modules, autocomplete, components,
+modals and reactive views remain on the Discord.js entry point.
+
+Return a string or `{ content, embeds, allowed_mentions }`. Mentions are disabled by default.
+For slow operations set `defer: true`: Harmonia acknowledges immediately, runs the handler via
+`ctx.waitUntil`, then edits the original reply. Text over 2,000 characters continues in follow-ups
+with the same visibility, subject to Discord's follow-up limits. Immediate replies must fit in one
+message and finish within three seconds. Keep deferred work within the host's background lifetime
+(30 seconds after the response on Workers). Configure `onError({ error, command, interactionId })`
+for diagnostics; exception details stay out of Discord replies.
+
 ## State stores
 
 `StateStore.take()` is an atomic destructive read. A successful take can still be lost if a remote

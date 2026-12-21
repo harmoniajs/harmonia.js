@@ -5,7 +5,7 @@ import type { Harmonia } from "./harmonia.js";
 export type DeploymentScope = "global" | { guildId: string };
 
 export interface DeployCommandsOptions {
-  app: Harmonia;
+  app: Pick<Harmonia, "commandData">;
   applicationId: string;
   token: string;
   scope: DeploymentScope;
@@ -22,6 +22,12 @@ export async function deployCommands({
   rest: suppliedRest,
 }: DeployCommandsOptions): Promise<APIApplicationCommand[]> {
   const commands = app.commandData();
+  if (
+    scope !== "global" &&
+    commands.some((command) => command.contexts || command.integration_types)
+  ) {
+    throw new Error("Command contexts and integration types require global deployment");
+  }
   if (commands.length === 0 && !allowEmpty) {
     throw new Error("Refusing to deploy an empty command registry without allowEmpty: true");
   }

@@ -32,6 +32,7 @@ import {
   type SlashCommandDefinition,
   serializeCommand,
 } from "./commands.js";
+import { CommandRegistry } from "./internal/command-registry.js";
 import type { OptionValues } from "./options.js";
 import {
   type AnyComponentDefinition,
@@ -152,7 +153,7 @@ export class Harmonia {
   private readonly state: StateStore;
   private readonly loggerFactory: LoggerFactory;
   private readonly onError?: InteractionErrorHandler;
-  private readonly commands = new Map<string, RegisteredCommand>();
+  private readonly commands = new CommandRegistry<RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
   private attached = false;
   private readonly integrations: readonly Integration[];
@@ -185,10 +186,7 @@ export class Harmonia {
   }
 
   commandData(): RESTPostAPIApplicationCommandsJSONBody[] {
-    const data = [...this.commands.values()].map(({ definition }) => serializeCommand(definition));
-    if (data.length > 100)
-      throw new Error("Discord permits at most 100 application commands per scope");
-    return data;
+    return this.commands.serialize(serializeCommand);
   }
 
   async attach(client: Client): Promise<() => Promise<void>> {
@@ -300,10 +298,7 @@ export class Harmonia {
         this.viewDefinitions.set(key, definition);
       }
       for (const definition of module.commands ?? []) {
-        const key = commandKey(definition);
-        if (this.commands.has(key))
-          throw new Error(`Duplicate application command: ${definition.name}`);
-        this.commands.set(key, { definition, module });
+        this.commands.add({ definition, module });
       }
 
       for (const definition of module.components ?? []) {
@@ -330,7 +325,7 @@ export class Harmonia {
   }
 
   private async dispatchSlashCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-    const registered = this.commands.get(`slash:${interaction.commandName}`);
+    const registered = this.commands.get("slash", interaction.commandName);
     if (!registered || registered.definition.commandKind !== "slash") return;
     const route = resolveSlashRoute(registered.definition, interaction);
     if (!route || !hasSlashRun(route)) return;
@@ -394,7 +389,7 @@ export class Harmonia {
   }
 
   private async dispatchUserCommand(interaction: UserContextMenuCommandInteraction): Promise<void> {
-    const registered = this.commands.get(`user:${interaction.commandName}`);
+    const registered = this.commands.get("user", interaction.commandName);
     if (!registered || registered.definition.commandKind !== "user") return;
     await this.dispatchContextRoute(
       registered.definition,
@@ -407,7 +402,7 @@ export class Harmonia {
   private async dispatchMessageCommand(
     interaction: MessageContextMenuCommandInteraction,
   ): Promise<void> {
-    const registered = this.commands.get(`message:${interaction.commandName}`);
+    const registered = this.commands.get("message", interaction.commandName);
     if (!registered || registered.definition.commandKind !== "message") return;
     await this.dispatchContextRoute(
       registered.definition,
@@ -468,7 +463,7 @@ export class Harmonia {
   }
 
   private async dispatchAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
-    const registered = this.commands.get(`slash:${interaction.commandName}`);
+    const registered = this.commands.get("slash", interaction.commandName);
     if (!registered || registered.definition.commandKind !== "slash") return;
     const route = resolveSlashRoute(registered.definition, interaction);
     const focused = interaction.options.getFocused(true);
@@ -885,10 +880,6 @@ export class Harmonia {
     log.debug({ interactionId, route }, "dispatching interaction");
     return log;
   }
-}
-
-function commandKey(definition: AnyCommandDefinition): string {
-  return `${definition.commandKind}:${definition.name}`;
 }
 
 function applyGuardExtensions<

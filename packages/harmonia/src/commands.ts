@@ -11,6 +11,7 @@ import {
 } from "discord.js";
 
 import type { BoundMake, BoundOpen } from "./components.js";
+import type { CommandAvailability } from "./internal/command-registry.js";
 import type { AnyGuard, GuardExtensions } from "./guards.js";
 import {
   type OptionData,
@@ -80,7 +81,7 @@ export type AutocompleteHandlers<Options extends OptionMap> = Partial<{
 export interface SlashLeafConfig<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
-> {
+> extends CommandAvailability {
   name: string;
   description: string;
   options?: Options;
@@ -99,7 +100,7 @@ export interface SlashLeafConfig<
   groups?: never;
 }
 
-export interface SlashRootConfig {
+export interface SlashRootConfig extends CommandAvailability {
   name: string;
   description: string;
   commands?: readonly AnySlashCommandDefinition[];
@@ -116,7 +117,7 @@ export interface SlashRootConfig {
 export interface SlashCommandDefinition<
   Options extends OptionMap = OptionMap,
   Guards extends readonly AnyGuard[] | undefined = readonly AnyGuard[] | undefined,
-> {
+> extends CommandAvailability {
   readonly commandKind: "slash";
   readonly name: string;
   readonly description: string;
@@ -175,7 +176,10 @@ export const command: CommandFactory = Object.assign(
   },
 );
 
-interface ContextCommandConfig<Interaction, Guards extends readonly AnyGuard[] | undefined> {
+interface ContextCommandConfig<
+  Interaction,
+  Guards extends readonly AnyGuard[] | undefined,
+> extends CommandAvailability {
   name: string;
   guards?: Guards;
   defer?: boolean;
@@ -241,7 +245,7 @@ export function serializeCommand(
 
   const options: APIApplicationCommandOption[] = [];
   for (const child of command.commands ?? []) {
-    if (!child.run) throw new Error(`Subcommand ${command.name} ${child.name} must define run`);
+    validateSubcommand(command.name, child);
     options.push({
       type: ApplicationCommandOptionType.Subcommand,
       name: child.name,
@@ -255,8 +259,7 @@ export function serializeCommand(
       name: group.name,
       description: group.description,
       options: group.commands.map((child) => {
-        if (!child.run)
-          throw new Error(`Subcommand ${command.name} ${group.name} ${child.name} must define run`);
+        validateSubcommand(`${command.name} ${group.name}`, child);
         return {
           type: ApplicationCommandOptionType.Subcommand,
           name: child.name,
@@ -274,6 +277,14 @@ export function serializeCommand(
     description: command.description,
     options,
   };
+}
+
+function validateSubcommand(parent: string, child: AnySlashCommandDefinition): void {
+  if (!child.run) throw new Error(`Subcommand ${parent} ${child.name} must define run`);
+  if (child.contexts || child.integrationTypes)
+    throw new Error(
+      `Set contexts and integration types on the root command for ${parent} ${child.name}`,
+    );
 }
 
 export function serializeOptions(
