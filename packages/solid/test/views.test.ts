@@ -213,7 +213,9 @@ describe("Solid renderer", () => {
       shared: true,
       transport: output.io,
     });
-    await expect(handle.setState((set) => set("text", "x".repeat(4001)))).rejects.toThrow("4000");
+    await expect(handle.setState((set) => set("text", "x".repeat(4001)))).rejects.toThrow(
+      "4,000 characters",
+    );
     expect(handle.state.text).toBe("Valid");
     expect(await store.get(`harmonia:view:${handle.id}`)).toContain('"text":"Valid"');
     await handle.dispose();

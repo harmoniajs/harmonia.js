@@ -7,9 +7,9 @@ import type {
   APITextDisplayComponent,
   APIThumbnailComponent,
 } from "discord.js";
-import { ComponentType, ButtonStyle, ChannelType, SeparatorSpacingSize } from "discord.js";
-import { ui } from "./ui.js";
-import { isObject } from "./internal/values.js";
+import { ComponentType, ButtonStyle, ChannelType } from "discord.js";
+import { ui, type MediaOptions } from "./ui.js";
+import { isObject, toError } from "./internal/values.js";
 
 import {
   fail,
@@ -140,6 +140,13 @@ function allowedMentions(node: MessageNode): InteractionReplyOptions["allowedMen
   return { parse, users, roles, repliedUser };
 }
 
+function mediaOptions(node: MessageNode): MediaOptions {
+  return {
+    description: prop(node, "description", "") || undefined,
+    spoiler: prop(node, "spoiler", false),
+  };
+}
+
 export function renderMessage(
   root: RenderNode,
   options: MessageRenderOptions = {},
@@ -148,8 +155,6 @@ export function renderMessage(
   const message = roots[0];
   if (roots.length !== 1 || message?.kind !== "Message") fail(root, "render exactly one Message");
   const actions = new Set<string>();
-  let count = 0;
-  let totalText = 0;
 
   const collect = (parent: RenderNode, allowed: Set<string>): Wire[] =>
     visibleChildren(parent).map((child) => {
@@ -182,8 +187,6 @@ export function renderMessage(
   const wire = (target: RenderNode): Wire => {
     if (["Divider", "Thumbnail", "File"].includes(target.kind) && visibleChildren(target).length)
       fail(target, "this component does not accept children");
-    count++;
-    if (count > 40) fail(target, "Discord messages permit at most 40 components");
     const handler = handlers.get(target.kind);
     if (!handler) fail(target, "unknown component");
     try {
@@ -197,18 +200,13 @@ export function renderMessage(
 
   const renderers = {
     Text(target: RenderNode): Wire {
-      const content = size(target, textChildren(target), 4000);
-      totalText += content.length;
-      if (totalText > 4000) fail(target, "message text exceeds 4000 characters");
-      return { type: ComponentType.TextDisplay, content };
+      return ui.text(textChildren(target));
     },
     Container(target: RenderNode): Wire {
       const children = collect(
         target,
         new Set([...topKinds].filter((kind) => kind !== "Container")),
       );
-      if (!children.length || children.length > 10)
-        fail(target, "Container requires 1–10 children");
       if (!children.every(isContainerChild)) fail(target, "invalid Container child");
       return ui.container(
         { accentColor: color(target), spoiler: prop(target, "spoiler", false) },
@@ -219,11 +217,7 @@ export function renderMessage(
       const spacing = prop(target, "spacing", "small");
       if (spacing !== "small" && spacing !== "large")
         fail(target, "spacing must be small or large");
-      return {
-        type: ComponentType.Separator,
-        divider: prop(target, "line", true),
-        spacing: spacing === "large" ? SeparatorSpacingSize.Large : SeparatorSpacingSize.Small,
-      };
+      return ui.divider({ spacing, line: prop(target, "line", true) });
     },
     Row(target: RenderNode): Wire {
       const children = collect(target, new Set(["Button", "LinkButton", ...selectTypes.keys()]));
@@ -277,38 +271,23 @@ export function renderMessage(
       return { type: ComponentType.Section, components, accessory: renderedAccessory };
     },
     Thumbnail(target: RenderNode): Wire {
-      return {
-        type: ComponentType.Thumbnail,
-        media: { url: url(target, "url", true) },
-        description: size(target, prop(target, "description", ""), 1024, true) || undefined,
-        spoiler: prop(target, "spoiler", false),
-      };
+      return ui.thumbnail(url(target, "url", true), mediaOptions(target));
     },
     MediaGallery(target: RenderNode): Wire {
-      const children = visibleChildren(target);
-      if (!children.length || children.length > 10)
-        fail(target, "MediaGallery requires 1–10 MediaItem children");
-      return {
-        type: ComponentType.MediaGallery,
-        items: children.map((child) => {
-          if (child.kind !== "MediaItem") fail(child, "expected MediaItem");
-          if (visibleChildren(child).length) fail(child, "MediaItem does not accept children");
-          return {
-            media: { url: url(child, "url", true) },
-            description: size(child, prop(child, "description", ""), 1024, true) || undefined,
-            spoiler: prop(child, "spoiler", false),
-          };
-        }),
-      };
+      const items = visibleChildren(target).map((child) => {
+        if (child.kind !== "MediaItem") fail(child, "expected MediaItem");
+        if (visibleChildren(child).length) fail(child, "MediaItem does not accept children");
+        try {
+          return ui.media(url(child, "url", true), mediaOptions(child));
+        } catch (error) {
+          if (error instanceof MessageRenderError) throw error;
+          return fail(child, toError(error).message);
+        }
+      });
+      return ui.gallery(...items);
     },
     File(target: RenderNode): Wire {
-      const value = url(target, "url", true);
-      if (!value.startsWith("attachment://")) fail(target, "File requires an attachment:// URL");
-      return {
-        type: ComponentType.File,
-        file: { url: value },
-        spoiler: prop(target, "spoiler", false),
-      };
+      return ui.file(url(target, "url", true), { spoiler: prop(target, "spoiler", false) });
     },
     Select(target: RenderNode): Wire {
       const type = selectTypes.get(target.kind);
@@ -393,14 +372,15 @@ export function renderMessage(
   ]);
 
   const components = collect(message, topKinds);
-  if (!components.length) fail(message, "Message requires at least one component");
   if (!components.every(isMessageChild)) fail(message, "invalid Message child");
   const files = message.props.get("files");
   if (files !== undefined && !Array.isArray(files)) fail(message, "files must be an array");
 
-  return {
-    ...ui.message(...components),
-    allowedMentions: allowedMentions(message),
-    files,
-  };
+  let payload;
+  try {
+    payload = ui.message(...components);
+  } catch (error) {
+    return fail(message, toError(error).message);
+  }
+  return { ...payload, allowedMentions: allowedMentions(message), files };
 }

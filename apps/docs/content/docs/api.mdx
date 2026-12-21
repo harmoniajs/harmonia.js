@@ -645,27 +645,43 @@ Returns a Discord link-button object. `LinkOptions` requires `label` and `url`. 
 
 `emoji` accepts a string or Discord API emoji object. Link buttons do not run handlers or use stored component instances.
 
-### `ui.message(...components)`
+### `ui.message(...children)`
 
-Returns a reply payload with the supplied top-level components and `MessageFlags.IsComponentsV2`.
+Returns a reply payload with the children as top-level components and `MessageFlags.IsComponentsV2`. Strings become text displays.
 
-### `ui.container(options, ...children)`
+Throws if there are no children, more than 40 components in total, or more than 4,000 characters of text.
 
-Returns an `APIContainerComponent`. `ContainerOptions` accepts optional `accentColor` and `spoiler`. Pass `{}` for no settings.
+### `ui.container(options?, ...children)`
 
-Children can be strings or Discord components supported inside a container. Strings become text-display components. `accentColor` uses the same format and validation as embed colors.
+Returns an `APIContainerComponent` with 1 to 10 children. Strings become text displays. Pass `ContainerOptions` first to set `accentColor` or `spoiler`. `accentColor` uses the same format and validation as embed colors.
 
-### `ui.divider()`
+### `ui.text(content)`
 
-Returns a visible Discord separator component.
+Returns a text display with 1 to 4,000 characters of Markdown.
 
-### `ui.section(content, accessory)`
+### `ui.divider(options?)`
 
-Returns a section with one text-display component and an accessory. `content` is a string; `accessory` is a Discord section accessory, such as a button or thumbnail.
+Returns a separator. `DividerOptions` accepts `spacing`, `"small"` by default or `"large"`, and `line`, `true` by default.
 
-### `ui.thumbnail(url)`
+### `ui.section(...texts, accessory)`
 
-Returns a Discord thumbnail component with the supplied image URL.
+Returns a section with one to three texts and a thumbnail or button accessory, which comes last. Strings become text displays.
+
+### `ui.thumbnail(url, options?)`
+
+Returns a thumbnail for a section. `MediaOptions` accepts `description`, up to 1,024 characters of alt text, and `spoiler`.
+
+### `ui.gallery(...items)`
+
+Returns a media gallery with 1 to 10 items. Items are image URLs or items from `ui.media()`.
+
+### `ui.media(url, options?)`
+
+Returns a media gallery item. Accepts the same `MediaOptions` as `ui.thumbnail()`.
+
+### `ui.file(url, options?)`
+
+Returns a file component. `url` must be an `attachment://` URL for a file sent with the message. `FileOptions` accepts `spoiler`.
 
 See [UI helpers](../ui) for complete message examples.
 

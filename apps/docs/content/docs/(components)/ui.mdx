@@ -81,11 +81,11 @@ Replace `status`'s `run` method with:
 run({ interaction }) {
   return ui.message(
     ui.container(
-      { accentColor: "#23a559" },
       "### Bot status",
       ui.divider(),
       ui.section(
         "Ready to handle commands.",
+        "-# Online since this morning",
         ui.thumbnail(interaction.client.user.displayAvatarURL()),
       ),
       ui.row(
@@ -99,8 +99,24 @@ run({ interaction }) {
 }
 ```
 
-`ui.container()` converts strings into text-display components. Its settings accept `accentColor` and `spoiler`.
+Strings become text displays in `ui.message()`, `ui.container()`, and `ui.section()`.
 
-`ui.section()` places one text block beside an accessory, such as a thumbnail or button.
+To color the container's border or hide it behind a spoiler, pass options first:
 
-The helpers cover messages, containers, dividers, sections, thumbnails, rows, and links. For other component types, use Discord's component objects directly.
+```ts
+ui.container({ accentColor: "#23a559", spoiler: true }, "### Bot status");
+```
+
+`ui.section()` places one to three texts beside a thumbnail or button, which comes last.
+
+`ui.divider()` draws a line with small spacing. Pass `{ spacing: "large" }` for more room, or `{ line: false }` for space without a line.
+
+Show images with `ui.gallery()`. It takes up to 10 image URLs, or `ui.media()` items for alt text and spoilers:
+
+```ts
+ui.gallery(screenshotUrl, ui.media(diagramUrl, { description: "How requests flow" }));
+```
+
+`ui.file("attachment://notes.txt")` shows a file uploaded with the message.
+
+`ui.message()` throws if the message has more than 40 components or 4,000 characters of text, Discord's limits for Components V2.

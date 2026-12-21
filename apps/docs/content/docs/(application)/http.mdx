@@ -125,13 +125,8 @@ Return `ui.message()` to send a [Components V2 message](../ui#build-a-components
 ```ts
 run: () =>
   ui.message(
-    ui.container(
-      { accentColor: "#5865f2" },
-      "Pick up some milk on the way home.",
-      ui.divider(),
-      "-# 0:04 · English",
-    ),
+    ui.container("Pick up some milk on the way home.", ui.divider(), "-# 0:04 · English"),
   ),
 ```
 
-A Components V2 reply is one message and isn't split into follow-ups. Discord allows 4,000 characters of text across its components.
+A Components V2 reply is one message and isn't split into follow-ups, so `ui.message()` throws if its text exceeds Discord's limit of 4,000 characters.
