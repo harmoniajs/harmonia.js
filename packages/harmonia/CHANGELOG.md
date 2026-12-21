@@ -1,3 +1,9 @@
+## 0.1.0-alpha.2 (2026-12-21)
+
+### Features
+
+- reply with Components V2 messages ([#13](https://github.com/harmoniajs/harmonia.js/pull/13)) ([`31f8740`](https://github.com/harmoniajs/harmonia.js/commit/31f8740913d59ad97068a2fefc4c6fe9bc955756))
+
 ## 0.1.0-alpha.1 (2026-12-21)
 
 ### Features
