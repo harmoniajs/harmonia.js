@@ -10,7 +10,15 @@ const result = await Bun.build({
   target: "node",
   format: "esm",
   packages: "external",
-  tsconfig: "./tsconfig.build.json",
+  plugins: [
+    {
+      // tsconfig paths point harmonia.js at core's source, which `packages` doesn't cover.
+      name: "external-harmonia",
+      setup(build) {
+        build.onResolve({ filter: /^harmonia\.js$/ }, ({ path }) => ({ path, external: true }));
+      },
+    },
+  ],
 });
 if (!result.success) throw new AggregateError(result.logs, "Solid package build failed");
 const index = result.outputs.find((output) => output.path.endsWith("/index.js"));
