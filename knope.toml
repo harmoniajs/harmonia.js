@@ -1,0 +1,34 @@
+# Unscoped commits release both packages. Other scopes, such as docs or ci, release neither.
+[packages.harmonia]
+versioned_files = ["packages/harmonia/package.json"]
+changelog = "packages/harmonia/CHANGELOG.md"
+scopes = [
+  "harmonia",
+  "core",
+  "commands",
+  "components",
+  "deployment",
+  "guards",
+  "http",
+  "stores",
+  "ui",
+  "all",
+]
+
+[packages.solid]
+versioned_files = ["packages/solid/package.json"]
+changelog = "packages/solid/CHANGELOG.md"
+scopes = ["solid", "all"]
+
+[release_notes]
+change_templates = [
+  "### $summary (`$commit_hash`)\n\n$details",
+  "### $summary\n\n$details",
+  "- $summary (`$commit_hash`)",
+  "- $summary",
+]
+
+# Remove prerelease_label to release the next stable version to npm's latest tag.
+[[workflows]]
+name = "prepare-release"
+steps = [{ type = "PrepareRelease", allow_empty = true, prerelease_label = "alpha" }]

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+packages/*/docs/
 .astro/
 .next/
 apps/docs/.source/

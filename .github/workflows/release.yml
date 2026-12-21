@@ -2,51 +2,104 @@ name: Release
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Override one version (harmonia=0.1.0 or solid=0.1.0). Leave blank for automatic bumps."
+        type: string
+        default: ""
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  queue: max
 
 jobs:
   verify:
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/ci.yml
-    permissions:
-      contents: read
 
   release:
+    if: github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
-      issues: write
       pull-requests: write
     outputs:
-      releases_created: ${{ steps.release.outputs.releases_created }}
-      paths_released: ${{ steps.release.outputs.paths_released }}
+      publish: ${{ steps.merge.outputs.publish }}
+    env:
+      RELEASE_BRANCH: automation/release
     steps:
-      - id: release
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identify a merged release PR
+        id: merge
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          merged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq 'any(.[];
+            .merged_at != null and .merge_commit_sha == env.GITHUB_SHA and
+            .base.ref == env.GITHUB_REF_NAME and .head.ref == env.RELEASE_BRANCH and
+            .head.repo.full_name == env.GITHUB_REPOSITORY and .user.login == "github-actions[bot]")')
+          echo "publish=$merged" >> "$GITHUB_OUTPUT"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.merge.outputs.publish != 'true'
+        with:
+          bun-version: 1.4.2
+      - uses: knope-dev/action@19617851f9f13ab2f27a05989c55efb18aca3675 # v2.1.2
+        if: steps.merge.outputs.publish != 'true'
+        with:
+          version: 0.24.0
+      - name: Prepare release PR
+        id: prepare
+        if: steps.merge.outputs.publish != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ $(git rev-parse origin/main) != "$GITHUB_SHA" ]]; then
+            echo "A newer push superseded this preview."
+            exit 0
+          fi
+          if [[ $GITHUB_EVENT_NAME == push ]]; then
+            VERSION=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+              -f head="$GITHUB_REPOSITORY_OWNER:$RELEASE_BRANCH" -f base=main -f state=open \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | .body' |
+              sed -n '1s/^<!-- knope-version: \([a-z0-9=.-]*\) -->\r\?$/\1/p')
+          fi
+          unset GH_TOKEN
+          bun tools/release.ts prepare "$VERSION"
+      - name: Open or update the release PR
+        if: steps.prepare.outputs.tags != ''
+        uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8.1.4
+        with:
+          branch: ${{ env.RELEASE_BRANCH }}
+          sign-commits: true
+          delete-branch: true
+          title: "release: ${{ steps.prepare.outputs.tags }}"
+          commit-message: "chore(release): ${{ steps.prepare.outputs.tags }}"
+          body-path: ${{ runner.temp }}/release-notes.md
 
   publish:
     needs: release
-    if: needs.release.outputs.releases_created == 'true'
+    if: needs.release.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        package: ${{ fromJSON(needs.release.outputs.paths_released) }}
+    timeout-minutes: 10
     permissions:
-      contents: read
+      contents: write
       id-token: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *checkout
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.2
@@ -56,6 +109,8 @@ jobs:
       - run: npm install --global npm@12.0.2
       - run: bun install --frozen-lockfile
       - run: bun run build
-      - name: Publish ${{ matrix.package }}
-        working-directory: ${{ matrix.package }}
-        run: npm publish --access public --provenance
+      - name: Publish reviewed versions
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bun tools/release.ts publish

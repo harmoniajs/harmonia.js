@@ -1,7 +1,9 @@
 import { $ } from "bun";
+import { copyGuides } from "../../../tools/guides.ts";
 import packageJson from "../package.json";
 
-await $`rm -rf dist`;
+await $`rm -rf dist docs`;
+copyGuides("docs");
 
 const entrypoints = [
   "src/index.ts",

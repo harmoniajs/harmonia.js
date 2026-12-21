@@ -1,41 +1,48 @@
 # Harmonia
 
-Harmonia is a typed Discord.js framework for commands, components, guards, state, and plain-object UI composition.
+A typed Discord.js framework for slash commands, buttons, select menus, modals and guards.
+Component state lives in a memory, file, Redis or Memcached store. Application commands can also
+run over HTTP on Cloudflare Workers without a Gateway connection.
 
-The public package is [`harmonia.js`](./packages/harmonia).
+```ts
+import { Client, GatewayIntentBits } from "discord.js";
+import { Harmonia, command, defineModule } from "harmonia.js";
+import { createMemoryStore } from "harmonia.js/stores/memory";
 
-[`@harmonia.js/solid`](./packages/solid) adds Solid JSX, reactive Discord views, and restart-safe view state. See its [counter example](./packages/solid/examples/counter.tsx).
+const ping = command({
+  name: "ping",
+  description: "Measure round-trip latency",
+  run: ({ interaction }) => `Pong: ${interaction.client.ws.ping}ms`,
+});
 
-## Releases
+const app = new Harmonia({
+  modules: [defineModule({ name: "core", commands: [ping] })],
+  state: createMemoryStore(),
+});
 
-### Alpha builds
+const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+await app.attach(client);
+await client.login(process.env.DISCORD_TOKEN);
+```
 
-Run `bun run alpha:pack 0.1.0-alpha.0` to build both packages into `dist/alpha/0.1.0-alpha.0/`.
-The archives include TypeScript source, compiled modules, declarations, offline MDX guides,
-READMEs and licenses. Solid requires the matching core alpha. The command leaves workspace
-versions and the release manifest unchanged.
+## Packages
 
-To stage an alpha, give `harmoniajs/harmonia.js`'s `alpha.yml` workflow **stage publish**
-permission under each package's npm trusted publisher settings. Run **Stage npm alpha** on
-`main` for core, then Solid, with the same unused version. If a new package has no publisher
-settings yet, a maintainer with access to its scope can stage the first build locally with
-`npm stage publish ./path/to/package.tgz --access public --tag alpha` (npm 11.15+).
+- [`harmonia.js`](packages/harmonia): the framework, state stores and HTTP handler.
+- [`@harmonia.js/solid`](packages/solid): Solid JSX for reactive Discord views. See the
+  [counter example](packages/solid/examples/counter.tsx).
 
-Review the contents and the `alpha` tag under **Staged Packages** on npm before approving
-with 2FA. Approve core first. The `alpha` tag is public; anyone can install it.
+## Install
 
-### Regular releases
+Harmonia is in alpha, so APIs can change between releases. It needs Node.js 24.15 or later and
+Discord.js 14.22 or later.
 
-Publishable workspaces use independent semantic versions. Release Please opens one release pull
-request per changed package from Conventional Commits; merging one creates that package's GitHub
-release and publishes only that package to npm.
+```sh
+npm install harmonia.js@alpha discord.js
+```
 
-Publishing uses npm trusted publishing rather than an npm token. Each package must authorize
-`.github/workflows/release.yml` as its trusted GitHub Actions publisher. Setting the optional
-`RELEASE_PLEASE_TOKEN` repository secret to a GitHub App or fine-grained user token allows CI to run
-on Release Please pull requests; without it, release creation and npm publishing still work through
-the built-in `GITHUB_TOKEN`.
+## Guides
 
-Install the [autofix.ci GitHub App](https://github.com/apps/autofix-ci/installations/new) to let the
-read-only `.github/workflows/autofix.yml` workflow apply Oxlint fixes and Oxfmt formatting to pull
-requests.
+Start with the [quickstart](apps/docs/content/docs/quickstart.mdx), which also deploys the command
+to Discord. Each package includes its [guides](apps/docs/content/docs) as MDX in `docs/`.
+
+[Development and releases](CONTRIBUTING.md)

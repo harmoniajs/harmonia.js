@@ -1,0 +1,2 @@
+# Knope writes these during releases. Reformatting them would fail CI on the release merge.
+packages/*/CHANGELOG.md

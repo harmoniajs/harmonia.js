@@ -47,4 +47,4 @@ Durable views require a persistent store and non-ephemeral messages. Run one act
 
 Non-durable views expire 15 minutes after the original interaction. Durable views default to 24 hours. Clicks do not extend these deadlines.
 
-The package includes `examples/counter.tsx`. Alpha builds also include the Solid guide in `docs/solid.mdx`.
+The package includes `examples/counter.tsx` and the Solid guide in `docs/solid.mdx`.
