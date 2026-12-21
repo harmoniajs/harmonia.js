@@ -86,7 +86,7 @@ jobs:
           branch: ${{ env.RELEASE_BRANCH }}
           sign-commits: true
           delete-branch: true
-          title: "release: ${{ steps.prepare.outputs.tags }}"
+          title: "chore(release): ${{ steps.prepare.outputs.tags }}"
           commit-message: "chore(release): ${{ steps.prepare.outputs.tags }}"
           body-path: ${{ runner.temp }}/release-notes.md
 

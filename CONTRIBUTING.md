@@ -54,8 +54,9 @@ anything.
 
 After CI passes on `main`, the **Release** workflow runs [Knope](https://knope.tech) and opens or
 updates one signed release pull request from `automation/release`. It updates versions, changelogs,
-`bun.lock` and Solid's `harmonia.js` peer range. GitHub doesn't run CI on pull requests opened by
-`GITHUB_TOKEN`, so close and reopen it to check it.
+`bun.lock` and Solid's `harmonia.js` peer range. Its CI runs wait for a maintainer to approve them in
+the merge box. Approving is optional: CI runs again on `main` before publishing, and unapproved runs
+show as failed once the pull request merges.
 
 Merging it publishes each updated package to npm through trusted publishing and creates a GitHub
 release, such as `harmonia/v0.1.0-alpha.1`, with the published archive.
