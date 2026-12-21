@@ -5,46 +5,46 @@ description: Run a user-installed Discord message command on Cloudflare Workers.
 
 This example adds **Apps → Audio details** to a message's context menu. The command replies privately with the name and size of the first audio attachment.
 
-Use a separate Discord application if your existing bot needs Gateway interactions. Setting an Interactions Endpoint URL sends **all** interactions for that application to the endpoint. The HTTP handler supports slash, message, and user commands. Components, modals, autocomplete, guards, and reactive views still require the Discord.js runtime.
+Use a separate Discord application if your existing bot needs Gateway interactions. Setting an Interactions Endpoint URL sends **all** interactions for that application to the endpoint. The HTTP handler supports slash, message, and user commands with guards. Components, modals, autocomplete, and reactive views still require the Discord.js runtime.
 
 ## Create the Worker
 
 Install `harmonia.js` and its `discord.js` peer dependency in a TypeScript Worker project. The Worker imports only `harmonia.js/http`. Set `DISCORD_PUBLIC_KEY` to the public key from **General Information** in the Discord developer portal.
 
 ```ts title="src/index.ts"
-import {
-  ApplicationIntegrationType,
-  InteractionContextType,
-  createHandler,
-} from "harmonia.js/http";
+import { createHandler, messageCommand } from "harmonia.js/http";
 
-interface Env {
-  DISCORD_PUBLIC_KEY: string;
-}
+const audioDetails = messageCommand({
+  name: "Audio details",
+  ephemeral: true,
+  run({ target }) {
+    const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+    return audio ? `${audio.filename} (${audio.size} bytes)` : "Select a voice message.";
+  },
+});
 
-export default createHandler<Env>({
+export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
-  commands: [
-    {
-      commandKind: "message",
-      name: "Audio details",
-      integrationTypes: [ApplicationIntegrationType.UserInstall],
-      contexts: [
-        InteractionContextType.Guild,
-        InteractionContextType.BotDM,
-        InteractionContextType.PrivateChannel,
-      ],
-      ephemeral: true,
-      run({ target }) {
-        const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
-        return audio ? `${audio.filename} (${audio.size} bytes)` : "Select a voice message.";
-      },
-    },
-  ],
+  install: "user",
+  commands: [audioDetails],
 });
 ```
 
 Handlers receive `env` and the signed Discord `interaction`. Message and user commands also receive the resolved `target`. Slash commands receive an `options` array. These are Discord API payloads, so `attachments` is an array and fields use `snake_case`.
+
+`install: "user"` makes every command available to users who install the app, in servers, DMs with the app, and group DMs. A command can set its own `install` and `contexts` to narrow that.
+
+### Type `env`
+
+On Workers, `env` has the `Env` type that `wrangler types` or `cf workers types` generates. On other runtimes, or to use a different type, register it once:
+
+```ts
+declare module "harmonia.js/http" {
+  interface Register {
+    env: Env;
+  }
+}
+```
 
 ## Connect Discord
 
@@ -52,7 +52,7 @@ Handlers receive `env` and the signed Discord `interaction`. Message and user co
 2. Deploy the Worker and save its HTTPS URL as the **Interactions Endpoint URL**. Harmonia verifies the signature over the original request body and answers Discord's test `PING`. If verification fails, check the public key and make sure middleware passes the original request through unread.
 3. Register the command from a separate script. Keep the bot token in the script's environment.
 
-The global deployment below **replaces all global commands** for this application. Include every command you want to keep. Both `integrationTypes` and `contexts` require global deployment.
+The global deployment below **replaces all global commands** for this application. Include every command you want to keep. Commands that set `install` or `contexts` require global deployment.
 
 ```ts title="deploy.ts"
 import { deployCommands } from "harmonia.js/deployment";
@@ -70,9 +70,52 @@ Run `bun run deploy.ts`, install the app on your Discord account, then right-cli
 
 ## Defer a slow command
 
-Discord requires an initial response within three seconds. For work such as transcribing audio, set `defer: true` alongside `ephemeral: true`. Harmonia acknowledges the command, schedules the handler with `ctx.waitUntil`, and edits the original reply with the result.
+Discord requires an initial response within three seconds. For work such as transcribing audio, set `defer: true`. Harmonia acknowledges the command, schedules the handler with `ctx.waitUntil`, and edits the original reply with the result.
 
 Deferred text over 2,000 characters continues in follow-ups with the same visibility. Discord limits user-only installations to five follow-ups per interaction. Workers can terminate background work 30 seconds after the initial response. Keep both limits in mind for long recordings.
+
+## Check before running
+
+Guards run in order before Harmonia answers Discord. Return `allow()` to continue, optionally with values for `run`, or `deny()` with the reply to send instead. A denial is an immediate reply, even on a deferred command, so `ephemeral()` can keep it private while the transcript stays public.
+
+```ts
+import {
+  allow,
+  deny,
+  ephemeral,
+  guard,
+  messageCommand,
+  type MessageContext,
+} from "harmonia.js/http";
+
+const audioAttachment = guard(({ target }: MessageContext) => {
+  const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+  return audio ? allow({ audio }) : deny(ephemeral("Select a voice message."));
+});
+
+const transcribeAudio = messageCommand({
+  name: "Transcribe",
+  defer: true,
+  guards: [audioAttachment],
+  run: ({ env, audio }) => transcribe(env, audio.url),
+});
+```
+
+`guard()` names a guard so several commands can share it. Guards written inline in `guards` get their context type from the command. Keep guards fast: they share Discord's three-second limit.
+
+## Handle errors
+
+When a guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set the command's `onError`:
+
+```ts
+messageCommand({
+  name: "Transcribe",
+  defer: true,
+  guards: [audioAttachment],
+  run: ({ env, audio }) => transcribe(env, audio.url),
+  onError: () => "Transcription is unavailable. Try again in a minute.",
+});
+```
 
 ## Reply with components
 

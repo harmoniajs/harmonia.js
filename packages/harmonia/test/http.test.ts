@@ -1,13 +1,31 @@
 import { expect, test } from "bun:test";
+import { ApplicationIntegrationType, InteractionContextType } from "discord-api-types/v10";
 import {
+  allow,
+  command as slashCommand,
   createHandler,
-  ApplicationIntegrationType,
-  InteractionContextType,
+  deny,
+  ephemeral,
+  guard,
+  messageCommand,
   ui,
+  userCommand,
+  type MessageContext,
 } from "../src/http.js";
 import { deployCommands } from "../src/deployment.js";
-import { Harmonia, messageCommand } from "../src/index.js";
+import { Harmonia, messageCommand as gatewayMessageCommand } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
+
+interface TestEnv {
+  key: string;
+  transcribe(mime?: string): Promise<string>;
+}
+
+declare module "../src/http.js" {
+  interface Register {
+    env: TestEnv;
+  }
+}
 
 const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
 if (!("privateKey" in keys)) throw new Error("Expected an Ed25519 key pair");
@@ -44,6 +62,10 @@ const message = {
   target_id: "789",
   resolved: { messages: { "789": { attachments: [{ content_type: "audio/ogg" }] } } },
 };
+const env: TestEnv = {
+  key: "",
+  transcribe: () => Promise.reject(new Error("Unexpected transcription")),
+};
 const sync = {
   waitUntil() {
     throw new Error("Unexpected background task");
@@ -52,7 +74,7 @@ const sync = {
 
 test("verifies the raw signed body before parsing or answering PING", async () => {
   const app = createHandler({ publicKey, commands: [] });
-  const send = (request: Request) => app.fetch(request, undefined, sync);
+  const send = (request: Request) => app.fetch(request, env, sync);
   const body = '{ "type": 1 }';
   const ping = await signed(body);
   const modified = new Request(endpoint, {
@@ -72,16 +94,15 @@ test("acknowledges privately before inference and edits the original without cha
   const inference = Promise.withResolvers<string>();
   const tasks: Promise<void>[] = [];
   const edits: Request[] = [];
-  const app = createHandler<{ key: string; transcribe: (mime?: string) => Promise<string> }>({
+  const app = createHandler({
     publicKey: (env) => env.key,
     commands: [
-      {
-        commandKind: "message",
+      messageCommand({
         name: "Transcribe",
         ephemeral: true,
         defer: true,
         run: ({ target, env }) => env.transcribe(target.attachments[0]?.content_type),
-      },
+      }),
     ],
     async fetch(url, init) {
       edits.push(new Request(url, init));
@@ -119,20 +140,19 @@ test("retries a raced edit and keeps long transcript follow-ups private", async 
   const app = createHandler({
     publicKey,
     commands: [
-      {
-        commandKind: "message",
+      messageCommand({
         name: "Transcribe",
         defer: true,
         ephemeral: true,
         run: () => prefix + "🎧 end",
-      },
+      }),
     ],
     async fetch(url, init) {
       requests.push(new Request(url, init));
       return new Response(null, { status: requests.length === 1 ? 404 : 200 });
     },
   });
-  await app.fetch(await command(message), undefined, { waitUntil: (task) => tasks.push(task) });
+  await app.fetch(await command(message), env, { waitUntil: (task) => tasks.push(task) });
   await Promise.all(tasks);
   expect(requests.map((request) => request.method)).toEqual(["PATCH", "PATCH", "POST"]);
   expect(await requests[1]?.json()).toEqual({ content: prefix, allowed_mentions: { parse: [] } });
@@ -152,21 +172,15 @@ test("sends Components V2 replies as one message with the flag set", async () =>
   const app = createHandler({
     publicKey,
     commands: [
-      {
-        commandKind: "message",
-        name: "Transcribe",
-        defer: true,
-        ephemeral: true,
-        run: () => reply,
-      },
-      { commandKind: "message", name: "Details", ephemeral: true, run: () => reply },
+      messageCommand({ name: "Transcribe", defer: true, ephemeral: true, run: () => reply }),
+      messageCommand({ name: "Details", ephemeral: true, run: () => reply }),
     ],
     async fetch(url, init) {
       requests.push(new Request(url, init));
       return new Response();
     },
   });
-  const deferred = await app.fetch(await command(message), undefined, {
+  const deferred = await app.fetch(await command(message), env, {
     waitUntil: (task) => tasks.push(task),
   });
   expect(await deferred.json()).toEqual({ type: 5, data: { flags: 64 } });
@@ -178,11 +192,7 @@ test("sends Components V2 replies as one message with the flag set", async () =>
     allowed_mentions: { parse: [] },
   });
 
-  const immediate = await app.fetch(
-    await command({ ...message, name: "Details" }),
-    undefined,
-    sync,
-  );
+  const immediate = await app.fetch(await command({ ...message, name: "Details" }), env, sync);
   expect(await immediate.json()).toEqual({
     type: 4,
     data: { components: reply.components, flags: 32768 | 64, allowed_mentions: { parse: [] } },
@@ -193,17 +203,16 @@ test("routes by kind and name, resolving only the selected target", async () => 
   const app = createHandler({
     publicKey,
     commands: [
-      { commandKind: "user", name: "inspect", run: ({ target }) => target.username },
-      {
-        commandKind: "slash",
+      userCommand({ name: "inspect", run: ({ target }) => target.username }),
+      slashCommand({
         name: "inspect",
         description: "Inspect",
         run: ({ options }) => options[0]?.name ?? "none",
-      },
+      }),
     ],
   });
   const send = async <Data extends { type: number; name: string }>(data: Data) =>
-    (await app.fetch(await command(data), undefined, sync)).json();
+    (await app.fetch(await command(data), env, sync)).json();
   expect(
     await send({
       type: 2,
@@ -223,14 +232,116 @@ test("routes by kind and name, resolving only the selected target", async () => 
   expect(await send(message)).toMatchObject({ type: 4, data: { flags: 64 } });
 });
 
+test("denies in a guard before acknowledging, privately when the reply is ephemeral", async () => {
+  const runs: string[] = [];
+  const pdfOnly = guard(({ target }: MessageContext) =>
+    target.attachments.some((file) => file.content_type === "application/pdf")
+      ? allow()
+      : deny(ephemeral("Pick a PDF.")),
+  );
+  const app = createHandler({
+    publicKey,
+    commands: [
+      messageCommand({
+        name: "Transcribe",
+        defer: true,
+        guards: [pdfOnly],
+        run() {
+          runs.push("Transcribe");
+          return "ok";
+        },
+      }),
+      messageCommand({ name: "Public", guards: [() => deny("Not here.")], run: () => "ok" }),
+    ],
+  });
+  const send = async (name: string) =>
+    (await app.fetch(await command({ ...message, name }), env, sync)).json();
+  expect(await send("Transcribe")).toEqual({
+    type: 4,
+    data: { content: "Pick a PDF.", allowed_mentions: { parse: [] }, flags: 64 },
+  });
+  expect(await send("Public")).toEqual({
+    type: 4,
+    data: { content: "Not here.", allowed_mentions: { parse: [] } },
+  });
+  expect(runs).toEqual([]);
+});
+
+test("passes every guard's extension to run", async () => {
+  const audio = guard(({ target }: MessageContext) => {
+    const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+    return file ? allow({ file }) : deny("Pick a voice message.");
+  });
+  const app = createHandler({
+    publicKey,
+    commands: [
+      messageCommand({
+        name: "Transcribe",
+        guards: [audio, ({ target }) => allow({ attachments: target.attachments.length })],
+        run: ({ file, attachments }) => `${file.content_type} of ${attachments}`,
+      }),
+    ],
+  });
+  const response = await app.fetch(await command(message), env, sync);
+  expect(await response.json()).toMatchObject({ type: 4, data: { content: "audio/ogg of 1" } });
+});
+
+test("replies with the command's onError and still reports the error", async () => {
+  const errors: string[] = [];
+  const tasks: Promise<void>[] = [];
+  const bodies: string[] = [];
+  const fail = () => {
+    throw new Error("private detail");
+  };
+  const app = createHandler({
+    publicKey,
+    commands: [
+      messageCommand({ name: "Run", run: fail, onError: ({ error }) => `Retry: ${error}` }),
+      messageCommand({ name: "Guard", guards: [fail], run: () => "ok", onError: () => "Guarded" }),
+      messageCommand({ name: "Deferred", defer: true, run: fail, onError: () => "Later" }),
+      messageCommand({ name: "Broken", run: fail, onError: fail }),
+    ],
+    onError: ({ command, error }) => errors.push(`${command}: ${error}`),
+    async fetch(_, init) {
+      bodies.push(String(init.body));
+      return new Response();
+    },
+  });
+  const send = async (name: string) =>
+    (
+      await app.fetch(await command({ ...message, name }), env, {
+        waitUntil: (task) => tasks.push(task),
+      })
+    ).json();
+  expect(await send("Run")).toEqual({
+    type: 4,
+    data: { content: "Retry: Error: private detail", allowed_mentions: { parse: [] } },
+  });
+  expect(await send("Guard")).toMatchObject({ type: 4, data: { content: "Guarded" } });
+  expect(await send("Deferred")).toEqual({ type: 5, data: {} });
+  await Promise.all(tasks);
+  expect(JSON.parse(bodies[0] ?? "")).toMatchObject({ content: "Later" });
+  expect(await send("Broken")).toMatchObject({
+    type: 4,
+    data: { content: "The command could not be completed.", flags: 64 },
+  });
+  expect(errors).toEqual([
+    "Run: Error: private detail",
+    "Guard: Error: private detail",
+    "Deferred: Error: private detail",
+    "Broken: Error: private detail",
+    "Broken: Error: private detail",
+  ]);
+});
+
 test("reports oversized immediate replies and returns a private fallback", async () => {
   const errors: unknown[] = [];
   const app = createHandler({
     publicKey,
-    commands: [{ commandKind: "message", name: "Transcribe", run: () => "A".repeat(2001) }],
+    commands: [messageCommand({ name: "Transcribe", run: () => "A".repeat(2001) })],
     onError: ({ error }) => errors.push(error),
   });
-  const response = await app.fetch(await command(message), undefined, sync);
+  const response = await app.fetch(await command(message), env, sync);
   expect(await response.json()).toMatchObject({ type: 4, data: { flags: 64 } });
   expect(errors[0]).toBeInstanceOf(RangeError);
 });
@@ -240,17 +351,16 @@ test("keeps immediate failures private even for public commands", async () => {
   const app = createHandler({
     publicKey,
     commands: [
-      {
-        commandKind: "message",
+      messageCommand({
         name: "Transcribe",
         run() {
           throw new Error("private detail");
         },
-      },
+      }),
     ],
     onError: ({ interactionId }) => notices.push(interactionId),
   });
-  const response = await app.fetch(await command(message), undefined, sync);
+  const response = await app.fetch(await command(message), env, sync);
   expect(await response.json()).toMatchObject({
     type: 4,
     data: { flags: 64, content: "The command could not be completed." },
@@ -265,14 +375,13 @@ test("reports deferred errors without exposing exception details in the reply", 
   const app = createHandler({
     publicKey,
     commands: [
-      {
-        commandKind: "message",
+      messageCommand({
         name: "Transcribe",
         defer: true,
         run() {
           throw new Error("private detail");
         },
-      },
+      }),
     ],
     onError: ({ error }) => errors.push(String(error)),
     async fetch(_, init) {
@@ -280,42 +389,78 @@ test("reports deferred errors without exposing exception details in the reply", 
       return new Response(null, { status: 500 });
     },
   });
-  await app.fetch(await command(message), undefined, { waitUntil: (task) => tasks.push(task) });
+  await app.fetch(await command(message), env, { waitUntil: (task) => tasks.push(task) });
   await Promise.all(tasks);
   expect(errors).toEqual(["Error: private detail", "Error: Discord reply edit failed (500)"]);
   expect(bodies[0]).toContain("could not be completed");
   expect(bodies[0]).not.toContain("private detail");
 });
 
-test("shares command registration and global deployment with the gateway", async () => {
-  const route = {
-    name: "Transcribe",
-    integrationTypes: [ApplicationIntegrationType.UserInstall],
-    contexts: [
-      InteractionContextType.Guild,
-      InteractionContextType.BotDM,
-      InteractionContextType.PrivateChannel,
+test("derives integration types and contexts from install", () => {
+  const app = createHandler({
+    publicKey,
+    install: "user",
+    commands: [
+      messageCommand({ name: "Everywhere", run: () => "" }),
+      messageCommand({ name: "Servers", contexts: ["guild"], run: () => "" }),
+      userCommand({ name: "Server app", install: "guild", run: () => "" }),
+      slashCommand({
+        name: "both",
+        description: "Both",
+        install: ["guild", "user"],
+        run: () => "",
+      }),
     ],
-    run: () => "ok",
-  };
-  const http = createHandler({ publicKey, commands: [{ ...route, commandKind: "message" }] });
+  });
+  expect(app.commandData()).toEqual([
+    { name: "Everywhere", type: 3, integration_types: [1], contexts: [0, 1, 2] },
+    { name: "Servers", type: 3, integration_types: [1], contexts: [0] },
+    { name: "Server app", type: 2, integration_types: [0] },
+    {
+      name: "both",
+      type: 1,
+      description: "Both",
+      options: [],
+      integration_types: [0, 1],
+      contexts: [0, 1, 2],
+    },
+  ]);
+  const plain = createHandler({
+    publicKey,
+    commands: [messageCommand({ name: "Plain", run: () => "" })],
+  });
+  expect(plain.commandData()).toEqual([{ name: "Plain", type: 3 }]);
+});
+
+test("shares command registration and global deployment with the gateway", async () => {
+  const http = createHandler({
+    publicKey,
+    commands: [messageCommand({ name: "Transcribe", install: "user", run: () => "ok" })],
+  });
   const gateway = new Harmonia({
-    modules: [{ commands: [messageCommand(route)] }],
+    modules: [
+      {
+        commands: [
+          gatewayMessageCommand({
+            name: "Transcribe",
+            integrationTypes: [ApplicationIntegrationType.UserInstall],
+            contexts: [
+              InteractionContextType.Guild,
+              InteractionContextType.BotDM,
+              InteractionContextType.PrivateChannel,
+            ],
+            run: () => "ok",
+          }),
+        ],
+      },
+    ],
     state: createMemoryStore(),
   });
   expect(http.commandData()).toEqual(gateway.commandData());
-  expect(http.commandData()).toEqual([
-    { name: route.name, type: 3, integration_types: [1], contexts: [0, 1, 2] },
-  ]);
-  expect(() =>
-    createHandler({
-      publicKey,
-      commands: [
-        { ...route, commandKind: "message" },
-        { ...route, commandKind: "message" },
-      ],
-    }),
-  ).toThrow("Duplicate application command");
+  const duplicate = messageCommand({ name: "Transcribe", run: () => "ok" });
+  expect(() => createHandler({ publicKey, commands: [duplicate, duplicate] })).toThrow(
+    "Duplicate application command",
+  );
   const calls: string[] = [];
   const config = {
     app: http,
@@ -331,4 +476,40 @@ test("shares command registration and global deployment with the gateway", async
   await expect(deployCommands({ ...config, scope: { guildId: "123" } })).rejects.toThrow("global");
   await deployCommands({ ...config, scope: "global" });
   expect(calls).toEqual(["/applications/456/commands"]);
+});
+
+test("types guard extensions, targets and the registered env", () => {
+  const audio = guard(({ target }: MessageContext) => {
+    const file = target.attachments[0];
+    return file ? allow({ file }) : deny("none");
+  });
+  const fromUser = guard(({ target }: { target: { username: string } }) =>
+    allow({ name: target.username }),
+  );
+  messageCommand({
+    name: "Typed",
+    guards: [audio, ({ target }) => allow({ pinned: target.pinned })],
+    run({ env, file, pinned, target }) {
+      const url: string = file.url;
+      const flag: boolean = pinned;
+      // @ts-expect-error a message target has no username
+      const username: string = target.username;
+      // @ts-expect-error only registered env fields exist
+      const missing: string = env.missing;
+      return `${url} ${flag} ${env.key} ${username} ${missing}`;
+    },
+  });
+  messageCommand({
+    name: "Untyped",
+    guards: [audio],
+    // @ts-expect-error no guard adds `missing`
+    run: ({ missing }) => String(missing),
+  });
+  messageCommand({
+    name: "Mismatch",
+    // @ts-expect-error this guard needs a user target
+    guards: [fromUser],
+    run: () => "",
+  });
+  userCommand({ name: "Matches", guards: [fromUser], run: ({ name }) => name });
 });

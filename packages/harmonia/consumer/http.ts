@@ -1,35 +1,41 @@
 import {
-  ApplicationIntegrationType,
-  InteractionContextType,
+  allow,
   createHandler,
+  deny,
+  ephemeral,
+  guard,
+  messageCommand,
   ui,
+  type MessageContext,
 } from "harmonia.js/http";
 
-interface Env {
-  DISCORD_PUBLIC_KEY: string;
-  transcribe(url: string): Promise<string>;
+declare module "harmonia.js/http" {
+  interface Register {
+    env: {
+      DISCORD_PUBLIC_KEY: string;
+      transcribe(url: string): Promise<string>;
+    };
+  }
 }
 
-export default createHandler<Env>({
+const audioAttachment = guard(({ target }: MessageContext) => {
+  const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+  return audio ? allow({ audio }) : deny(ephemeral("Select a voice message."));
+});
+
+const transcribe = messageCommand({
+  name: "Transcribe",
+  defer: true,
+  ephemeral: true,
+  guards: [audioAttachment],
+  async run({ env, audio }) {
+    const text = await env.transcribe(audio.url);
+    return ui.message(ui.container({ accentColor: "#5865f2" }, text));
+  },
+});
+
+export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
-  commands: [
-    {
-      commandKind: "message",
-      name: "Transcribe",
-      integrationTypes: [ApplicationIntegrationType.UserInstall],
-      contexts: [
-        InteractionContextType.Guild,
-        InteractionContextType.BotDM,
-        InteractionContextType.PrivateChannel,
-      ],
-      defer: true,
-      ephemeral: true,
-      async run({ target, env }) {
-        const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
-        if (!audio) return "Select a voice message.";
-        const text = await env.transcribe(audio.url);
-        return ui.message(ui.container({ accentColor: "#5865f2" }, text));
-      },
-    },
-  ],
+  install: "user",
+  commands: [transcribe],
 });

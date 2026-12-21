@@ -1,5 +1,7 @@
 import {
   ApplicationCommandType,
+  ApplicationIntegrationType,
+  InteractionContextType,
   InteractionResponseType,
   InteractionType,
   MessageFlags,
@@ -16,11 +18,33 @@ import {
 } from "discord-api-types/v10";
 import { CommandRegistry, type CommandAvailability } from "./internal/command-registry.js";
 import { verifyRequest } from "./internal/discord-signature.js";
-import { isObject, isPrimitive } from "./internal/values.js";
+import { hasProperty, isObject, isPrimitive } from "./internal/values.js";
 
-export { ApplicationIntegrationType, InteractionContextType } from "discord-api-types/v10";
 export { ui } from "./ui.js";
 export type { Color, ContainerOptions, EmbedOptions, LinkOptions } from "./ui.js";
+
+/**
+ * Augment to type the `env` that commands receive.
+ *
+ * @example
+ * ```ts
+ * declare module "harmonia.js/http" {
+ *   interface Register {
+ *     env: Env;
+ *   }
+ * }
+ * ```
+ */
+export interface Register {}
+
+declare global {
+  namespace Cloudflare {
+    interface Env {}
+  }
+}
+
+/** The `env` that commands receive: `Register["env"]` if set, otherwise `Cloudflare.Env`. */
+export type HttpEnv = Register extends { env: infer Env } ? Env : Cloudflare.Env;
 
 /** A Components V2 message, such as one built with `ui.message()`. */
 export interface HttpComponentsReply {
@@ -29,41 +53,256 @@ export interface HttpComponentsReply {
   allowed_mentions?: APIAllowedMentions;
 }
 
+/** A command reply: text, a message payload, or a Components V2 message. */
 export type HttpReply =
   | string
   | Pick<APIInteractionResponseCallbackData, "content" | "embeds" | "allowed_mentions">
   | HttpComponentsReply;
 
-export interface HttpContext<Env> {
-  env: Env;
+const privateReply = Symbol("harmonia.http.ephemeral");
+
+/** A reply only the user who ran the command can see. Create one with {@link ephemeral}. */
+export interface EphemeralReply {
+  readonly [privateReply]: true;
+  readonly reply: HttpReply;
+}
+
+/**
+ * Marks a reply as visible only to the user who ran the command.
+ *
+ * @param reply - The reply to send.
+ * @returns The reply, marked as ephemeral.
+ */
+export function ephemeral(reply: HttpReply): EphemeralReply {
+  return { [privateReply]: true, reply };
+}
+
+function isEphemeral(value: HttpReply | EphemeralReply): value is EphemeralReply {
+  return hasProperty(value, privateReply, (marker): marker is true => marker === true);
+}
+
+/** What a command's guards, `run` and `onError` receive. */
+export interface CommandContext {
+  /** The `env` passed to the handler's `fetch`. */
+  env: HttpEnv;
+  /** The interaction payload from Discord. */
   interaction: APIApplicationCommandInteraction;
 }
 
-interface Route<Env, Fields> extends CommandAvailability {
-  name: string;
-  defer?: boolean;
-  ephemeral?: boolean;
-  run(context: HttpContext<Env> & Fields): HttpReply | Promise<HttpReply>;
+/** The context of a message command. */
+export interface MessageContext extends CommandContext {
+  /** The message the command was used on. */
+  target: APIMessage;
 }
 
-export type HttpCommand<Env> =
-  | (Route<Env, { target: APIMessage }> & { commandKind: "message" })
-  | (Route<Env, { target: APIUser }> & { commandKind: "user" })
-  | (Route<
-      Env,
-      { options: NonNullable<APIChatInputApplicationCommandInteractionData["options"]> }
-    > & {
-      commandKind: "slash";
-      description: string;
-      options?: readonly APIApplicationCommandOption[];
-    });
+/** The context of a user command. */
+export interface UserContext extends CommandContext {
+  /** The user the command was used on. */
+  target: APIUser;
+}
+
+/** The context of a slash command. */
+export interface SlashContext extends CommandContext {
+  /** The options as Discord sent them. */
+  options: NonNullable<APIChatInputApplicationCommandInteractionData["options"]>;
+}
+
+const guardResult = Symbol("harmonia.http.guard-result");
+
+/** A guard result that lets the command run. Create one with {@link allow}. */
+export interface GuardAllow<Extension extends object> {
+  readonly [guardResult]: "allow";
+  readonly extension: Extension;
+}
+
+/** A guard result that stops the command. Create one with {@link deny}. */
+export interface GuardDeny {
+  readonly [guardResult]: "deny";
+  readonly reply: HttpReply | EphemeralReply;
+}
+
+/** What a guard returns. */
+export type GuardResult<Extension extends object> = GuardAllow<Extension> | GuardDeny;
+
+/**
+ * A check that runs before the interaction is acknowledged.
+ *
+ * @typeParam Context - The context the guard reads.
+ * @typeParam Extension - The fields the guard adds to `run`'s context.
+ */
+export type HttpGuard<Context, Extension extends object = object> = (
+  context: Context,
+) => GuardResult<Extension> | Promise<GuardResult<Extension>>;
+
+/** Lets the command run. */
+export function allow(): GuardAllow<Record<never, never>>;
+/**
+ * Lets the command run and adds fields to `run`'s context.
+ *
+ * @param extension - The fields to add.
+ */
+export function allow<Extension extends object>(extension: Extension): GuardAllow<Extension>;
+export function allow(extension: Record<never, never> = {}): GuardAllow<Record<never, never>> {
+  return { [guardResult]: "allow", extension };
+}
+
+/**
+ * Stops the command and sends a reply instead.
+ *
+ * @param reply - The reply to send. Wrap it in {@link ephemeral} to send it privately.
+ */
+export function deny(reply: HttpReply | EphemeralReply): GuardDeny {
+  return { [guardResult]: "deny", reply };
+}
+
+/**
+ * Defines a guard that several commands can share.
+ *
+ * @param check - The guard. Annotate its context, such as {@link MessageContext}, to type `target`.
+ * @returns `check`, unchanged.
+ *
+ * @example
+ * ```ts
+ * const audio = guard(({ target }: MessageContext) => {
+ *   const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+ *   return file ? allow({ audio: file }) : deny(ephemeral("Pick a voice message."));
+ * });
+ * ```
+ */
+export function guard<Context, Extension extends object>(
+  check: HttpGuard<Context, Extension>,
+): HttpGuard<Context, Extension> {
+  return check;
+}
+
+type GuardExtension<Guard> = Guard extends (context: never) => infer Result
+  ? Extract<Awaited<Result>, GuardAllow<object>> extends GuardAllow<infer Extension>
+    ? Extension
+    : never
+  : never;
+
+type UnionToIntersection<Union> = (Union extends unknown ? (value: Union) => void : never) extends (
+  value: infer Intersection,
+) => void
+  ? Intersection
+  : never;
+
+/** The fields that `Guards` add to `run`'s context. */
+export type GuardExtensions<Guards> = Guards extends readonly unknown[]
+  ? UnionToIntersection<GuardExtension<Guards[number]>>
+  : object;
+
+/** Where an app can be installed: Discord's installation contexts. */
+export type InstallationContext = "guild" | "user";
+
+/** Where a command can be used: Discord's interaction contexts. */
+export type InteractionContext = "guild" | "botDM" | "privateChannel";
+
+/** Where a command is available. */
+export interface Availability {
+  /**
+   * Where the app must be installed for the command to appear.
+   *
+   * @defaultValue The installation contexts set for the app in the developer portal.
+   */
+  readonly install?: InstallationContext | readonly InstallationContext[];
+  /**
+   * Where the command can be used.
+   *
+   * @defaultValue Every context when `install` includes `"user"`, otherwise Discord's default.
+   */
+  readonly contexts?: readonly InteractionContext[];
+}
+
+interface CommandConfig<Context, Guards> extends Availability {
+  /** The name shown in Discord. */
+  readonly name: string;
+  /** Acknowledges the interaction before `run`, then edits in its reply. */
+  readonly defer?: boolean;
+  /** Shows replies only to the user who ran the command. */
+  readonly ephemeral?: boolean;
+  /** Checks that run in order before `run`. The first denial stops the command. */
+  readonly guards?: Guards;
+  /** Handles the command and returns its reply. */
+  run(context: Context & GuardExtensions<Guards>): HttpReply | Promise<HttpReply>;
+  /** Returns the reply to send when a guard or `run` throws. */
+  onError?(context: Context & { error: unknown }): HttpReply | Promise<HttpReply>;
+}
+
+interface SlashCommandConfig<Guards> extends CommandConfig<SlashContext, Guards> {
+  /** The description shown in Discord, 1 to 100 characters. */
+  readonly description: string;
+  /** Discord's option definitions. */
+  readonly options?: readonly APIApplicationCommandOption[];
+}
+
+type Route<Context> = CommandConfig<Context, readonly HttpGuard<Context>[]>;
+
+/** A message command. Create one with {@link messageCommand}. */
+export interface MessageCommand extends Route<MessageContext> {
+  readonly commandKind: "message";
+}
+
+/** A user command. Create one with {@link userCommand}. */
+export interface UserCommand extends Route<UserContext> {
+  readonly commandKind: "user";
+}
+
+/** A slash command. Create one with {@link command}. */
+export interface SlashCommand extends SlashCommandConfig<readonly HttpGuard<SlashContext>[]> {
+  readonly commandKind: "slash";
+}
+
+/** A command for {@link createHandler}. */
+export type HttpCommand = MessageCommand | UserCommand | SlashCommand;
+
+/**
+ * Defines a command in a message's **Apps** menu.
+ *
+ * @param config - The command. Its context's `target` is the message.
+ * @returns The command, for {@link createHandler}.
+ */
+export function messageCommand<const Guards extends readonly HttpGuard<MessageContext>[]>(
+  config: CommandConfig<MessageContext, Guards>,
+): MessageCommand {
+  return { ...config, commandKind: "message" };
+}
+
+/**
+ * Defines a command in a user's **Apps** menu.
+ *
+ * @param config - The command. Its context's `target` is the user.
+ * @returns The command, for {@link createHandler}.
+ */
+export function userCommand<const Guards extends readonly HttpGuard<UserContext>[]>(
+  config: CommandConfig<UserContext, Guards>,
+): UserCommand {
+  return { ...config, commandKind: "user" };
+}
+
+/**
+ * Defines a slash command.
+ *
+ * @param config - The command. Its context's `options` are Discord's option payloads.
+ * @returns The command, for {@link createHandler}.
+ */
+export function command<const Guards extends readonly HttpGuard<SlashContext>[]>(
+  config: SlashCommandConfig<Guards>,
+): SlashCommand {
+  return { ...config, commandKind: "slash" };
+}
 
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 
-export interface HttpConfig<Env> {
-  publicKey: string | ((env: Env) => string);
-  commands: readonly HttpCommand<Env>[];
+/** Options for {@link createHandler}. `install` and `contexts` apply to commands that don't set them. */
+export interface HttpConfig extends Availability {
+  /** Discord's hex public key, or a function that reads it from `env`. */
+  publicKey: string | ((env: HttpEnv) => string);
+  /** The commands to handle and register. */
+  commands: readonly HttpCommand[];
+  /** Receives every error from guards, `run`, `onError` and reply delivery. */
   onError?: (event: { error: unknown; interactionId: string; command: string }) => void;
+  /** Replaces the global `fetch` used to edit replies and send follow-ups. */
   fetch?: Send;
 }
 
@@ -71,7 +310,33 @@ interface ExecutionContext {
   waitUntil(task: Promise<void>): void;
 }
 
-function serialize<Env>(command: HttpCommand<Env>): RESTPostAPIApplicationCommandsJSONBody {
+const installationTypes = {
+  guild: ApplicationIntegrationType.GuildInstall,
+  user: ApplicationIntegrationType.UserInstall,
+} satisfies Record<InstallationContext, ApplicationIntegrationType>;
+
+const interactionContexts = {
+  guild: InteractionContextType.Guild,
+  botDM: InteractionContextType.BotDM,
+  privateChannel: InteractionContextType.PrivateChannel,
+} satisfies Record<InteractionContext, InteractionContextType>;
+
+const everyContext: readonly InteractionContext[] = ["guild", "botDM", "privateChannel"];
+
+function availability(command: Availability, defaults: Availability): CommandAvailability {
+  const install = command.install ?? defaults.install;
+  const installs = install === undefined ? undefined : [install].flat();
+  const contexts =
+    command.contexts ??
+    defaults.contexts ??
+    (installs?.includes("user") ? everyContext : undefined);
+  return {
+    integrationTypes: installs?.map((name) => installationTypes[name]),
+    contexts: contexts?.map((name) => interactionContexts[name]),
+  };
+}
+
+function serialize(command: HttpCommand): RESTPostAPIApplicationCommandsJSONBody {
   const { name } = command;
   if (command.commandKind === "message") return { name, type: ApplicationCommandType.Message };
   if (command.commandKind === "user") return { name, type: ApplicationCommandType.User };
@@ -83,7 +348,8 @@ function serialize<Env>(command: HttpCommand<Env>): RESTPostAPIApplicationComman
   };
 }
 
-function message(reply: HttpReply): APIInteractionResponseCallbackData {
+function message(value: HttpReply | EphemeralReply): APIInteractionResponseCallbackData {
+  const reply = isEphemeral(value) ? value.reply : value;
   if (!isObject(reply)) return { content: reply, allowed_mentions: { parse: [] } };
   const allowed_mentions = reply.allowed_mentions ?? { parse: [] };
   if ("components" in reply) {
@@ -92,11 +358,11 @@ function message(reply: HttpReply): APIInteractionResponseCallbackData {
   return { content: reply.content, embeds: reply.embeds, allowed_mentions };
 }
 
-function immediate(reply: HttpReply, ephemeral = true) {
+function immediate(reply: HttpReply | EphemeralReply, ephemeral = false) {
   const data = message(reply);
   if (data.content && data.content.length > 2000)
     throw new RangeError("Immediate replies cannot exceed 2,000 characters; use defer: true");
-  const flags = (data.flags ?? 0) | (ephemeral ? MessageFlags.Ephemeral : 0);
+  const flags = (data.flags ?? 0) | (ephemeral || isEphemeral(reply) ? MessageFlags.Ephemeral : 0);
   return Response.json({
     type: InteractionResponseType.ChannelMessageWithSource,
     data: { ...data, flags: flags || undefined },
@@ -106,7 +372,7 @@ function immediate(reply: HttpReply, ephemeral = true) {
 async function completeDeferred(
   send: Send,
   interaction: APIApplicationCommandInteraction,
-  reply: HttpReply,
+  reply: HttpReply | EphemeralReply,
   ephemeral: boolean,
 ) {
   const url = `https://discord.com/api/v10/webhooks/${interaction.application_id}/${encodeURIComponent(interaction.token)}`;
@@ -150,36 +416,94 @@ async function completeDeferred(
   }
 }
 
-export function createHandler<Env = void>(config: HttpConfig<Env>) {
-  const registry = new CommandRegistry<{ definition: HttpCommand<Env> }>();
-  for (const definition of config.commands) registry.add({ definition });
+async function runGuards<Context>(
+  guards: readonly HttpGuard<Context>[] | undefined,
+  context: Context,
+): Promise<GuardResult<Record<never, never>>> {
+  let allowed = allow();
+  for (const check of guards ?? []) {
+    const result = await check({ ...context, ...allowed.extension });
+    if (result[guardResult] === "deny") return result;
+    allowed = allow({ ...allowed.extension, ...result.extension });
+  }
+  return allowed;
+}
 
-  function resolve(context: HttpContext<Env>) {
-    const { data } = context.interaction;
-    switch (data.type) {
-      case ApplicationCommandType.Message: {
-        const route = registry.get("message", data.name)?.definition;
-        const target = data.resolved?.messages?.[data.target_id];
-        if (route?.commandKind === "message" && target)
-          return { route, run: () => route.run({ ...context, target }) };
-        break;
-      }
-      case ApplicationCommandType.User: {
-        const route = registry.get("user", data.name)?.definition;
-        const target = data.resolved?.users?.[data.target_id];
-        if (route?.commandKind === "user" && target)
-          return { route, run: () => route.run({ ...context, target }) };
-        break;
-      }
-      case ApplicationCommandType.ChatInput: {
-        const route = registry.get("slash", data.name)?.definition;
-        if (route?.commandKind === "slash")
-          return { route, run: () => route.run({ ...context, options: data.options ?? [] }) };
-      }
-    }
+const failure = ephemeral("The command could not be completed.");
+
+interface RegisteredCommand extends CommandAvailability {
+  readonly commandKind: HttpCommand["commandKind"];
+  readonly name: string;
+  readonly command: HttpCommand;
+}
+
+/**
+ * Creates a Fetch handler for Discord application commands.
+ *
+ * @param config - The commands and handler options.
+ * @returns `fetch(request, env, ctx)` to answer interactions, and `commandData()` for `deployCommands`.
+ */
+export function createHandler(config: HttpConfig) {
+  const registry = new CommandRegistry<{ definition: RegisteredCommand }>();
+  for (const command of config.commands) {
+    const { commandKind, name } = command;
+    registry.add({ definition: { commandKind, name, command, ...availability(command, config) } });
   }
 
-  async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async function respond<Context extends CommandContext>(
+    command: Route<Context>,
+    context: Context,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    const { interaction } = context;
+    const report = (cause: unknown) => {
+      const event = { command: command.name, interactionId: interaction.id };
+      if (config.onError) config.onError({ ...event, error: cause });
+      else console.error("Discord command failed", event);
+    };
+    const recover = async (cause: unknown): Promise<HttpReply | EphemeralReply> => {
+      report(cause);
+      if (!command.onError) return failure;
+      try {
+        return await command.onError({ ...context, error: cause });
+      } catch (handlerError) {
+        report(handlerError);
+        return failure;
+      }
+    };
+    const answer = (reply: HttpReply | EphemeralReply) => {
+      try {
+        return immediate(reply, command.ephemeral);
+      } catch (cause) {
+        report(cause);
+        return immediate(failure);
+      }
+    };
+
+    const guarded = await runGuards(command.guards, context).catch(async (cause) =>
+      deny(await recover(cause)),
+    );
+    if (guarded[guardResult] === "deny") return answer(guarded.reply);
+
+    const result = Promise.resolve()
+      .then(() => command.run({ ...context, ...guarded.extension }))
+      .catch(recover);
+    if (!command.defer) return answer(await result);
+
+    ctx.waitUntil(
+      result
+        .then((reply) =>
+          completeDeferred(config.fetch ?? fetch, interaction, reply, command.ephemeral ?? false),
+        )
+        .catch(report),
+    );
+    return Response.json({
+      type: InteractionResponseType.DeferredChannelMessageWithSource,
+      data: { flags: command.ephemeral ? MessageFlags.Ephemeral : undefined },
+    });
+  }
+
+  async function handle(request: Request, env: HttpEnv, ctx: ExecutionContext): Promise<Response> {
     if (request.method !== "POST")
       return new Response(null, { status: 405, headers: { Allow: "POST" } });
     const key = isPrimitive(config.publicKey, "string") ? config.publicKey : config.publicKey(env);
@@ -203,39 +527,33 @@ export function createHandler<Env = void>(config: HttpConfig<Env>) {
     )
       return new Response(null, { status: 400 });
 
-    const result = resolve({ env, interaction });
-    if (!result) return immediate("This command or its target is unavailable.");
-    const { route, run } = result;
-    const report = (cause: unknown) => {
-      const event = { command: route.name, interactionId: interaction.id };
-      if (config.onError) config.onError({ ...event, error: cause });
-      else console.error("Discord command failed", event);
-    };
-    const failure = "The command could not be completed.";
-    if (!route.defer) {
-      try {
-        return immediate(await run(), route.ephemeral ?? false);
-      } catch (error) {
-        report(error);
-        return immediate(failure);
+    const { data } = interaction;
+    switch (data.type) {
+      case ApplicationCommandType.Message: {
+        const command = registry.get("message", data.name)?.definition.command;
+        const target = data.resolved?.messages?.[data.target_id];
+        if (command?.commandKind === "message" && target)
+          return respond(command, { env, interaction, target }, ctx);
+        break;
+      }
+      case ApplicationCommandType.User: {
+        const command = registry.get("user", data.name)?.definition.command;
+        const target = data.resolved?.users?.[data.target_id];
+        if (command?.commandKind === "user" && target)
+          return respond(command, { env, interaction, target }, ctx);
+        break;
+      }
+      case ApplicationCommandType.ChatInput: {
+        const command = registry.get("slash", data.name)?.definition.command;
+        if (command?.commandKind === "slash")
+          return respond(command, { env, interaction, options: data.options ?? [] }, ctx);
       }
     }
-
-    const task = Promise.resolve()
-      .then(run)
-      .catch((cause) => {
-        report(cause);
-        return failure;
-      })
-      .then((reply) =>
-        completeDeferred(config.fetch ?? fetch, interaction, reply, route.ephemeral ?? false),
-      );
-    ctx.waitUntil(task.catch(report));
-    return Response.json({
-      type: InteractionResponseType.DeferredChannelMessageWithSource,
-      data: { flags: route.ephemeral ? MessageFlags.Ephemeral : undefined },
-    });
+    return immediate(ephemeral("This command or its target is unavailable."));
   }
 
-  return { fetch: handle, commandData: () => registry.serialize(serialize) };
+  return {
+    fetch: handle,
+    commandData: () => registry.serialize(({ command }) => serialize(command)),
+  };
 }
