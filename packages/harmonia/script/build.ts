@@ -5,6 +5,7 @@ await $`rm -rf dist`;
 
 const entrypoints = [
   "src/index.ts",
+  "src/http.ts",
   "src/deployment.ts",
   "src/stores/file.ts",
   "src/stores/memory.ts",
@@ -22,19 +23,13 @@ for (const entrypoint of entrypoints) {
     outdir: "dist/esm",
     root: "src",
     sourcemap: "external",
-    target: "node",
+    target: entrypoint === "src/http.ts" ? "browser" : "node",
   });
 
   if (!result.success) {
     for (const log of result.logs) console.error(log);
     process.exit(1);
   }
+  await $`bun --check ${result.outputs[0]!.path}`;
 }
-
-await $`bun --check dist/esm/index.js`;
-await $`bun --check dist/esm/deployment.js`;
-await $`bun --check dist/esm/stores/file.js`;
-await $`bun --check dist/esm/stores/memory.js`;
-await $`bun --check dist/esm/stores/memcached.js`;
-await $`bun --check dist/esm/stores/redis.js`;
 await $`tsc -p tsconfig.build.json --emitDeclarationOnly --declaration --declarationMap`;
