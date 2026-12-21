@@ -234,7 +234,7 @@ test("routes by kind and name, resolving only the selected target", async () => 
 
 test("denies in a guard before acknowledging, privately when the reply is ephemeral", async () => {
   const runs: string[] = [];
-  const pdfOnly = guard(({ target }: MessageContext) =>
+  const pdfOnly = guard.message(({ target }) =>
     target.attachments.some((file) => file.content_type === "application/pdf")
       ? allow()
       : deny(ephemeral("Pick a PDF.")),
@@ -268,7 +268,7 @@ test("denies in a guard before acknowledging, privately when the reply is epheme
 });
 
 test("passes every guard's extension to run", async () => {
-  const audio = guard(({ target }: MessageContext) => {
+  const audio = guard.message(({ target }) => {
     const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
     return file ? allow({ file }) : deny("Pick a voice message.");
   });
@@ -479,13 +479,12 @@ test("shares command registration and global deployment with the gateway", async
 });
 
 test("types guard extensions, targets and the registered env", () => {
-  const audio = guard(({ target }: MessageContext) => {
+  const audio = guard.message(({ target }) => {
     const file = target.attachments[0];
     return file ? allow({ file }) : deny("none");
   });
-  const fromUser = guard(({ target }: { target: { username: string } }) =>
-    allow({ name: target.username }),
-  );
+  const fromUser = guard.user(({ target }) => allow({ name: target.username }));
+  const fromInteraction = guard(({ interaction }) => allow({ interactionId: interaction.id }));
   messageCommand({
     name: "Typed",
     guards: [audio, ({ target }) => allow({ pinned: target.pinned })],
@@ -512,4 +511,11 @@ test("types guard extensions, targets and the registered env", () => {
     run: () => "",
   });
   userCommand({ name: "Matches", guards: [fromUser], run: ({ name }) => name });
+  messageCommand({
+    name: "Any kind",
+    guards: [fromInteraction],
+    run: ({ interactionId }) => interactionId,
+  });
+  // @ts-expect-error a guard for any command has no target
+  guard(({ target }: MessageContext) => allow({ id: target.id }));
 });

@@ -51,7 +51,14 @@ Defines a slash command. Returns a `SlashCommand`. Accepts the same settings as 
 
 ### `guard(check)`
 
-Returns `check` unchanged, typed as an `HttpGuard`. Use it to name a guard that several commands share. A guard receives the command context and returns `allow()` or `deny()`, or a promise for one. Annotate its context, such as `MessageContext`, to read `target`.
+Defines a guard that several commands share and returns `check` unchanged. A guard receives the command context and returns `allow()` or `deny()`, or a promise for one.
+
+| Function               | Context                                                     | Use on             |
+| ---------------------- | ----------------------------------------------------------- | ------------------ |
+| `guard(check)`         | `env` and `interaction`                                     | Any command        |
+| `guard.message(check)` | `MessageContext`, with the message as `target`              | `messageCommand()` |
+| `guard.user(check)`    | `UserContext`, with the user as `target`                    | `userCommand()`    |
+| `guard.slash(check)`   | `SlashContext`, with Discord's option payloads as `options` | `command()`        |
 
 Guards run before Harmonia answers Discord, so they share Discord's three-second limit. Values from earlier guards are available at runtime but not in later guards' types.
 

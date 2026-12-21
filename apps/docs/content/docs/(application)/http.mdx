@@ -79,16 +79,9 @@ Deferred text over 2,000 characters continues in follow-ups with the same visibi
 Guards run in order before Harmonia answers Discord. Return `allow()` to continue, optionally with values for `run`, or `deny()` with the reply to send instead. A denial is an immediate reply, even on a deferred command, so `ephemeral()` can keep it private while the transcript stays public.
 
 ```ts
-import {
-  allow,
-  deny,
-  ephemeral,
-  guard,
-  messageCommand,
-  type MessageContext,
-} from "harmonia.js/http";
+import { allow, deny, ephemeral, guard, messageCommand } from "harmonia.js/http";
 
-const audioAttachment = guard(({ target }: MessageContext) => {
+const audioAttachment = guard.message(({ target }) => {
   const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
   return audio ? allow({ audio }) : deny(ephemeral("Select a voice message."));
 });
@@ -101,7 +94,7 @@ const transcribeAudio = messageCommand({
 });
 ```
 
-`guard()` names a guard so several commands can share it. Guards written inline in `guards` get their context type from the command. Keep guards fast: they share Discord's three-second limit.
+`guard.message()`, `guard.user()`, and `guard.slash()` define guards that several commands of that kind can share. A guard from `guard()` reads only `env` and `interaction`, so it works on any command. Guards written inline in `guards` get their context from the command. Keep guards fast: they share Discord's three-second limit.
 
 ## Handle errors
 

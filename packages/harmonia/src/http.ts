@@ -155,25 +155,63 @@ export function deny(reply: HttpReply | EphemeralReply): GuardDeny {
   return { [guardResult]: "deny", reply };
 }
 
-/**
- * Defines a guard that several commands can share.
- *
- * @param check - The guard. Annotate its context, such as {@link MessageContext}, to type `target`.
- * @returns `check`, unchanged.
- *
- * @example
- * ```ts
- * const audio = guard(({ target }: MessageContext) => {
- *   const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
- *   return file ? allow({ audio: file }) : deny(ephemeral("Pick a voice message."));
- * });
- * ```
- */
-export function guard<Context, Extension extends object>(
-  check: HttpGuard<Context, Extension>,
-): HttpGuard<Context, Extension> {
+/** Defines guards that several commands can share. */
+export interface GuardFactory {
+  /**
+   * Defines a guard for any command.
+   *
+   * @param check - The guard. Its context has `env` and `interaction`.
+   * @returns `check`, unchanged.
+   */
+  <Extension extends object>(
+    check: HttpGuard<CommandContext, Extension>,
+  ): HttpGuard<CommandContext, Extension>;
+  /**
+   * Defines a guard for message commands.
+   *
+   * @param check - The guard. Its context's `target` is the message.
+   * @returns `check`, unchanged.
+   *
+   * @example
+   * ```ts
+   * const audio = guard.message(({ target }) => {
+   *   const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+   *   return file ? allow({ audio: file }) : deny(ephemeral("Pick a voice message."));
+   * });
+   * ```
+   */
+  message<Extension extends object>(
+    check: HttpGuard<MessageContext, Extension>,
+  ): HttpGuard<MessageContext, Extension>;
+  /**
+   * Defines a guard for user commands.
+   *
+   * @param check - The guard. Its context's `target` is the user.
+   * @returns `check`, unchanged.
+   */
+  user<Extension extends object>(
+    check: HttpGuard<UserContext, Extension>,
+  ): HttpGuard<UserContext, Extension>;
+  /**
+   * Defines a guard for slash commands.
+   *
+   * @param check - The guard. Its context's `options` are Discord's option payloads.
+   * @returns `check`, unchanged.
+   */
+  slash<Extension extends object>(
+    check: HttpGuard<SlashContext, Extension>,
+  ): HttpGuard<SlashContext, Extension>;
+}
+
+function sameGuard<Check>(check: Check): Check {
   return check;
 }
+
+export const guard: GuardFactory = Object.assign(<Check>(check: Check) => sameGuard(check), {
+  message: sameGuard,
+  user: sameGuard,
+  slash: sameGuard,
+});
 
 type GuardExtension<Guard> = Guard extends (context: never) => infer Result
   ? Extract<Awaited<Result>, GuardAllow<object>> extends GuardAllow<infer Extension>
