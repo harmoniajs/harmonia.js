@@ -1,3 +1,9 @@
+## 0.1.0-alpha.2 (2026-12-21)
+
+### Fixes
+
+- import harmonia.js instead of bundling a copy ([#14](https://github.com/harmoniajs/harmonia.js/pull/14)) ([`eec95b1`](https://github.com/harmoniajs/harmonia.js/commit/eec95b16b24f08a4a14f19574db5688ca4006e64))
+
 ## 0.1.0-alpha.1 (2026-12-21)
 
 ### Features
