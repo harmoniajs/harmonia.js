@@ -65,7 +65,7 @@
       },
       "peerDependencies": {
         "discord.js": "^14.22.1",
-        "harmonia.js": "~0.1.0-alpha.2",
+        "harmonia.js": "~0.1.0-alpha.4",
         "solid-js": "^2.0.6",
       },
     },

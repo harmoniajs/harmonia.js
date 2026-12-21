@@ -1,13 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-  createComponent,
-  createRenderEffect,
-  createRoot,
-  flush,
-  getOwner,
-  runWithOwner,
-  type Element,
-} from "solid-js";
+import { createComponent, createRenderEffect, createRoot, flush, type Element } from "solid-js";
 import { ViewContext, type ViewControls } from "./context.js";
 import { Node, type Action } from "./node.js";
 import type { SavedView } from "./record.js";
@@ -41,7 +33,6 @@ export function createTree(
   saved?: SavedView,
 ) {
   return createRoot((dispose) => {
-    const owner = getOwner();
     const root = new Node("root", () =>
       createComponent(ViewContext, {
         value: controls,
@@ -79,7 +70,6 @@ export function createTree(
       get latest() {
         return latest;
       },
-      run: (operation: () => void) => runWithOwner(owner, operation),
       read() {
         flush();
         if (latest instanceof Error) throw latest;

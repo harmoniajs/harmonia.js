@@ -14,7 +14,7 @@
     "fmt:check": "oxfmt --check .",
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
-    "test": "bun test",
+    "test": "bun test && bun test --conditions development packages/solid",
     "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck && tsc -p tools"
   },
   "devDependencies": {

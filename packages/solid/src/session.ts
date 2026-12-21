@@ -167,7 +167,7 @@ export class Session {
     if (this.closed) throw new Error("This view has ended");
     this.updating = true;
     try {
-      if (operation) await this.tree.run(operation);
+      await operation?.();
       if (this.ending) {
         flush();
         return await this.finish(this.ending.replacement, reply);
