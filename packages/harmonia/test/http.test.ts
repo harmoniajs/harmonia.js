@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { createHandler, ApplicationIntegrationType, InteractionContextType } from "../src/http.js";
+import {
+  createHandler,
+  ApplicationIntegrationType,
+  InteractionContextType,
+  ui,
+} from "../src/http.js";
 import { deployCommands } from "../src/deployment.js";
 import { Harmonia, messageCommand } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
@@ -135,6 +140,53 @@ test("retries a raced edit and keeps long transcript follow-ups private", async 
     content: "🎧 end",
     flags: 64,
     allowed_mentions: { parse: [] },
+  });
+});
+
+test("sends Components V2 replies as one message with the flag set", async () => {
+  const tasks: Promise<void>[] = [];
+  const requests: Request[] = [];
+  // Longer than a content chunk, so a V2 reply must not be split.
+  const reply = ui.message(
+    ui.container({ accentColor: "#5865f2" }, "A".repeat(2500), ui.divider()),
+  );
+  const app = createHandler({
+    publicKey,
+    commands: [
+      {
+        commandKind: "message",
+        name: "Transcribe",
+        defer: true,
+        ephemeral: true,
+        run: () => reply,
+      },
+      { commandKind: "message", name: "Details", ephemeral: true, run: () => reply },
+    ],
+    async fetch(url, init) {
+      requests.push(new Request(url, init));
+      return new Response();
+    },
+  });
+  const deferred = await app.fetch(await command(message), undefined, {
+    waitUntil: (task) => tasks.push(task),
+  });
+  expect(await deferred.json()).toEqual({ type: 5, data: { flags: 64 } });
+  await Promise.all(tasks);
+  expect(requests.map((request) => request.method)).toEqual(["PATCH"]);
+  expect(await requests[0]?.json()).toEqual({
+    components: reply.components,
+    flags: 32768,
+    allowed_mentions: { parse: [] },
+  });
+
+  const immediate = await app.fetch(
+    await command({ ...message, name: "Details" }),
+    undefined,
+    sync,
+  );
+  expect(await immediate.json()).toEqual({
+    type: 4,
+    data: { components: reply.components, flags: 32768 | 64, allowed_mentions: { parse: [] } },
   });
 });
 
