@@ -10,6 +10,12 @@ const result = await Bun.build({
   target: "node",
   format: "esm",
   packages: "external",
+  tsconfig: "./tsconfig.build.json",
 });
 if (!result.success) throw new AggregateError(result.logs, "Solid package build failed");
+const index = result.outputs.find((output) => output.path.endsWith("/index.js"));
+const imports = new Bun.Transpiler().scanImports(await index!.text());
+if (!imports.some(({ path }) => path === "harmonia.js")) {
+  throw new Error("dist/index.js must import harmonia.js instead of bundling it");
+}
 await $`tsc -p tsconfig.build.json`;
