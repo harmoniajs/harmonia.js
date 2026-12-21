@@ -48,6 +48,11 @@ export class ViewManager {
       throw new Error("Supply ownerId or shared: true");
     const lifetime = options.lifetime === undefined ? 86_400_000 : options.lifetime;
     if (lifetime !== null) milliseconds(lifetime);
+    let expiresAt = lifetime === null ? null : Date.now() + lifetime;
+    if (!durable && options.transport.expiresAt !== undefined) {
+      expiresAt = Math.min(expiresAt ?? Infinity, options.transport.expiresAt);
+      if (expiresAt <= Date.now()) throw new Error("View transport has expired");
+    }
     const record: SavedView = {
       id: crypto.randomUUID().replaceAll("-", ""),
       definitionId: definition.id,
@@ -56,7 +61,7 @@ export class ViewManager {
       ownerId: options.ownerId,
       shared: options.shared === true,
       durable,
-      expiresAt: lifetime === null ? null : Date.now() + lifetime,
+      expiresAt,
       idleAt: definition.idle ? Date.now() + milliseconds(definition.idle) : null,
       revision: 0,
       pending: false,

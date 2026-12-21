@@ -54,6 +54,8 @@ export function solid(): Integration {
           const registered = definitionFor(definition);
           const interaction = context.interaction;
           if (context.update) throw new Error("Mounting a view as an update is not supported");
+          if (context.ephemeral && interaction.deferred && !interaction.ephemeral)
+            throw new Error("Cannot mount a private view on a public deferral");
           if (registered.durable && (context.ephemeral || interaction.ephemeral))
             throw new Error("Durable views require a non-ephemeral message");
           const transport = interactionTransport(interaction);

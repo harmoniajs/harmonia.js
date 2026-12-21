@@ -40,6 +40,7 @@ test("returns a callable view from a command and gets a typed handle through the
   const detach = await app.attach(client);
   const fixture = {
     id: "interaction",
+    createdTimestamp: Date.now() - 60_000,
     commandName: "count",
     user: { id: "owner" },
     replied: false,
@@ -61,6 +62,8 @@ test("returns a callable view from a command and gets a typed handle through the
   emitter.emit(Events.InteractionCreate, fixture);
   expect(JSON.stringify(await sent.promise)).toContain("**Counter:** 3 / 6");
   const id = await mounted.promise;
+  const saved = await memory.get(`harmonia:view:${id}`);
+  expect(JSON.parse(saved!).expiresAt).toBe(fixture.createdTimestamp + 15 * 60_000);
   await Bun.sleep(0);
   const handle = await app.views.get(definition, id);
   expect(handle?.state.count).toBe(3);
