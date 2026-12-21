@@ -282,7 +282,7 @@ async onIdle(instance) {
 
 `onIdle` replaces the default behavior. Call `instance.end()` or `instance.dispose()` to finish the view.
 
-The Harmonia integration also gives each instance a fixed 24-hour lifetime. Interactions do not extend it. Reaching that lifetime revokes the controls without applying the idle message edit.
+Non-durable views expire 15 minutes after the original Discord interaction, when its token expires. Durable views have a 24-hour lifetime. Clicks do not extend either deadline. Reaching the deadline revokes the controls without editing the message. Choose an earlier idle timeout if you want to disable controls before expiry.
 
 After a restart, idle cleanup for a saved view runs when Harmonia attempts to restore it. It does not scan and edit every saved message at startup.
 

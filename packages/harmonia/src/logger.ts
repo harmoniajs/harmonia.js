@@ -7,11 +7,11 @@ export interface Logger {
 
 export type LoggerFactory = (name: string) => Logger;
 
-const silentLogger: Logger = {
+export const defaultLoggerFactory: LoggerFactory = (name) => ({
   debug() {},
   info() {},
   warn() {},
-  error() {},
-};
-
-export const silentLoggerFactory: LoggerFactory = () => silentLogger;
+  error(_data, message) {
+    console.error(`[${name}] ${message ?? "Interaction failed"}`);
+  },
+});

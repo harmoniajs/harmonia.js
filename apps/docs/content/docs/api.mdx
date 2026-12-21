@@ -28,7 +28,7 @@ Creates an application and registers the commands and components in its modules.
 | -------------- | -------- | ---------------------------------------------------------------------------------- |
 | `modules`      | Yes      | Array of `HarmoniaModule` definitions.                                             |
 | `state`        | Yes      | A `StateStore` for component instances.                                            |
-| `logger`       | No       | A `LoggerFactory`. Logging is silent when omitted.                                 |
+| `logger`       | No       | A `LoggerFactory`. Defaults to error summaries on the console.                     |
 | `onError`      | No       | Application error handler. Runs if earlier error handlers do not handle the error. |
 | `integrations` | No       | Reactive view integrations, such as `solid()`. Defaults to an empty array.         |
 

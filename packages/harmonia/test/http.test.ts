@@ -172,6 +172,18 @@ test("routes by kind and name, resolving only the selected target", async () => 
   expect(await send(message)).toMatchObject({ type: 4, data: { flags: 64 } });
 });
 
+test("reports oversized immediate replies and returns a private fallback", async () => {
+  const errors: unknown[] = [];
+  const app = createHandler({
+    publicKey,
+    commands: [{ commandKind: "message", name: "Transcribe", run: () => "A".repeat(2001) }],
+    onError: ({ error }) => errors.push(error),
+  });
+  const response = await app.fetch(await command(message), undefined, sync);
+  expect(await response.json()).toMatchObject({ type: 4, data: { flags: 64 } });
+  expect(errors[0]).toBeInstanceOf(RangeError);
+});
+
 test("keeps immediate failures private even for public commands", async () => {
   const notices: string[] = [];
   const app = createHandler({

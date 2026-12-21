@@ -45,4 +45,6 @@ Compile with Solid's universal renderer (`generate: "universal"`, `moduleName: "
 
 Durable views require a persistent store and non-ephemeral messages. Run one active manager per instance or use worker affinity. State is persisted; local signals and subscriptions are reconstructed. Idle cleanup for unloaded instances runs when they restore.
 
-See the [counter example](./examples/counter.tsx) and [full guide](../../apps/docs/content/docs/solid.mdx) for setup, lifecycle, background updates, and component reference.
+Non-durable views expire 15 minutes after the original interaction. Durable views default to 24 hours. Clicks do not extend these deadlines.
+
+The package includes `examples/counter.tsx`. Alpha builds also include the Solid guide in `docs/solid.mdx`.

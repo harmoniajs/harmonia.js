@@ -68,7 +68,9 @@ run() {
 
 Use this as a replacement for `ping`'s `run` method.
 
-If you defer a reply, choose whether it is private when you defer it. Returning `ephemeral()` later cannot make an already deferred public reply private.
+Choose `ephemeral: true` before deferring to keep the entire interaction private. If you return `ephemeral()` after deferring publicly, Harmonia finishes the public reply with “Responded privately.” and sends your content in a private follow-up. On an update route, private replies leave the original message untouched.
+
+Replies suppress mentions by default. To allow specific users to be mentioned, return an explicit `allowedMentions` value, such as `{ parse: [], users: [user.id] }`.
 
 ## Defer a response
 

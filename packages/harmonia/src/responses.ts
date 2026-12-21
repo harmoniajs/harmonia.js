@@ -30,7 +30,9 @@ export function responseData(
     ? { content: data }
     : { ...data };
 
-  if (forceEphemeral || (wrapped && value.ephemeral)) {
+  result.allowedMentions ??= { parse: [] };
+  if (forceEphemeral || result.ephemeral || (wrapped && value.ephemeral)) {
+    delete result.ephemeral;
     result.flags =
       result.flags === undefined ? MessageFlags.Ephemeral : [result.flags, MessageFlags.Ephemeral];
   }

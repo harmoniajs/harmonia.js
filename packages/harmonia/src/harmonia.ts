@@ -63,7 +63,7 @@ import {
   type GuardExtensions,
 } from "./guards.js";
 import { hasProperty, isPrimitive } from "./internal/values.js";
-import { silentLoggerFactory, type Logger, type LoggerFactory } from "./logger.js";
+import { defaultLoggerFactory, type Logger, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
 import { isWrappedResponse, responseData } from "./responses.js";
 import {
@@ -174,7 +174,7 @@ export class Harmonia {
   constructor(config: HarmoniaConfig) {
     this.modules = config.modules;
     this.state = config.state;
-    this.loggerFactory = config.logger ?? silentLoggerFactory;
+    this.loggerFactory = config.logger ?? defaultLoggerFactory;
     this.onError = config.onError;
     this.integrations = config.integrations ?? [];
     if (
@@ -353,7 +353,7 @@ export class Harmonia {
       return;
     }
 
-    const context = this.commandContext(interaction, { options });
+    const context = this.commandContext(interaction, { options }, route);
     let guarded;
     try {
       guarded = await this.runGuards<Guards, typeof context>(module.guards, route.guards, context);
@@ -426,7 +426,7 @@ export class Harmonia {
   ): Promise<void> {
     const log = this.routeLogger(module, route.name, interaction.id);
     await this.defer(interaction, route);
-    const context = this.commandContext(interaction, { target });
+    const context = this.commandContext(interaction, { target }, route);
 
     let guarded;
     try {
@@ -666,7 +666,7 @@ export class Harmonia {
       return;
     }
 
-    const context = this.commandContext(interaction, { state, ...extra });
+    const context = this.commandContext(interaction, { state, ...extra }, route);
     let guarded;
     try {
       guarded = await this.runGuards<Guards, typeof context>(module.guards, route.guards, context);
@@ -709,6 +709,7 @@ export class Harmonia {
   private commandContext<ContextInteraction extends Interaction, Extra extends object>(
     interaction: ContextInteraction,
     extra: Extra,
+    policy: ResponsePolicy,
   ) {
     const make: BoundMake = <Options extends object, Result>(
       definition: ComponentMaker<Options, Result>,
@@ -720,7 +721,11 @@ export class Harmonia {
     ) => definition.open({ ...options, ownerId: interaction.user.id });
     const mount: BoundMount = (definition, state, options) => {
       if (!interaction.isRepliable()) throw new Error("This interaction cannot mount a view");
-      return this.mountView(definition, state, options ?? {}, { interaction });
+      return this.mountView(definition, state, options ?? {}, {
+        interaction,
+        ephemeral: policy.ephemeral,
+        update: policy.update,
+      });
     };
     return { interaction, make, open, mount, ...extra };
   }
@@ -802,6 +807,19 @@ export class Harmonia {
     }
 
     const data = responseData(response, policy.ephemeral);
+    const privateReply = (replyFlags(data.flags) & MessageFlags.Ephemeral) !== 0;
+    if (privateReply && interaction.deferred && interaction.ephemeral !== true) {
+      // Discord can treat the first follow-up after deferReply as a public edit.
+      // deferUpdate leaves ephemeral null and must never overwrite the source message.
+      if (!interaction.replied && interaction.ephemeral === false)
+        await interaction.editReply({ content: "Responded privately." });
+      await interaction.followUp(data);
+      return;
+    }
+    if (privateReply && policy.update && !interaction.replied) {
+      await interaction.reply(data);
+      return;
+    }
     if (policy.update && interaction.isMessageComponent()) {
       if (interaction.deferred) await interaction.editReply(editResponseData(data));
       else if (interaction.replied) await interaction.followUp(data);
@@ -1070,13 +1088,17 @@ function updateResponseData(data: InteractionReplyOptions): InteractionUpdateOpt
   };
 }
 
+function replyFlags(flags: InteractionReplyOptions["flags"]): number {
+  if (flags === undefined) return 0;
+  // SAFETY: InteractionReplyOptions flags are a strict subset of MessageFlagsResolvable.
+  return MessageFlagsBitField.resolve(flags as MessageFlagsResolvable);
+}
+
 function editableFlags(
   flags: InteractionReplyOptions["flags"],
 ): InteractionEditReplyOptions["flags"] {
   if (flags === undefined) return undefined;
-  // SAFETY: InteractionReplyOptions flags are a strict subset of MessageFlagsResolvable.
-  const resolved = MessageFlagsBitField.resolve(flags as MessageFlagsResolvable);
-  return resolved & (MessageFlags.SuppressEmbeds | MessageFlags.IsComponentsV2);
+  return replyFlags(flags) & (MessageFlags.SuppressEmbeds | MessageFlags.IsComponentsV2);
 }
 
 function isAcknowledged(interaction: Interaction): boolean {

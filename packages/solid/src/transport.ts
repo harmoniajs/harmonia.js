@@ -13,6 +13,7 @@ export interface MessageTarget {
 }
 
 export interface ViewTransport {
+  readonly expiresAt?: number;
   send(payload: InteractionReplyOptions): Promise<MessageTarget>;
   edit(target: MessageTarget, payload: InteractionReplyOptions): Promise<void>;
   disable?(target: MessageTarget): Promise<void>;
@@ -36,6 +37,7 @@ export interface ViewManagerOptions {
 
 export function interactionTransport(interaction: RepliableInteraction): ViewTransport {
   return {
+    expiresAt: interaction.createdTimestamp + 15 * 60_000,
     async send(payload) {
       if (interaction.replied) throw new Error("Interaction already replied");
       if (interaction.deferred) await interaction.editReply(editPayload(payload));

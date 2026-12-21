@@ -3,10 +3,17 @@
   "version": "0.0.1",
   "description": "Solid reactive Discord views for Harmonia",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harmoniajs/harmonia.js.git",
+    "directory": "packages/solid"
+  },
   "files": [
     "dist",
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE",
+    "examples/counter.tsx"
   ],
   "type": "module",
   "exports": {

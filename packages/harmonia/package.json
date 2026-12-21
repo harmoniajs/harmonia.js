@@ -9,6 +9,11 @@
     "typescript"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harmoniajs/harmonia.js.git",
+    "directory": "packages/harmonia"
+  },
   "files": [
     "src",
     "dist",

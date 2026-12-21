@@ -8,6 +8,24 @@ The public package is [`harmonia.js`](./packages/harmonia).
 
 ## Releases
 
+### Alpha builds
+
+Run `bun run alpha:pack 0.1.0-alpha.0` to build both packages into `dist/alpha/0.1.0-alpha.0/`.
+The archives include TypeScript source, compiled modules, declarations, offline MDX guides,
+READMEs and licenses. Solid requires the matching core alpha. The command leaves workspace
+versions and the release manifest unchanged.
+
+To stage an alpha, give `harmoniajs/harmonia.js`'s `alpha.yml` workflow **stage publish**
+permission under each package's npm trusted publisher settings. Run **Stage npm alpha** on
+`main` for core, then Solid, with the same unused version. If a new package has no publisher
+settings yet, a maintainer with access to its scope can stage the first build locally with
+`npm stage publish ./path/to/package.tgz --access public --tag alpha` (npm 11.15+).
+
+Review the contents and the `alpha` tag under **Staged Packages** on npm before approving
+with 2FA. Approve core first. The `alpha` tag is public; anyone can install it.
+
+### Regular releases
+
 Publishable workspaces use independent semantic versions. Release Please opens one release pull
 request per changed package from Conventional Commits; merging one creates that package's GitHub
 release and publishes only that package to npm.
