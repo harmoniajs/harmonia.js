@@ -9,7 +9,7 @@ Use a separate Discord application if your existing bot needs Gateway interactio
 
 ## Create the Worker
 
-Install `harmonia.js` and its `discord.js` peer dependency in a TypeScript Worker project. The Worker imports only `harmonia.js/http`. Set `DISCORD_PUBLIC_KEY` to the public key from **General Information** in the Discord developer portal.
+Install `harmonia.js` and its `discord.js` peer dependency in a TypeScript Worker project. The Worker imports `harmonia.js/http` and `harmonia.js/ui`, which don't load Discord.js. Set `DISCORD_PUBLIC_KEY` to the public key from **General Information** in the Discord developer portal.
 
 ```ts title="src/index.ts"
 import { createHandler, messageCommand } from "harmonia.js/http";
@@ -120,7 +120,7 @@ messageCommand({
 
 ## Reply with components
 
-Return `ui.message()` to send a [Components V2 message](../ui#build-a-components-v2-message). On Workers, import `ui` from `harmonia.js/http`:
+Return `ui.message()` to send a [Components V2 message](../ui#build-a-components-v2-message), with `ui` imported from `harmonia.js/ui`:
 
 ```ts
 run: () =>

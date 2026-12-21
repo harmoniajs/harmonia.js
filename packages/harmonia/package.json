@@ -32,6 +32,10 @@
       "types": "./dist/types/http.d.ts",
       "import": "./dist/esm/http.js"
     },
+    "./ui": {
+      "types": "./dist/types/ui.d.ts",
+      "import": "./dist/esm/ui.js"
+    },
     "./deployment": {
       "types": "./dist/types/deployment.d.ts",
       "import": "./dist/esm/deployment.js"

@@ -12,7 +12,8 @@ Register each menu in a module's `components` array before creating instances. S
 Use `stringSelect()` and provide a `value` schema. Harmonia validates each selected value before calling your handler:
 
 ```ts title="modules/topics.ts"
-import { command, defineModule, stringSelect, ui } from "harmonia.js";
+import { command, defineModule, stringSelect } from "harmonia.js";
+import * as ui from "harmonia.js/ui";
 import { z } from "zod";
 
 const chooseTopics = stringSelect({
@@ -83,7 +84,8 @@ For example, let the user select a text channel:
 
 ```ts title="modules/channels.ts"
 import { ChannelType } from "discord.js";
-import { channelSelect, command, defineModule, ui } from "harmonia.js";
+import { channelSelect, command, defineModule } from "harmonia.js";
+import * as ui from "harmonia.js/ui";
 
 const chooseChannel = channelSelect({
   id: "choose-channel",

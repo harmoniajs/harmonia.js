@@ -14,7 +14,8 @@ Pass the schema's input type when you create an instance. Your handler receives 
 For example, store a date as a string and convert it to a `Date` for the handler:
 
 ```ts title="modules/dates.ts"
-import { button, command, defineModule, ui } from "harmonia.js";
+import { button, command, defineModule } from "harmonia.js";
+import * as ui from "harmonia.js/ui";
 import { z } from "zod";
 
 const showDate = button({

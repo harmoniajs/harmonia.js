@@ -8,10 +8,10 @@ import {
   ephemeral,
   guard,
   messageCommand,
-  ui,
   userCommand,
   type MessageContext,
 } from "../src/http.js";
+import * as ui from "../src/ui.js";
 import { deployCommands } from "../src/deployment.js";
 import { Harmonia, messageCommand as gatewayMessageCommand } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";

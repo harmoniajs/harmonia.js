@@ -8,7 +8,8 @@ import {
   type InteractionReplyOptions,
   type InteractionUpdateOptions,
 } from "discord.js";
-import { Harmonia, button, command, ephemeral, guard, messageCommand, ui } from "../src/index.js";
+import { Harmonia, button, command, ephemeral, guard, messageCommand } from "../src/index.js";
+import * as ui from "../src/ui.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 
 async function dispatch(kind: "slash" | "message" | "button", privateDefer = false) {

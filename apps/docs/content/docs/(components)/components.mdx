@@ -12,7 +12,8 @@ Use `make()` to create buttons and select menus. Use `open()` for [modals](../mo
 Define the button and the command that sends it in the same module:
 
 ```ts title="modules/greetings.ts"
-import { button, command, defineModule, ui } from "harmonia.js";
+import { button, command, defineModule } from "harmonia.js";
+import * as ui from "harmonia.js/ui";
 import { z } from "zod";
 
 const greeting = button({

@@ -8,12 +8,14 @@ copyGuides("docs");
 const entrypoints = [
   "src/index.ts",
   "src/http.ts",
+  "src/ui.ts",
   "src/deployment.ts",
   "src/stores/file.ts",
   "src/stores/memory.ts",
   "src/stores/memcached.ts",
   "src/stores/redis.ts",
 ];
+const workerEntrypoints = new Set(["src/http.ts", "src/ui.ts"]);
 for (const entrypoint of entrypoints) {
   const result = await Bun.build({
     entrypoints: [entrypoint],
@@ -25,7 +27,7 @@ for (const entrypoint of entrypoints) {
     outdir: "dist/esm",
     root: "src",
     sourcemap: "external",
-    target: entrypoint === "src/http.ts" ? "browser" : "node",
+    target: workerEntrypoints.has(entrypoint) ? "browser" : "node",
   });
 
   if (!result.success) {
@@ -33,11 +35,11 @@ for (const entrypoint of entrypoints) {
     process.exit(1);
   }
   await $`bun --check ${result.outputs[0]!.path}`;
-  if (entrypoint === "src/http.ts") {
+  if (workerEntrypoints.has(entrypoint)) {
     const imports = new Bun.Transpiler().scanImports(await result.outputs[0]!.text());
     const discordJs = imports.filter(({ path }) => path.split("/")[0] === "discord.js");
     if (discordJs.length > 0) {
-      console.error("src/http.ts must not import discord.js");
+      console.error(`${entrypoint} must not import discord.js`);
       process.exit(1);
     }
   }

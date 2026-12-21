@@ -6,7 +6,7 @@ import {
   MessageFlags,
 } from "discord.js";
 
-import { ui } from "../src/ui.ts";
+import * as ui from "../src/ui.ts";
 
 describe("ui.embed", () => {
   test("returns a plain Discord embed payload", () => {
