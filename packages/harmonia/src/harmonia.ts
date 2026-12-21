@@ -62,7 +62,7 @@ import {
   type GuardDeny,
   type GuardExtensions,
 } from "./guards.js";
-import { hasProperty, isPrimitive } from "./internal/values.js";
+import { hasProperty, isPrimitive, toError } from "./internal/values.js";
 import { defaultLoggerFactory, type Logger, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
 import { isWrappedResponse, responseData } from "./responses.js";
@@ -89,7 +89,7 @@ import {
 
 type RoutedComponentInteraction = ComponentInteractionContext["interaction"];
 type CompletionResponse = CommandResponse | ComponentResponse;
-type ErrorBoundary = () => ComponentResponse | Promise<ComponentResponse>;
+type ErrorBoundary = (error: Error) => ComponentResponse | Promise<ComponentResponse>;
 
 const componentKeyPrefix = "harmonia:component:";
 const componentCustomIdPrefix = "h:";
@@ -363,7 +363,7 @@ export class Harmonia {
         interaction,
         module,
         log,
-        route.onError ? () => route.onError?.({ ...context, error: cause }) : undefined,
+        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
       );
       return;
     }
@@ -381,7 +381,7 @@ export class Harmonia {
         interaction,
         module,
         log,
-        route.onError ? () => route.onError?.({ ...context, error: cause }) : undefined,
+        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
       );
       return;
     }
@@ -437,7 +437,7 @@ export class Harmonia {
         interaction,
         module,
         log,
-        route.onError ? () => route.onError?.({ ...context, error: cause }) : undefined,
+        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
       );
       return;
     }
@@ -455,7 +455,7 @@ export class Harmonia {
         interaction,
         module,
         log,
-        route.onError ? () => route.onError?.({ ...context, error: cause }) : undefined,
+        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
       );
       return;
     }
@@ -676,7 +676,7 @@ export class Harmonia {
         interaction,
         module,
         log,
-        route.onError ? () => route.onError?.({ ...context, error: cause }) : undefined,
+        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
       );
       return;
     }
@@ -699,7 +699,7 @@ export class Harmonia {
         interaction,
         module,
         log,
-        route.onError ? () => route.onError?.({ ...context, error: cause }) : undefined,
+        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
       );
       return;
     }
@@ -838,8 +838,9 @@ export class Harmonia {
     log: Logger,
     boundary?: ErrorBoundary,
   ): Promise<void> {
-    if (boundary && (await this.runErrorBoundary(cause, interaction, log, boundary))) return;
-    await this.handleError(cause, interaction, module, log);
+    const error = toError(cause);
+    if (boundary && (await this.runErrorBoundary(error, interaction, log, boundary))) return;
+    await this.handleError(error, interaction, module, log);
   }
 
   private async handleError(
@@ -848,25 +849,26 @@ export class Harmonia {
     module: HarmoniaModule,
     log: Logger,
   ): Promise<void> {
+    const error = toError(cause);
     for (const handler of [module.onError, this.onError]) {
       if (!handler) continue;
-      const handled = await this.runErrorBoundary(cause, interaction, log, () =>
-        handler({ error: cause, interaction, module }),
+      const handled = await this.runErrorBoundary(error, interaction, log, () =>
+        handler({ error, interaction, module }),
       );
       if (handled) return;
     }
 
-    log.error({ error: cause, interactionId: interaction.id }, "unhandled interaction error");
+    log.error({ error, interactionId: interaction.id }, "unhandled interaction error");
     if (!interaction.isRepliable()) return;
     try {
       await this.complete(interaction, "Something went wrong.", { ephemeral: true });
     } catch (responseError) {
-      log.error({ error: responseError, originalError: cause }, "failed to send error response");
+      log.error({ error: responseError, originalError: error }, "failed to send error response");
     }
   }
 
   private async runErrorBoundary(
-    cause: unknown,
+    error: Error,
     interaction: Interaction,
     log: Logger,
     boundary: ErrorBoundary,
@@ -874,9 +876,9 @@ export class Harmonia {
     const acknowledgedBefore = isAcknowledged(interaction);
     let response: ComponentResponse;
     try {
-      response = await boundary();
+      response = await boundary(error);
     } catch (boundaryError) {
-      log.error({ error: boundaryError, originalError: cause }, "error boundary failed");
+      log.error({ error: boundaryError, originalError: error }, "error boundary failed");
       return false;
     }
 

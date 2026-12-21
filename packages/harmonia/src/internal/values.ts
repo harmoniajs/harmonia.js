@@ -22,6 +22,11 @@ export function isObject(cause: unknown): cause is object {
   return cause !== null && Object(cause) === cause;
 }
 
+export function toError(cause: unknown): Error {
+  if (cause instanceof Error) return cause;
+  return new Error(isObject(cause) ? "A non-Error object was thrown" : String(cause), { cause });
+}
+
 export function hasProperty<Key extends PropertyKey, Value>(
   cause: unknown,
   key: Key,

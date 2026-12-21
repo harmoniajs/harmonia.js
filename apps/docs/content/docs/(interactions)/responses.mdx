@@ -236,6 +236,8 @@ If Harmonia cannot prepare those values—for example, if stored component state
 
 Module and application error handlers receive `error`, `interaction`, and `module`.
 
+`error` is always an `Error`. If something else is thrown, such as a string, Harmonia wraps it in an `Error` and keeps the original value as `cause`.
+
 ### Error replies
 
 Error-handler responses do not inherit the command or component's `ephemeral` or `update` settings. Use `ephemeral()` when an error reply should be private.

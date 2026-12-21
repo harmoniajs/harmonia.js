@@ -90,4 +90,6 @@ A command or component's `onError` receives `error` and the values prepared for 
 
 Module and application error handlers receive `error`, `interaction`, and `module`. They do not receive command options, component state, or guard values.
 
+`error` is always an `Error`. If something else is thrown, such as a string, Harmonia wraps it in an `Error` and keeps the original value as `cause`.
+
 See [responses](../responses#handle-errors) for when these handlers run and how to respond.

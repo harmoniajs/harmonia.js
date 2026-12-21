@@ -18,6 +18,8 @@ Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, 
 | `onError`   | No       | Receives `{ error, command, interactionId }` for errors from guards, handlers, or reply delivery. |
 | `fetch`     | No       | Overrides the global `fetch` used to edit replies and send follow-ups.                            |
 
+The handler's and each command's `onError` receive `error` as an `Error`. If something else is thrown, Harmonia wraps it and keeps the original value as `cause`.
+
 ## HTTP commands
 
 Import these from `harmonia.js/http`. They mirror the Discord.js command functions, but handlers receive Discord API payloads.
@@ -182,7 +184,7 @@ All `HarmoniaModule` properties are optional:
 
 `setup` can return nothing, a cleanup function, or a promise for either. `ModuleSetupContext` contains the Discord.js client. A `ModuleCleanup` function returns nothing or `Promise<void>`.
 
-Module and application error handlers use `InteractionErrorHandler`. Its `InteractionErrorContext` contains `error`, `interaction`, and optional `module`. Return a response to handle the error.
+Module and application error handlers use `InteractionErrorHandler`. Its `InteractionErrorContext` contains `error`, `interaction`, and optional `module`. Return a response to handle the error. `error` is always an `Error`. If something else is thrown, such as a string, Harmonia wraps it in an `Error` and keeps the original value as `cause`.
 
 See [Modules](../modules) for complete examples and [Responses](../responses#handle-errors) for error-handler order.
 

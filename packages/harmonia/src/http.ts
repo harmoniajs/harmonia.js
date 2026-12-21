@@ -18,7 +18,7 @@ import {
 } from "discord-api-types/v10";
 import { CommandRegistry, type CommandAvailability } from "./internal/command-registry.js";
 import { verifyRequest } from "./internal/discord-signature.js";
-import { hasProperty, isObject, isPrimitive } from "./internal/values.js";
+import { hasProperty, isObject, isPrimitive, toError } from "./internal/values.js";
 
 export { ui } from "./ui.js";
 export type { Color, ContainerOptions, EmbedOptions, LinkOptions } from "./ui.js";
@@ -299,8 +299,13 @@ interface CommandConfig<Context, Guards> extends Availability {
   readonly guards?: Guards;
   /** Handles the command and returns its reply. */
   run(context: Context & GuardExtensions<Guards>): HttpReply | Promise<HttpReply>;
-  /** Returns the reply to send when a guard or `run` throws. */
-  onError?(context: Context & { error: unknown }): HttpReply | Promise<HttpReply>;
+  /**
+   * Returns the reply to send when a guard or `run` throws.
+   *
+   * @param context - The command's context. `error` is the thrown value, or an `Error` with it
+   * as `cause` if it isn't one.
+   */
+  onError?(context: Context & { error: Error }): HttpReply | Promise<HttpReply>;
 }
 
 interface SlashCommandConfig<Guards> extends CommandConfig<SlashContext, Guards> {
@@ -374,8 +379,11 @@ export interface HttpConfig extends Availability {
   publicKey: string | ((env: HttpEnv) => string);
   /** The commands to handle and register. */
   commands: readonly HttpCommand[];
-  /** Receives every error from guards, `run`, `onError` and reply delivery. */
-  onError?: (event: { error: unknown; interactionId: string; command: string }) => void;
+  /**
+   * Receives every error from guards, `run`, `onError` and reply delivery. `error` is the thrown
+   * value, or an `Error` with it as `cause` if it isn't one.
+   */
+  onError?: (event: { error: Error; interactionId: string; command: string }) => void;
   /** Replaces the global `fetch` used to edit replies and send follow-ups. */
   fetch?: Send;
 }
@@ -532,14 +540,15 @@ export function createHandler(config: HttpConfig) {
     const { interaction } = context;
     const report = (cause: unknown) => {
       const event = { command: command.name, interactionId: interaction.id };
-      if (config.onError) config.onError({ ...event, error: cause });
+      if (config.onError) config.onError({ ...event, error: toError(cause) });
       else console.error("Discord command failed", event);
     };
     const recover = async (cause: unknown): Promise<HttpReply | EphemeralReply> => {
-      report(cause);
+      const error = toError(cause);
+      report(error);
       if (!command.onError) return failure;
       try {
-        return await command.onError({ ...context, error: cause });
+        return await command.onError({ ...context, error });
       } catch (handlerError) {
         report(handlerError);
         return failure;

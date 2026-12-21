@@ -139,7 +139,10 @@ export type ComponentErrorHandler<
   Interaction,
   Extra extends object = object,
 > = (
-  context: ComponentRouteContext<Schema, Interaction, Extra> & { error: unknown },
+  context: ComponentRouteContext<Schema, Interaction, Extra> & {
+    /** The thrown value, or an `Error` with it as `cause` if it isn't one. */
+    error: Error;
+  },
 ) => ComponentResponse | Promise<ComponentResponse>;
 
 interface CommonComponentConfig<

@@ -23,10 +23,12 @@ const transcribe = messageCommand({
     const text = await env.transcribe(audio.url);
     return ui.message(ui.container({ accentColor: "#5865f2" }, text));
   },
+  onError: ({ error }) => `Transcription failed: ${error.message}`,
 });
 
 export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
   install: "user",
   commands: [transcribe],
+  onError: ({ command, error }) => console.error(command, error.stack),
 });

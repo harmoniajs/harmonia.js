@@ -12,7 +12,8 @@ export interface ModuleSetupContext {
 export type ModuleCleanup = () => void | Promise<void>;
 
 export interface InteractionErrorContext {
-  error: unknown;
+  /** The thrown value, or an `Error` with it as `cause` if it isn't one. */
+  error: Error;
   interaction: Interaction;
   module?: HarmoniaModule;
 }

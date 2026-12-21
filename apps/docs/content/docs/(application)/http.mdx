@@ -106,7 +106,7 @@ const smallAudio = audioAttachment.and(({ audio }) =>
 
 ## Handle errors
 
-When a guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set the command's `onError`:
+When a guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. If the thrown value isn't an `Error`, `error` wraps it and keeps it as `cause`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set the command's `onError`:
 
 ```ts
 messageCommand({

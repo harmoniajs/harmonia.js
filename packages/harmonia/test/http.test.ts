@@ -367,6 +367,43 @@ test("replies with the command's onError and still reports the error", async () 
   ]);
 });
 
+test("wraps thrown values that aren't errors before onError sees them", async () => {
+  const reported: Error[] = [];
+  const handled: Error[] = [];
+  const app = createHandler({
+    publicKey,
+    commands: [
+      messageCommand({
+        name: "Transcribe",
+        guards: [
+          () => {
+            throw "quota exceeded";
+          },
+        ],
+        run: () => "unreachable",
+        onError({ error }) {
+          handled.push(error);
+          return error.message;
+        },
+      }),
+      messageCommand({
+        name: "Object",
+        run() {
+          throw { code: 429 };
+        },
+      }),
+    ],
+    onError: ({ error }) => reported.push(error),
+  });
+  const response = await app.fetch(await command(message), env, sync);
+  expect(await response.json()).toMatchObject({ data: { content: "quota exceeded" } });
+  await app.fetch(await command({ ...message, name: "Object" }), env, sync);
+  expect(handled[0]).toBe(reported[0]);
+  expect(reported[0]).toMatchObject({ message: "quota exceeded", cause: "quota exceeded" });
+  expect(reported[1]).toMatchObject({ cause: { code: 429 } });
+  expect(reported[1]).toBeInstanceOf(Error);
+});
+
 test("reports oversized immediate replies and returns a private fallback", async () => {
   const errors: unknown[] = [];
   const app = createHandler({
