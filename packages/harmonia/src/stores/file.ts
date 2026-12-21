@@ -5,12 +5,21 @@ import { DatabaseSync } from "node:sqlite";
 import { hasProperty, isPrimitive } from "../internal/values.js";
 import { assertLifetime, type AtomicStateStore } from "../store.js";
 
+/** A store in a local SQLite file. Create one with {@link createFileStore}. */
 export interface FileStore extends AtomicStateStore {
+  /** Closes the database. Detach the app first. */
   close(): void;
 }
 
+/** Options for {@link createFileStore}. */
 export interface FileStoreOptions {
+  /** The database's path. Missing folders and tables are created. */
   file: string;
+  /**
+   * How long to wait for a locked database, in milliseconds. Waiting blocks the whole process.
+   *
+   * @defaultValue 0
+   */
   busyTimeoutMs?: number;
 }
 
@@ -77,6 +86,19 @@ const indexQuery = `
   ON "harmonia_state" ("expires_at")
 `;
 
+/**
+ * Creates a store in a local SQLite file, so components keep working after a restart.
+ *
+ * @param options - The file and lock timeout.
+ * @returns A store to close when the app shuts down.
+ * @throws Error if the path is empty or `":memory:"`, or its disk doesn't support SQLite's WAL
+ * mode.
+ *
+ * @example
+ * ```ts
+ * const state = createFileStore({ file: "./data/harmonia.sqlite" });
+ * ```
+ */
 export function createFileStore(options: FileStoreOptions): FileStore {
   const { path, busyTimeoutMs } = fileStoreSettings(options);
   let closed = false;

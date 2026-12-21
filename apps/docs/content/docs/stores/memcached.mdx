@@ -1,88 +1,46 @@
 ---
 title: Memcached
-description: Share component instances when losing cached data is acceptable.
+description: Share buttons between processes when losing a few is fine.
 ---
 
-Use Memcached when bot processes need shared component state and it is acceptable for that state to disappear.
+Memcached throws data away when it runs out of memory and forgets everything when it restarts. Use [Redis](../redis) if a button has to work until it expires.
 
-Memcached may evict an instance before its configured expiry. It also loses data when the server restarts. The button can remain visible in Discord even though its stored instance is gone.
+```ts title="app.ts"
+import { Harmonia } from "harmonia.js";
+import { createMemcachedStore } from "harmonia.js/stores/memcached";
+import { memcached } from "./memcached";
+import greetings from "./modules/greetings";
 
-Use [Redis](../redis) if you need more control over persistence.
+export const app = new Harmonia({
+  modules: [greetings],
+  state: createMemcachedStore(memcached),
+});
+```
 
-## Provide a compatible client
+## The client
 
-Harmonia does not include a Memcached client. `createMemcachedStore()` accepts an object that implements `MemcachedStoreClient`.
-
-Choose a client that supports compare-and-swap (CAS). CAS lets Harmonia change a value only if another process has not changed it since it was read.
-
-The required interface is:
+Memcached clients are all different, so you'll probably need to wrap yours in an object with these methods:
 
 ```ts
 interface MemcachedStoreClient {
   gets(key: string): PromiseLike<{ value: string; cas: string | number | bigint } | null>;
-
   set(key: string, value: string, lifetimeSeconds: number): PromiseLike<void>;
-
   cas(
     key: string,
     value: string,
     cas: string | number | bigint,
     lifetimeSeconds: number,
   ): PromiseLike<boolean>;
-
   delete(key: string): PromiseLike<void>;
-
   add?(key: string, value: string, lifetimeSeconds: number): PromiseLike<boolean>;
 }
 ```
 
-Your client or wrapper must:
+- `gets` resolves to `null` when the key is missing.
+- `cas` resolves to `false` when someone else changed the value first.
+- `add` resolves to `false` when the key already exists. It's only needed for [durable views](../../ui/durable) that several processes share, or that run [over HTTP](../../http).
+- Failed requests have to reject.
 
-- Return `null` from `gets()` when the key does not exist.
-- Return both the string value and its CAS token when the key exists.
-- Resolve `cas()` to `true` only when the replacement succeeds.
-- Resolve `cas()` to `false` when another write prevents the replacement.
-- Resolve `add()` to `false` when the key already exists.
-- Reject failed requests so Harmonia can detect connection and server errors.
+You open the connection yourself. When the bot [shuts down](../../application#shut-down), close it last.
 
-This interface describes the required methods. It does not create a connection to Memcached.
-
-## Create the application
-
-Create `modules/greetings.ts` from [Define components](../../components#create-a-command-with-a-button).
-
-Pass your connected client to this application factory:
-
-```ts title="app.ts"
-import { Harmonia } from "harmonia.js";
-import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/stores/memcached";
-
-import greetings from "./modules/greetings";
-
-export function createApp(client: MemcachedStoreClient) {
-  return new Harmonia({
-    modules: [greetings],
-    state: createMemcachedStore(client),
-  });
-}
-```
-
-Call `createApp()` after connecting your client, then attach the returned application to Discord.js.
-
-During shutdown, detach Harmonia before closing the Memcached client. Connection and shutdown methods depend on your client library.
-
-## Expiry
-
-Memcached expiry uses whole seconds. Harmonia rounds millisecond lifetimes up to the next second.
-
-For lifetimes longer than 30 days, Harmonia sends an absolute Unix timestamp. A component with `lifetime: null` has no automatic expiry, but Memcached can still evict it.
-
-## One-use components
-
-Harmonia reads the value and its CAS token, then tries to mark that value as consumed. If another process changes it first, Harmonia reads it again and retries.
-
-After marking the value as consumed, Harmonia deletes it. Other interactions cannot consume the same value.
-
-If your client has `add()`, the store also has `compareAndSet()`. It stops two processes from overwriting each other's changes to a [durable view](../../ui/solid#keep-views-across-restarts), and views over HTTP need it.
-
-If the connection fails after the value is marked, the instance may already be unavailable. See [Choose a state store](../#how-one-use-components-work) for why one-use components do not guarantee successful completion.
+Lifetimes are rounded up to whole seconds, because that's all Memcached supports.

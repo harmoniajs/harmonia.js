@@ -1,14 +1,16 @@
 import type { StateStore } from "../store.js";
 
 /**
- * Checks a custom store using temporary keys and throws on the first contract violation.
- * Pass a second client connected to the same database to test cross-client coordination.
+ * Checks that a store follows the {@link StateStore} rules. It takes about a second and cleans up
+ * after itself.
  *
- * @param store - A disposable test store.
- * @param peer - Another client for the same keys. Defaults to `store`.
+ * @param store - The store to check.
+ * @param peer - A second connection to the same data, to check that they work together.
+ * @returns A promise that rejects with the first rule the store breaks.
+ *
  * @example
  * ```ts
- * test("state adapter", () => verifyStateStore(new MyStore(db)));
+ * test("store", () => verifyStateStore(new MyStore(db)));
  * ```
  */
 export async function verifyStateStore(store: StateStore, peer: StateStore = store): Promise<void> {

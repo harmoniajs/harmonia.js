@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     default: "harmonia.js",
     template: "%s | harmonia.js",
   },
-  description: "A typed Discord.js framework for commands, components, and interactions.",
+  description: "Write Discord slash commands, buttons and modals as typed functions.",
   icons: "/favicon.svg",
 };
 

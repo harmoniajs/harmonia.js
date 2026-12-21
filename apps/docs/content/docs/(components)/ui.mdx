@@ -1,129 +1,79 @@
 ---
-title: UI helpers
-description: Build embeds, rows, link buttons, and Components V2 messages.
+title: Message helpers
+description: Build embeds, rows and Components V2 messages without the boilerplate.
 ---
 
-The `ui` helpers return plain objects that you can use in Discord.js messages and Harmonia responses. They don't depend on Discord.js, so they also work on Workers, and your bundle keeps only the helpers you call. Import them as a namespace to keep the `ui.` prefix these examples use:
+The `ui` helpers build the objects Discord expects. Use them in anything a handler returns, or in your own Discord.js calls.
 
 ```ts
 import * as ui from "harmonia.js/ui";
 ```
 
-Named imports such as `import { container, text } from "harmonia.js/ui"` work the same way. Use them if your lint config bans namespace imports, as Cloudflare's Workers preset does.
+If your linter bans namespace imports, `import { container, row } from "harmonia.js/ui"` works too.
 
-## Create an embed
+## Embeds
 
-This module defines a `/status` command that sends an embed:
-
-```ts title="modules/status.ts"
-import { command, defineModule } from "harmonia.js";
-import * as ui from "harmonia.js/ui";
-
+```ts
 const status = command({
   name: "status",
   description: "Show the bot's status",
-  run() {
-    return {
-      embeds: [
-        ui.embed({
-          title: "Bot status",
-          description: "Ready to handle commands.",
-          color: "#57f287",
-          timestamp: new Date(),
-          footer: {
-            text: "Status check",
-          },
-        }),
-      ],
-    };
-  },
-});
-
-export default defineModule({
-  name: "status",
-  commands: [status],
+  run: () => ({
+    embeds: [
+      ui.embed({
+        title: "All good",
+        description: "Every service is up.",
+        color: "#57f287",
+        timestamp: new Date(),
+        footer: { text: "Checked just now" },
+      }),
+    ],
+  }),
 });
 ```
 
-Add this module to your [Harmonia application](../application), deploy its command, and run `/status`.
+These are Discord's embed fields, with a few shortcuts: `color` takes a hex string or a number, `timestamp` takes a `Date`, `thumbnail` is a URL, and the footer's icon is `iconUrl`.
 
-Use a six-digit hex color such as `"#57f287"`, or an integer from `0x000000` through `0xffffff`.
+## Rows
 
-The `timestamp` setting accepts a `Date` or a timestamp string. Use `thumbnail` for an image URL and `footer.iconUrl` for a footer icon URL.
-
-## Arrange buttons and select menus
-
-Use `ui.row()` to put components in an action row. To send two link buttons, replace `status`'s `run` method with:
+`ui.row()` holds up to five buttons or one select menu. `ui.link()` makes a button that opens a URL:
 
 ```ts
-run() {
-  const docs = ui.link({ label: "Documentation", url: "https://example.com/docs" });
-  const support = ui.link({ label: "Support", url: "https://example.com/support" });
+const docs = ui.link({ label: "Docs", url: "https://example.com/docs" });
+const support = ui.link({ label: "Support", url: "https://example.com/support" });
 
-  return { components: [ui.row(docs, support)] };
-}
+return { components: [ui.row(docs, support)] };
 ```
 
-A row can contain one to five buttons or one select menu. You cannot mix buttons and select menus in the same row.
+## Components V2
 
-Harmonia rejects empty rows and unsupported component types.
-
-See [define components](../components) to create buttons and [select menus](../select-menus) to create menus.
-
-## Create a link button
-
-Use `ui.link()` to open a URL, as shown above. Replace the example URLs with your own.
-
-Link buttons do not run a handler. They do not need a component definition or stored state.
-
-You can also set `emoji` or `disabled` on a link button.
-
-## Build a Components V2 message
-
-Components V2 lets you arrange text, images, and controls within a message. Use `ui.message()` to create the response and set Discord's Components V2 flag.
-
-Replace `status`'s `run` method with:
+[Components V2](https://discord.com/developers/docs/components/reference) messages are made of blocks instead of text and embeds. Start with `ui.message()`:
 
 ```ts
-run({ interaction }) {
-  return ui.message(
-    ui.container(
-      "### Bot status",
-      ui.divider(),
-      ui.section(
-        "Ready to handle commands.",
-        "-# Online since this morning",
-        ui.thumbnail(interaction.client.user.displayAvatarURL()),
-      ),
-      ui.row(
-        ui.link({
-          label: "Read the documentation",
-          url: "https://example.com/docs",
-        }),
-      ),
-    ),
-  );
-}
+return ui.message(
+  ui.container(
+    { accentColor: "#57f287" },
+    "### All good",
+    ui.divider(),
+    ui.section("Every service is up.", "-# Checked just now", ui.thumbnail(logoUrl)),
+    ui.row(ui.link({ label: "Status page", url: "https://example.com/status" })),
+  ),
+);
 ```
 
-Strings become text displays in `ui.message()`, `ui.container()`, and `ui.section()`.
+Strings become Markdown text.
 
-To color the container's border or hide it behind a spoiler, pass options first:
+| Helper                            | What it makes                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| `ui.message(...children)`         | The message. A handler can return it.                                          |
+| `ui.container(...children)`       | A box with up to 10 items. Pass `{ accentColor, spoiler }` first if needed.    |
+| `ui.text(markdown)`               | A block of text. Strings do the same.                                          |
+| `ui.section(...texts, accessory)` | One to three texts next to a thumbnail or button.                              |
+| `ui.divider()`                    | A line. `{ line: false }` is only space, and `{ spacing: "large" }` adds more. |
+| `ui.gallery(...images)`           | Up to 10 images, as URLs or `ui.media()`.                                      |
+| `ui.media(url, options)`          | A gallery image with a `description` for alt text, or a `spoiler`.             |
+| `ui.thumbnail(url, options)`      | A small image for a section.                                                   |
+| `ui.file("attachment://a.txt")`   | A file you uploaded with the message.                                          |
 
-```ts
-ui.container({ accentColor: "#23a559", spoiler: true }, "### Bot status");
-```
+A message can have 40 components and 4,000 characters of text. The helpers throw if you go over one of Discord's limits, so you find out before Discord does.
 
-`ui.section()` places one to three texts beside a thumbnail or button, which comes last.
-
-`ui.divider()` draws a line with small spacing. Pass `{ spacing: "large" }` for more room, or `{ line: false }` for space without a line.
-
-Show images with `ui.gallery()`. It takes up to 10 image URLs, or `ui.media()` items for alt text and spoilers:
-
-```ts
-ui.gallery(screenshotUrl, ui.media(diagramUrl, { description: "How requests flow" }));
-```
-
-`ui.file("attachment://notes.txt")` shows a file uploaded with the message.
-
-`ui.message()` throws if the message has more than 40 components or 4,000 characters of text, Discord's limits for Components V2.
+For messages that change when someone clicks, look at [Solid views](../ui/solid).

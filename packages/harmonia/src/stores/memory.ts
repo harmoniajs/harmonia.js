@@ -5,6 +5,16 @@ interface Entry {
   expiresAt: number | null;
 }
 
+/**
+ * Creates a store that keeps everything in memory. Restarting the process clears it.
+ *
+ * @returns A store for one process.
+ *
+ * @example
+ * ```ts
+ * const app = new Harmonia({ modules, state: createMemoryStore() });
+ * ```
+ */
 export function createMemoryStore(): AtomicStateStore {
   const entries = new Map<string, Entry>();
   let nextSweepAt = Number.POSITIVE_INFINITY;

@@ -12,36 +12,47 @@ const ephemeralReply = Symbol("harmonia.http.ephemeral");
 
 /** A file to upload with a reply. */
 export interface HttpFile {
+  /** The file's name, with its extension. */
   name: string;
+  /** The file's contents. */
   attachment: Uint8Array | Blob;
 }
 
-/** A message payload in Discord's API format. */
+/** A message in Discord's API format. */
 export interface HttpMessage extends Pick<
   APIInteractionResponseCallbackData,
   "content" | "embeds" | "components" | "allowed_mentions"
 > {
+  /** Files to upload. */
   files?: readonly HttpFile[];
 }
 
-/** A Components V2 message, such as one built with `ui.message()`. */
+/** A Components V2 message, such as one from `ui.message()`. */
 export interface HttpComponentsReply {
+  /** The message's top-level components. */
   components: APIMessageTopLevelComponent[];
+  /** Marks the message as Components V2. */
   flags: MessageFlags.IsComponentsV2;
+  /** Who the message can notify. Nobody by default. */
   allowed_mentions?: APIAllowedMentions;
+  /** Files to upload. */
   files?: readonly HttpFile[];
 }
 
-/** A reply: text, a message payload, or a Components V2 message. */
+/** A reply: text, a message, or a Components V2 message. */
 export type HttpReply = string | HttpMessage | HttpComponentsReply | ViewMessage;
 
-/** A reply only the user who ran the command can see. Create one with {@link ephemeral}. */
+/** A private reply. Create one with {@link ephemeral}. */
 export interface EphemeralReply {
   readonly [ephemeralReply]: true;
+  /** The reply. */
   readonly reply: HttpReply;
 }
 
-/** What a handler returns: a reply, a modal from `open()`, or a view. */
+/**
+ * What a handler returns: a reply, a modal from `open()`, a view, or nothing to leave a component's
+ * message as it is.
+ */
 export type HttpResult =
   | HttpReply
   | EphemeralReply
@@ -50,10 +61,10 @@ export type HttpResult =
   | void;
 
 /**
- * Marks a reply as visible only to the user who ran the command.
+ * Makes a reply visible only to the user.
  *
- * @param reply - The reply to send.
- * @returns The reply, marked as ephemeral.
+ * @param reply - The reply.
+ * @returns The reply, for a handler or guard to return.
  */
 export function ephemeral(reply: HttpReply): EphemeralReply {
   return { [ephemeralReply]: true, reply };

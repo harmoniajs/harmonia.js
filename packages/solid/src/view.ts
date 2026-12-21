@@ -13,42 +13,84 @@ export interface DurableRequest<State extends object> {
 
 export type Request = { live: LiveRequest } | DurableRequest<object>;
 
-/** Options for a live message. */
+/** Options for `view()`. */
 export interface ViewOptions extends ViewMountOptions {
-  /** Time since the last accepted action, such as `"10m"`. */
+  /** Ends the view after this long without a click, such as `"10m"`. */
   idle?: Duration;
-  /** Static message to show on idle expiry. Otherwise the controls are disabled. */
+  /** Replaces the message when the view goes idle. By default, only its controls are disabled. */
   onIdle?: () => Element;
 }
 
-/** A mounted live message. */
+/** A view that was sent. */
 export interface ViewHandle {
+  /** Identifies the view. Save it to find a durable view later. */
   readonly id: string;
-  /** Disables the controls or replaces the message, then releases the Solid root. */
+  /**
+   * Ends the view and disables its controls.
+   *
+   * @param replacement - Renders a message to show instead.
+   */
   end(replacement?: () => Element): Promise<void>;
 }
 
-/** A mounted message whose state survives restarts. */
+/**
+ * A durable view that was sent.
+ *
+ * @typeParam State - The saved state.
+ */
 export interface DurableHandle<State extends object> extends ViewHandle {
+  /** The current state. */
   readonly state: Store<State>;
-  /** Queues a draft update and waits for persistence and delivery. */
+  /**
+   * Changes the state, saves it and updates the message.
+   *
+   * @param update - Edits a draft of the state.
+   * @returns A promise that resolves once the message is updated.
+   */
   setState(update: (draft: State) => void): Promise<void>;
 }
 
-/** Settings shared by every instance of a durable view. */
+/**
+ * Options for `durable()`.
+ *
+ * @typeParam State - The saved state.
+ */
 export interface DurableOptions<State extends object> extends Omit<ViewOptions, "shared"> {
-  /** Stable across restarts. */
+  /** A unique ID, saved with every view. Renaming it breaks messages already sent. */
   readonly id: string;
-  /** Increment when the stored state or the meaning of controls changes. @defaultValue 1 */
+  /**
+   * Increase this when saved state or controls stop being compatible. Messages from older versions
+   * stop working.
+   *
+   * @defaultValue 1
+   */
   version?: number;
-  /** Validates the JSON object on mount, restore and update. */
+  /**
+   * Validates the state. Works with Zod, Valibot, ArkType and any other Standard Schema library.
+   * The schema has to return the same JSON object it was given, without defaults or transforms.
+   */
   state: StandardSchemaV1<State, State>;
-  /** Renders the message with a reactive store and its draft setter. */
+  /**
+   * Renders the message from the saved state.
+   *
+   * @param state - The state, as a Solid store.
+   * @param setState - Edits a draft of the state.
+   * @returns The message.
+   */
   render(state: Store<State>, setState: StoreSetter<State>): Element;
 }
 
-/** A registered definition. Call it with initial state to create a new message. */
+/**
+ * A durable view's definition. Create one with `durable()`.
+ *
+ * @typeParam State - The saved state.
+ */
 export interface DurableView<State extends object>
   extends ViewDefinition<DurableHandle<State>>, DurableOptions<State> {
+  /**
+   * @param initial - The first state.
+   * @param options - Who can use the view.
+   * @returns The view, for a handler to return or pass to `mount()`.
+   */
   (initial: State, options?: ViewMountOptions): ViewResponse<DurableHandle<State>>;
 }

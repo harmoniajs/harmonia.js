@@ -1,16 +1,45 @@
-/** Saves components and views. Implement it to use your own database. */
+/**
+ * Where Harmonia saves components and views. Implement it to use your own database, and test it
+ * with `verifyStateStore()` from `harmonia.js/stores/testing`.
+ */
 export interface StateStore {
-  /** Returns null when the key is absent or expired. */
+  /**
+   * Reads a value.
+   *
+   * @param key - The key to read.
+   * @returns The value, or `null` if it's missing or expired.
+   */
   get(key: string): Promise<string | null>;
-  /** Replaces the value and TTL. Lifetime must be a positive safe integer; null means no expiration. */
+  /**
+   * Saves a value and replaces any earlier value and expiry.
+   *
+   * @param key - The key to write.
+   * @param value - The value to save.
+   * @param lifetimeMs - Milliseconds until it expires, or `null` to keep it.
+   */
   set(key: string, value: string, lifetimeMs: number | null): Promise<void>;
+  /**
+   * Deletes a value.
+   *
+   * @param key - The key to delete.
+   */
   delete(key: string): Promise<void>;
-  /** Atomically returns and deletes the current unexpired value, or null when absent. */
+  /**
+   * Reads and deletes a value in one atomic step, so only one caller gets it.
+   *
+   * @param key - The key to take.
+   * @returns The value, or `null` if it's missing or expired.
+   */
   take(key: string): Promise<string | null>;
   /**
-   * Atomically replaces the value and TTL if the current value is `expected`, and returns whether
-   * it did. A null `expected` means absent or expired. A null `next` deletes the key. Durable views
-   * over HTTP need it.
+   * Saves a value only if nobody changed it first, in one atomic step. Durable views need this over
+   * HTTP.
+   *
+   * @param key - The key to write.
+   * @param expected - The current value, or `null` if the key should be missing or expired.
+   * @param next - The value to save, or `null` to delete the key.
+   * @param lifetimeMs - Milliseconds until it expires, or `null` to keep it.
+   * @returns Whether it saved.
    */
   compareAndSet?(
     key: string,
@@ -20,8 +49,9 @@ export interface StateStore {
   ): Promise<boolean>;
 }
 
-/** A {@link StateStore} with conditional writes. */
+/** A {@link StateStore} that has `compareAndSet()`. */
 export interface AtomicStateStore extends StateStore {
+  /** Saves a value only if nobody changed it first. See {@link StateStore.compareAndSet}. */
   compareAndSet: NonNullable<StateStore["compareAndSet"]>;
 }
 

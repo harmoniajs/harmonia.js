@@ -17,18 +17,17 @@ export type Wire =
   | APIComponentInMessageActionRow
   | APISectionAccessoryComponent;
 
+/** What `onClick` and `onChange` receive. */
 export interface ActionEvent {
-  /**
-   * The button click or menu submission, which Harmonia acknowledges. It's Discord's payload over
-   * HTTP.
-   */
+  /** The Discord.js interaction, or Discord's payload over HTTP. Harmonia answers it for you. */
   readonly interaction: MessageComponentInteraction | APIMessageComponentInteraction;
-  /** The ID of the user who clicked. */
+  /** The user who clicked. */
   readonly userId: string;
-  /** The values a select menu submitted. Empty for buttons. */
+  /** What the user picked in a select menu. Empty for buttons. */
   readonly values: readonly string[];
 }
 
+/** Handles a click or selection. The message updates after it returns. */
 export type ActionHandler = (event: ActionEvent) => void;
 
 export interface Action {

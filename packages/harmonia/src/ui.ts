@@ -26,90 +26,106 @@ import type {
 
 import { isPrimitive } from "./internal/values.js";
 
-/** An integer from `0x000000` to `0xffffff`, or a `"#rrggbb"` string. */
+/** A number such as `0x5865f2`, or a string such as `"#5865f2"`. */
 export type Color = number | `#${string}`;
 
-/** Discord's embed fields, with a {@link Color}, a thumbnail URL and a `Date` timestamp. */
+/** Options for {@link embed}: Discord's embed fields, with simpler colors, images and dates. */
 export interface EmbedOptions extends Omit<
   APIEmbed,
   "color" | "footer" | "thumbnail" | "timestamp"
 > {
-  /** The color of the embed's border. */
+  /** The color of the left border. */
   color?: Color;
-  /** The footer text and an optional icon URL. */
+  /** Text at the bottom, with an optional icon. */
   footer?: Omit<APIEmbedFooter, "icon_url"> & { iconUrl?: string };
-  /** The thumbnail's image URL. */
+  /** The URL of a small image in the corner. */
   thumbnail?: string;
-  /** A `Date` or an ISO 8601 timestamp. */
+  /** A date shown in the footer, or its ISO 8601 text. */
   timestamp?: Date | string;
 }
 
-/** Options for {@link ui.container}. */
+/** Options for {@link container}. */
 export interface ContainerOptions {
-  /** The color of the container's border. */
+  /** The color of the left border. */
   accentColor?: Color;
-  /** Hides the container behind a spoiler. */
+  /**
+   * Blurs the container until someone clicks it.
+   *
+   * @defaultValue false
+   */
   spoiler?: boolean;
 }
 
-/** Options for {@link ui.divider}. */
+/** Options for {@link divider}. */
 export interface DividerOptions {
   /**
    * The space around the divider.
    *
-   * @defaultValue `"small"`
+   * @defaultValue "small"
    */
   spacing?: "small" | "large";
   /**
-   * Draws a line. Without one, the divider only adds space.
+   * Draws a line. Without one, the divider is only space.
    *
-   * @defaultValue `true`
+   * @defaultValue true
    */
   line?: boolean;
 }
 
-/** Options for {@link ui.thumbnail} and {@link ui.media}. */
+/** Options for {@link thumbnail} and {@link media}. */
 export interface MediaOptions {
   /** Alt text, up to 1,024 characters. */
   description?: string;
-  /** Hides the image behind a spoiler. */
+  /**
+   * Blurs the image until someone clicks it.
+   *
+   * @defaultValue false
+   */
   spoiler?: boolean;
 }
 
-/** Options for {@link ui.file}. */
+/** Options for {@link file}. */
 export interface FileOptions {
-  /** Hides the file behind a spoiler. */
+  /**
+   * Hides the file until someone clicks it.
+   *
+   * @defaultValue false
+   */
   spoiler?: boolean;
 }
 
-/** Options for {@link ui.link}. */
+/** Options for {@link link}. */
 export interface LinkOptions {
-  /** The button's text. */
+  /** The button's text, up to 80 characters. */
   label: string;
-  /** The URL the button opens. */
+  /** The page to open. */
   url: string;
-  /** An emoji name or Discord emoji object shown before the label. */
+  /** A Unicode emoji or Discord's emoji object, shown before the label. */
   emoji?: string | APIMessageComponentEmoji;
-  /** Shows the button greyed out. */
+  /**
+   * Shows the button greyed out.
+   *
+   * @defaultValue false
+   */
   disabled?: boolean;
 }
 
-/** A top-level component, or a string for a text display. */
+/** Something that goes in a message. Strings become text. */
 export type MessageChild = string | APIMessageTopLevelComponent;
 
-/** A component that fits in a container, or a string for a text display. */
+/** Something that goes in a container. Strings become text. */
 export type ContainerChild = string | APIComponentInContainer;
 
-/** A text display, or a string for one. */
+/** A section's text. */
 export type SectionText = string | APITextDisplayComponent;
 
-/** The texts of a section followed by its thumbnail or button. */
+/** One to three texts, then a thumbnail or button. */
 export type SectionContent =
   | [SectionText, APISectionAccessoryComponent]
   | [SectionText, SectionText, APISectionAccessoryComponent]
   | [SectionText, SectionText, SectionText, APISectionAccessoryComponent];
 
-/** A media gallery item, or a string for an image URL. */
+/** An image URL, or an item from {@link media}. */
 export type GalleryItem = string | APIMediaGalleryItem;
 
 type Component =
@@ -134,8 +150,14 @@ function resolveColor(color: Color): number {
 /**
  * Creates an embed.
  *
- * @param options - Discord's embed fields, with friendlier color, thumbnail and timestamp.
+ * @param options - The embed's fields.
+ * @returns The embed, for a message's `embeds`.
  * @throws TypeError or RangeError if `color` isn't a valid {@link Color}.
+ *
+ * @example
+ * ```ts
+ * return { embeds: [ui.embed({ title: "Bot status", color: "#57f287", timestamp: new Date() })] };
+ * ```
  */
 export function embed(options: EmbedOptions): APIEmbed {
   const { color, footer, thumbnail, timestamp, ...data } = options;
@@ -167,12 +189,11 @@ function nested(component: Component): readonly Component[] {
 }
 
 /**
- * Creates a Components V2 message. Strings become text displays.
+ * Creates a Components V2 message.
  *
- * @param children - The message's top-level components.
- * @returns A reply payload with Discord's Components V2 flag.
- * @throws RangeError if the message is empty, has more than 40 components in total or has
- * more than 4,000 characters of text.
+ * @param children - The message's components. Strings become text.
+ * @returns A reply for a handler to return.
+ * @throws RangeError if the message is empty, or has over 40 components or 4,000 characters.
  *
  * @example
  * ```ts
@@ -201,9 +222,11 @@ export function message(...children: MessageChild[]) {
 }
 
 /**
- * Creates a text display.
+ * Creates a block of Markdown text.
  *
- * @param content - Markdown text, 1 to 4,000 characters.
+ * @param content - Up to 4,000 characters.
+ * @returns The text display.
+ * @throws RangeError if the text is empty or too long.
  */
 export function text(content: string): APITextDisplayComponent {
   if (!content.length || content.length > 4000) {
@@ -217,18 +240,31 @@ function isContainerOptions(value: ContainerOptions | ContainerChild): value is 
 }
 
 /**
- * Creates a container. Strings become text displays.
+ * Groups components in a box.
  *
- * @param options - Optional. The border color and spoiler setting.
- * @param children - 1 to 10 components.
+ * @param children - 1 to 10 components. Strings become text.
+ * @returns The container.
+ * @throws RangeError if it's empty or has over 10 components.
  *
  * @example
  * ```ts
  * ui.container("### Plan", ui.divider(), "Pro, renews monthly");
- * ui.container({ accentColor: "#5865f2" }, "### Plan");
  * ```
  */
 export function container(...children: ContainerChild[]): APIContainerComponent;
+/**
+ * Groups components in a box with a colored border or a spoiler.
+ *
+ * @param options - The border color and spoiler setting.
+ * @param children - 1 to 10 components. Strings become text.
+ * @returns The container.
+ * @throws RangeError if it's empty or has over 10 components, or the color is invalid.
+ *
+ * @example
+ * ```ts
+ * ui.container({ accentColor: "#5865f2" }, "### Plan", "Pro, renews monthly");
+ * ```
+ */
 export function container(
   options: ContainerOptions,
   ...children: ContainerChild[]
@@ -254,9 +290,10 @@ export function container(...args: (ContainerOptions | ContainerChild)[]): APICo
 }
 
 /**
- * Creates a divider.
+ * Adds space between components, with a line by default.
  *
  * @param options - The spacing, and whether to draw a line.
+ * @returns The separator.
  */
 export function divider(options: DividerOptions = {}): APISeparatorComponent {
   const component: APISeparatorComponent = {
@@ -275,7 +312,12 @@ function isSectionText(value: SectionText | APISectionAccessoryComponent): value
 }
 
 /**
- * Creates a section: 1 to 3 texts beside a thumbnail or button. Strings become text displays.
+ * Puts text next to a thumbnail or button.
+ *
+ * @param content - One to three texts, then the thumbnail or button.
+ * @returns The section.
+ * @throws TypeError or RangeError if the last item isn't a thumbnail or button, or there aren't one
+ * to three texts.
  *
  * @example
  * ```ts
@@ -299,10 +341,12 @@ export function section(...content: SectionContent): APISectionComponent {
 }
 
 /**
- * Creates a media gallery item with alt text or a spoiler.
+ * Creates a gallery image with alt text or a spoiler.
  *
- * @param url - The image URL.
+ * @param url - The image's URL.
  * @param options - Alt text and the spoiler setting.
+ * @returns The image, for {@link gallery}.
+ * @throws RangeError if the alt text is over 1,024 characters.
  */
 export function media(url: string, options: MediaOptions = {}): APIMediaGalleryItem {
   if (options.description !== undefined && options.description.length > 1024) {
@@ -315,23 +359,27 @@ export function media(url: string, options: MediaOptions = {}): APIMediaGalleryI
 }
 
 /**
- * Creates a thumbnail for a section.
+ * Creates a small image for a {@link section}.
  *
- * @param url - The image URL.
+ * @param url - The image's URL.
  * @param options - Alt text and the spoiler setting.
+ * @returns The thumbnail.
+ * @throws RangeError if the alt text is over 1,024 characters.
  */
 export function thumbnail(url: string, options: MediaOptions = {}): APIThumbnailComponent {
   return { type: ComponentType.Thumbnail, ...media(url, options) };
 }
 
 /**
- * Creates a media gallery. Strings become image items.
+ * Shows images in a grid.
  *
- * @param items - 1 to 10 image URLs or items from {@link media}.
+ * @param items - 1 to 10 image URLs, or images from {@link media}.
+ * @returns The gallery.
+ * @throws RangeError if there are no images or over 10.
  *
  * @example
  * ```ts
- * ui.gallery(screenshotUrl, ui.media(diagramUrl, { description: "Architecture" }));
+ * ui.gallery(screenshotUrl, ui.media(diagramUrl, { description: "How requests flow" }));
  * ```
  */
 export function gallery(...items: GalleryItem[]): APIMediaGalleryComponent {
@@ -345,10 +393,12 @@ export function gallery(...items: GalleryItem[]): APIMediaGalleryComponent {
 }
 
 /**
- * Creates a file component for an uploaded attachment.
+ * Shows a file uploaded with the message.
  *
- * @param url - An `attachment://` URL naming a file sent with the message.
+ * @param url - `attachment://` and the file's name.
  * @param options - The spoiler setting.
+ * @returns The file component.
+ * @throws TypeError if the URL doesn't start with `attachment://`.
  */
 export function file(url: string, options: FileOptions = {}): APIFileComponent {
   if (!url.startsWith("attachment://")) {
@@ -360,9 +410,11 @@ export function file(url: string, options: FileOptions = {}): APIFileComponent {
 }
 
 /**
- * Creates an action row of up to five buttons or one select menu.
+ * Puts buttons or a select menu in a row.
  *
- * @throws RangeError or TypeError if the row is empty, too long or mixes buttons and selects.
+ * @param components - One to five buttons, or one select menu.
+ * @returns The action row, for a message's `components`.
+ * @throws RangeError or TypeError if the row is empty, too long or mixes buttons with a menu.
  */
 export function row(
   ...components: APIComponentInMessageActionRow[]
@@ -400,9 +452,10 @@ export function row(
 }
 
 /**
- * Creates a link button.
+ * Creates a button that opens a URL.
  *
  * @param options - The label, URL and optional emoji.
+ * @returns The button, for a {@link row} or {@link section}.
  */
 export function link(options: LinkOptions): APIButtonComponentWithURL {
   const component: APIButtonComponentWithURL = {

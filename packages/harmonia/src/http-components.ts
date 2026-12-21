@@ -44,25 +44,42 @@ type ButtonChecks = Checks<APIMessageComponentButtonInteraction>;
 type SelectChecks = Checks<APIMessageComponentSelectMenuInteraction>;
 type ModalChecks = Checks<APIModalSubmitInteraction>;
 
-/** The context of a button, select menu or modal. */
+/** What a button, select menu or modal receives. */
 export interface ComponentContext<Interaction extends Submission = Submission> extends Omit<
   HandlerContext,
   "interaction"
 > {
-  /** The interaction payload from Discord. */
+  /** Discord's interaction payload. */
   interaction: Interaction;
 }
 
 interface ComponentSettings<State extends Schema> {
-  /** Identifies the definition in saved controls, so keep it stable. */
+  /** A unique ID, saved with every instance. Renaming it breaks buttons already sent. */
   readonly id: string;
-  /** Validates the data that `make()` or `open()` saves for `run`. */
+  /**
+   * Validates the data that `make()` or `open()` saves for `run`. Works with Zod, Valibot, ArkType
+   * and any other Standard Schema library.
+   */
   readonly state?: State;
-  /** How long an instance works. @defaultValue "24h" */
+  /**
+   * How long an instance works after it's created.
+   *
+   * @defaultValue "24h"
+   */
   readonly lifetime?: ComponentLifetime;
-  /** `"once"` removes an instance before `run`, so only one submission is handled. */
+  /**
+   * Use `"once"` to delete an instance before `run`, so only the first click counts. It stays
+   * deleted if `run` fails.
+   *
+   * @defaultValue "many"
+   */
   readonly consume?: ComponentConsume;
-  /** Edits the message that has the control instead of sending a reply. */
+  /**
+   * Edits the message that the interaction came from instead of replying. Can't be combined with
+   * `ephemeral`.
+   *
+   * @defaultValue false
+   */
   readonly update?: boolean;
 }
 
@@ -76,9 +93,10 @@ interface ComponentConfig<
     ComponentSettings<State>,
     Handler<ComponentContext<Interaction> & { state: ComponentState<State> } & Extra, Guards> {}
 
-/** A control or modal for {@link createHandler}. Create instances with `make()` or `open()`. */
+/** A button, select menu or modal. Create an instance with `make()` or `open()`. */
 export interface HttpComponent<Options extends object = never, Data = unknown>
   extends ComponentSettings<Schema>, Handler<ComponentContext> {
+  /** The kind of component. */
   readonly type: ComponentType | "modal";
   /** @internal */
   build(customId: string, options: Options): Data;
@@ -105,10 +123,10 @@ function define<
 }
 
 /**
- * Defines a button.
+ * Defines a button. Register it in `components`, then create one with `make()`.
  *
- * @param config - The button's stable ID, settings and click handler.
- * @returns The definition, for `components` and `make()`.
+ * @param config - The button's ID, settings and click handler.
+ * @returns The definition.
  *
  * @example
  * ```ts
@@ -116,7 +134,7 @@ function define<
  *   id: "approve",
  *   state: z.object({ request: z.string() }),
  *   update: true,
- *   run: ({ state }) => `Approved ${state.request}.`,
+ *   run: ({ state }) => ({ content: `Approved ${state.request}.`, components: [] }),
  * });
  *
  * // In a handler:
@@ -136,17 +154,17 @@ type SelectConfig<State extends Schema, Value, Guards extends SelectChecks> = Co
   State,
   APIMessageComponentSelectMenuInteraction,
   {
-    /** The selection, in the order the user made it. */
+    /** What the user picked, in order. */
     values: Value[];
   },
   Guards
 >;
 
 /**
- * Defines a select menu with your own choices. Pass them to `make()`.
+ * Defines a select menu of your own items, which you pass to `make()`.
  *
- * @param config - The menu's stable ID, settings and handler. `value` validates each selection.
- * @returns The definition, for `components` and `make()`.
+ * @param config - The menu's ID, settings and handler. `value` validates each picked value.
+ * @returns The definition.
  */
 export function stringSelect<
   Value extends StandardSchemaV1,
@@ -161,10 +179,10 @@ export function stringSelect<
 }
 
 /**
- * Defines a menu of users. `values` are Discord's user payloads.
+ * Defines a menu of the server's users.
  *
- * @param config - The menu's stable ID, settings and handler.
- * @returns The definition, for `components` and `make()`.
+ * @param config - The menu's ID, settings and handler. `values` has Discord's user payloads.
+ * @returns The definition.
  */
 export function userSelect<
   State extends Schema = undefined,
@@ -176,10 +194,10 @@ export function userSelect<
 }
 
 /**
- * Defines a menu of roles. `values` are Discord's role payloads.
+ * Defines a menu of the server's roles.
  *
- * @param config - The menu's stable ID, settings and handler.
- * @returns The definition, for `components` and `make()`.
+ * @param config - The menu's ID, settings and handler. `values` has Discord's role payloads.
+ * @returns The definition.
  */
 export function roleSelect<
   State extends Schema = undefined,
@@ -191,10 +209,11 @@ export function roleSelect<
 }
 
 /**
- * Defines a menu of channels. `values` are Discord's partial channel payloads.
+ * Defines a menu of the server's channels.
  *
- * @param config - The menu's stable ID, settings and handler. `channelTypes` limits the choices.
- * @returns The definition, for `components` and `make()`.
+ * @param config - The menu's ID, settings and handler. `channelTypes` limits which channels show,
+ * and `values` has Discord's partial channel payloads.
+ * @returns The definition.
  */
 export function channelSelect<
   State extends Schema = undefined,
@@ -213,10 +232,11 @@ export function channelSelect<
 }
 
 /**
- * Defines a menu of users and roles. `values` are Discord's user and role payloads.
+ * Defines a menu of the server's users and roles.
  *
- * @param config - The menu's stable ID, settings and handler.
- * @returns The definition, for `components` and `make()`.
+ * @param config - The menu's ID, settings and handler. `values` has Discord's user and role
+ * payloads.
+ * @returns The definition.
  */
 export function mentionableSelect<
   State extends Schema = undefined,
@@ -278,19 +298,23 @@ interface ModalConfig<
 > extends ComponentConfig<
   State,
   APIModalSubmitInteraction,
-  { fields: InferFields<Fields> },
+  {
+    /** One to five text inputs. Each key names the value in `run`'s `fields`. */
+    fields: InferFields<Fields>;
+  },
   Guards
 > {
+  /** The modal's title, up to 45 characters. */
   readonly title: string;
   /** The text inputs. Their keys name the values in `run`'s `fields`. */
   readonly fields: Fields;
 }
 
 /**
- * Defines a modal.
+ * Defines a modal. Register it in `components`, then return `open()` from a handler.
  *
- * @param config - The modal's stable ID, title, fields and submission handler.
- * @returns The definition, for `components` and `open()`.
+ * @param config - The modal's ID, title, text inputs and submission handler.
+ * @returns The definition.
  *
  * @example
  * ```ts
@@ -301,7 +325,7 @@ interface ModalConfig<
  *   run: ({ fields }) => ephemeral(`Thanks! You wrote: ${fields.details}`),
  * });
  *
- * // In a handler:
+ * // In a command, button or select menu:
  * return open(feedback);
  * ```
  */

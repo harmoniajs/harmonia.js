@@ -27,11 +27,16 @@ import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 import { assertLifetime } from "./store.js";
 import type { BoundMount, ViewResponse } from "./integrations.js";
 
+/** Milliseconds, a duration such as `"10m"` or `"7d"`, or `null` for no expiry. */
 export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | null;
+/** `"once"` for a component that works one time, or `"many"`. */
 export type ComponentConsume = "once" | "many";
+/** Blurple, grey, green or red. */
 export type ButtonStyleName = "primary" | "secondary" | "success" | "danger";
 
+/** What every component handler receives. */
 export interface ComponentInteractionContext {
+  /** The Discord.js interaction. */
   interaction:
     | ButtonInteraction
     | StringSelectMenuInteraction
@@ -42,6 +47,7 @@ export interface ComponentInteractionContext {
     | ModalSubmitInteraction;
 }
 
+/** What every component definition has. */
 export interface ComponentDefinitionBase<
   StateSchema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
@@ -59,6 +65,7 @@ export interface ComponentDefinitionBase<
   runtime?: ComponentRuntime;
 }
 
+/** The kinds of components. */
 export type ComponentKind =
   | "button"
   | "string-select"
@@ -68,15 +75,18 @@ export type ComponentKind =
   | "mentionable-select"
   | "modal";
 
+/** What a handler receives as `state`: the schema's output. */
 export type ComponentState<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? SchemaOutput<Schema> : undefined;
 
+/** What `make()` and `open()` take as `state`: the schema's input. */
 export type ComponentStateInput<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? { state: SchemaInput<Schema> } : { state?: never };
 
 export type ComponentStateInputValue<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? SchemaInput<Schema> : undefined;
 
+/** Who can use a component: one user, or everyone who sees it. */
 export type DirectOwnership =
   | { ownerId: string; shared?: never }
   | { ownerId?: never; shared: true };
@@ -94,10 +104,23 @@ export interface ComponentRuntime {
   ): Promise<string>;
 }
 
+/** How a button looks. It needs a label, an emoji or both. */
 export interface ButtonMakeOptions {
+  /** The button's text, up to 80 characters. */
   label?: string;
+  /** A Unicode emoji shown before the label. */
   emoji?: string;
+  /**
+   * The button's color.
+   *
+   * @defaultValue "secondary"
+   */
   style?: ButtonStyleName;
+  /**
+   * Shows the button greyed out.
+   *
+   * @defaultValue false
+   */
   disabled?: boolean;
 }
 
@@ -107,25 +130,33 @@ export type DirectButtonMakeOptions<Schema extends StandardSchemaV1 | undefined>
 export type BoundButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
   ButtonMakeOptions & ComponentStateInput<Schema>;
 
+/** What a component handler returns: a reply, a modal from `open()`, a view, or nothing. */
 export type ComponentResponse =
   | ResponseValue
   | WrappedResponse
   | ViewResponse
   | APIModalInteractionResponseCallbackData;
 
+/** What a component handler receives, before guards add their values. */
 export type ComponentRouteContext<
   Schema extends StandardSchemaV1 | undefined,
   Interaction,
   Extra extends object = object,
 > = ComponentInteractionContext &
   Extra & {
+    /** The Discord.js interaction. */
     interaction: Interaction;
+    /** The data saved by `make()` or `open()`, or `undefined` if there's no schema. */
     state: ComponentState<Schema>;
+    /** Creates a button or select menu that only this user can use. */
     make: BoundMake;
+    /** Creates a modal that only this user can submit. Return it to show it. */
     open: BoundOpen;
+    /** Sends a view and returns its handle. */
     mount: BoundMount;
   };
 
+/** What a component's `run` receives, including values from its guards. */
 export type ComponentContext<
   Schema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
@@ -133,13 +164,14 @@ export type ComponentContext<
   Extra extends object = object,
 > = ComponentRouteContext<Schema, Interaction, Extra> & GuardExtensions<Guards>;
 
+/** Returns the reply when a component's guard or `run` throws. */
 export type ComponentErrorHandler<
   Schema extends StandardSchemaV1 | undefined,
   Interaction,
   Extra extends object = object,
 > = (
   context: ComponentRouteContext<Schema, Interaction, Extra> & {
-    /** The thrown value, or an `Error` with it as `cause` if it isn't one. */
+    /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
     error: Error;
   },
 ) => ComponentResponse | Promise<ComponentResponse>;
@@ -148,26 +180,66 @@ interface CommonComponentConfig<
   Schema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
 > {
+  /** A unique ID, saved with every instance. Renaming it breaks buttons already sent. */
   id: string;
+  /**
+   * Validates the data that `make()` or `open()` saves for `run`. Works with Zod, Valibot, ArkType
+   * and any other Standard Schema library.
+   */
   state?: Schema;
+  /** Checks that run in order before `run`, after the module's guards. */
   guards?: Guards;
+  /**
+   * Use `"once"` to delete an instance before `run`, so only the first click counts. It stays
+   * deleted if `run` fails.
+   *
+   * @defaultValue "many"
+   */
   consume?: ComponentConsume;
+  /**
+   * How long an instance works after it's created.
+   *
+   * @defaultValue "24h"
+   */
   lifetime?: ComponentLifetime;
+  /**
+   * Acknowledges the interaction before guards and `run`, for work that takes over three seconds.
+   *
+   * @defaultValue false
+   */
   defer?: boolean;
+  /**
+   * Edits the message that has the button or select menu instead of replying. Can't be combined
+   * with `ephemeral`.
+   *
+   * @defaultValue false
+   */
   update?: boolean;
+  /**
+   * Shows replies only to the user who clicked.
+   *
+   * @defaultValue false
+   */
   ephemeral?: boolean;
 }
 
+/** Options for {@link button}. */
 export interface ButtonConfig<
   Schema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
 > extends CommonComponentConfig<Schema, Guards> {
+  /**
+   * Returns the reply when a guard or `run` throws. If it returns nothing, the module's `onError`
+   * runs.
+   */
   onError?: ComponentErrorHandler<Schema, ButtonInteraction>;
+  /** Handles a click and returns the reply. */
   run(
     context: ComponentContext<Schema, Guards, ButtonInteraction>,
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
+/** A button. Create one with {@link button}. */
 export interface ButtonDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -175,9 +247,34 @@ export interface ButtonDefinition<
   readonly componentKind: "button";
   readonly onError?: ComponentErrorHandler<Schema, ButtonInteraction>;
   readonly run: ButtonConfig<Schema, Guards>["run"];
+  /**
+   * Creates a button outside a handler, or for someone else.
+   *
+   * @param options - The label, style, state, and `ownerId` or `shared: true`.
+   * @returns The button, for an action row.
+   */
   make(options: DirectButtonMakeOptions<Schema>): Promise<APIButtonComponentWithCustomId>;
 }
 
+/**
+ * Defines a button. Register it in a module's `components`, then create one with `make()`.
+ *
+ * @param config - The button's ID, settings and click handler.
+ * @returns The definition.
+ *
+ * @example
+ * ```ts
+ * const approve = button({
+ *   id: "approve",
+ *   state: z.object({ request: z.string() }),
+ *   update: true,
+ *   run: ({ state }) => ({ content: `Approved ${state.request}.`, components: [] }),
+ * });
+ *
+ * // In a handler:
+ * await make(approve, { label: "Approve", state: { request: "PTO" } });
+ * ```
+ */
 export function button<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -193,18 +290,41 @@ export function button<
   return definition;
 }
 
+/** Settings for one select menu. */
 export interface SelectMakeOptions {
+  /** The text shown before anything is picked, up to 150 characters. */
   placeholder?: string;
+  /**
+   * The fewest items the user has to pick.
+   *
+   * @defaultValue 1
+   */
   minValues?: number;
+  /**
+   * The most items the user can pick, up to 25.
+   *
+   * @defaultValue 1
+   */
   maxValues?: number;
+  /**
+   * Shows the menu greyed out.
+   *
+   * @defaultValue false
+   */
   disabled?: boolean;
 }
 
+/** An item in a string select menu. */
 export interface StringSelectChoice {
+  /** The text the user sees, up to 100 characters. */
   label: string;
+  /** The value the handler receives, up to 100 characters. */
   value: string;
+  /** Smaller text under the label, up to 100 characters. */
   description?: string;
+  /** A Unicode emoji shown before the label. */
   emoji?: string;
+  /** Picks the item when the menu first shows. */
   default?: boolean;
 }
 
@@ -212,19 +332,30 @@ export type DirectStringSelectMakeOptions<Schema extends StandardSchemaV1 | unde
   BoundStringSelectMakeOptions<Schema> & DirectOwnership;
 
 export type BoundStringSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  SelectMakeOptions & ComponentStateInput<Schema> & { options: readonly StringSelectChoice[] };
+  SelectMakeOptions &
+    ComponentStateInput<Schema> & {
+      /** The menu's 1 to 25 items. */
+      options: readonly StringSelectChoice[];
+    };
 
+/** Options for {@link stringSelect}. */
 export interface StringSelectConfig<
   ValueSchema extends StandardSchemaV1,
   StateSchema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
 > extends CommonComponentConfig<StateSchema, Guards> {
+  /** Validates each picked value. */
   value: ValueSchema;
+  /**
+   * Returns the reply when a guard or `run` throws. If it returns nothing, the module's `onError`
+   * runs.
+   */
   onError?: ComponentErrorHandler<
     StateSchema,
     StringSelectMenuInteraction,
     { values: SchemaOutput<ValueSchema>[] }
   >;
+  /** Handles a selection and returns the reply. `values` has the validated values. */
   run(
     context: ComponentContext<
       StateSchema,
@@ -235,6 +366,7 @@ export interface StringSelectConfig<
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
+/** A menu of your own items. Create one with {@link stringSelect}. */
 export interface StringSelectDefinition<
   ValueSchema extends StandardSchemaV1 = StandardSchemaV1,
   StateSchema extends StandardSchemaV1 | undefined = undefined,
@@ -244,9 +376,38 @@ export interface StringSelectDefinition<
   readonly value: ValueSchema;
   readonly onError?: StringSelectConfig<ValueSchema, StateSchema, Guards>["onError"];
   readonly run: StringSelectConfig<ValueSchema, StateSchema, Guards>["run"];
+  /**
+   * Creates a menu outside a handler, or for someone else.
+   *
+   * @param options - The items, state, and `ownerId` or `shared: true`.
+   * @returns The menu, for an action row.
+   */
   make(options: DirectStringSelectMakeOptions<StateSchema>): Promise<APIStringSelectComponent>;
 }
 
+/**
+ * Defines a select menu of your own items, which you pass to `make()`.
+ *
+ * @param config - The menu's ID, settings and handler. `value` validates each picked value.
+ * @returns The definition.
+ *
+ * @example
+ * ```ts
+ * const pickPlan = stringSelect({
+ *   id: "pick-plan",
+ *   value: z.enum(["free", "pro"]),
+ *   run: ({ values }) => `You picked ${values[0]}.`,
+ * });
+ *
+ * // In a handler:
+ * await make(pickPlan, {
+ *   options: [
+ *     { label: "Free", value: "free" },
+ *     { label: "Pro", value: "pro" },
+ *   ],
+ * });
+ * ```
+ */
 export function stringSelect<
   ValueSchema extends StandardSchemaV1,
   StateSchema extends StandardSchemaV1 | undefined = undefined,
@@ -271,7 +432,12 @@ interface NativeSelectConfig<
   Interaction,
   Value,
 > extends CommonComponentConfig<Schema, Guards> {
+  /**
+   * Returns the reply when a guard or `run` throws. If it returns nothing, the module's `onError`
+   * runs.
+   */
   onError?: ComponentErrorHandler<Schema, Interaction, { values: Value[] }>;
+  /** Handles a selection and returns the reply. `values` has the picked items. */
   run(
     context: ComponentContext<Schema, Guards, Interaction, { values: Value[] }>,
   ): ComponentResponse | Promise<ComponentResponse>;
@@ -294,9 +460,16 @@ interface NativeSelectDefinition<
   readonly componentKind: Kind;
   readonly onError?: NativeSelectConfig<Schema, Guards, Interaction, Value>["onError"];
   readonly run: NativeSelectConfig<Schema, Guards, Interaction, Value>["run"];
+  /**
+   * Creates a menu outside a handler, or for someone else.
+   *
+   * @param options - The state, and `ownerId` or `shared: true`.
+   * @returns The menu, for an action row.
+   */
   make(options: DirectNativeSelectMakeOptions<Schema>): Promise<Data>;
 }
 
+/** A menu of users. Create one with {@link userSelect}. */
 export type UserSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -309,8 +482,10 @@ export type UserSelectDefinition<
   APIUserSelectComponent
 >;
 
+/** A server member if the bot is in the server, otherwise a user. */
 export type UserSelectValue = User | GuildMember;
 
+/** A menu of roles. Create one with {@link roleSelect}. */
 export type RoleSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -323,8 +498,10 @@ export type RoleSelectDefinition<
   APIRoleSelectComponent
 >;
 
+/** A picked role. */
 export type RoleSelectValue = NonNullable<ReturnType<RoleSelectMenuInteraction["roles"]["get"]>>;
 
+/** A menu of channels. Create one with {@link channelSelect}. */
 export type ChannelSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -337,9 +514,11 @@ export type ChannelSelectDefinition<
   APIChannelSelectComponent
 > & { channelTypes?: readonly ChannelType[] };
 
+/** A picked channel. */
 export type ChannelSelectValue =
   ChannelSelectMenuInteraction["channels"] extends ReadonlyMap<string, infer Value> ? Value : never;
 
+/** A menu of users and roles. Create one with {@link mentionableSelect}. */
 export type MentionableSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -352,11 +531,18 @@ export type MentionableSelectDefinition<
   APIMentionableSelectComponent
 >;
 
+/** A picked member, user or role. */
 export type MentionableSelectValue =
   | User
   | GuildMember
   | NonNullable<ReturnType<MentionableSelectMenuInteraction["roles"]["get"]>>;
 
+/**
+ * Defines a menu of the server's users.
+ *
+ * @param config - The menu's ID, settings and handler. `values` has Discord.js members or users.
+ * @returns The definition.
+ */
 export function userSelect<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -378,6 +564,12 @@ export function userSelect<
   return definition;
 }
 
+/**
+ * Defines a menu of the server's roles.
+ *
+ * @param config - The menu's ID, settings and handler. `values` has Discord.js roles.
+ * @returns The definition.
+ */
 export function roleSelect<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -399,6 +591,21 @@ export function roleSelect<
   return definition;
 }
 
+/**
+ * Defines a menu of the server's channels.
+ *
+ * @param config - The menu's ID, settings and handler. `channelTypes` limits which channels show.
+ * @returns The definition.
+ *
+ * @example
+ * ```ts
+ * const pickChannel = channelSelect({
+ *   id: "pick-channel",
+ *   channelTypes: [ChannelType.GuildText],
+ *   run: ({ values }) => `You picked <#${values[0]!.id}>.`,
+ * });
+ * ```
+ */
 export function channelSelect<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -423,6 +630,12 @@ export function channelSelect<
   return definition;
 }
 
+/**
+ * Defines a menu of the server's users and roles.
+ *
+ * @param config - The menu's ID, settings and handler. `values` has members, users and roles.
+ * @returns The definition.
+ */
 export function mentionableSelect<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -449,14 +662,22 @@ export function mentionableSelect<
   return definition;
 }
 
+/** Options for {@link modal}. */
 export interface ModalConfig<
   Schema extends StandardSchemaV1 | undefined,
   Fields extends FieldMap,
   Guards extends readonly AnyGuard[] | undefined,
 > extends CommonComponentConfig<Schema, Guards> {
+  /** The modal's title, up to 45 characters. */
   title: string;
+  /** One to five text inputs. Each key names the value in `run`'s `fields`. */
   fields: Fields;
+  /**
+   * Returns the reply when a guard or `run` throws. If it returns nothing, the module's `onError`
+   * runs.
+   */
   onError?: ComponentErrorHandler<Schema, ModalSubmitInteraction, { fields: InferFields<Fields> }>;
+  /** Handles a submission and returns the reply. `fields` has the submitted text. */
   run(
     context: ComponentContext<
       Schema,
@@ -467,6 +688,7 @@ export interface ModalConfig<
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
+/** A modal. Create one with {@link modal}. */
 export interface ModalDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Fields extends FieldMap = FieldMap,
@@ -477,11 +699,36 @@ export interface ModalDefinition<
   readonly fields: Fields;
   readonly onError?: ModalConfig<Schema, Fields, Guards>["onError"];
   readonly run: ModalConfig<Schema, Fields, Guards>["run"];
+  /**
+   * Creates a modal outside a handler. Show it with `interaction.showModal()`.
+   *
+   * @param options - The state, and `ownerId` or `shared: true`.
+   * @returns The modal.
+   */
   open(
     options: ComponentStateInput<Schema> & DirectOwnership,
   ): Promise<APIModalInteractionResponseCallbackData>;
 }
 
+/**
+ * Defines a modal. Register it in a module's `components`, then return `open()` from a handler.
+ *
+ * @param config - The modal's ID, title, text inputs and submission handler.
+ * @returns The definition.
+ *
+ * @example
+ * ```ts
+ * const feedback = modal({
+ *   id: "feedback",
+ *   title: "Share feedback",
+ *   fields: { details: field.paragraph("What happened?") },
+ *   run: ({ fields }) => ephemeral(`Thanks! You wrote: ${fields.details}`),
+ * });
+ *
+ * // In a command, button or select menu:
+ * return open(feedback);
+ * ```
+ */
 export function modal<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Fields extends FieldMap = FieldMap,
@@ -498,6 +745,7 @@ export function modal<
   return definition;
 }
 
+/** Any button, select menu or modal. */
 export type AnyComponentDefinition =
   | ButtonDefinition<any, any>
   | StringSelectDefinition<any, any, any>
@@ -515,18 +763,34 @@ export interface ComponentOpener<Options extends object, Result> {
   open(options: Options & DirectOwnership): Promise<Result>;
 }
 
-/** Lets a call omit its options when none are required. */
+/** Lets a call leave out its options if none are required. */
 export type OptionalArguments<Options extends object> =
   Record<never, never> extends Options ? [options?: Options] : [options: Options];
 
+/** Creates a button or select menu for the user of the current interaction. */
 export interface BoundMake {
+  /**
+   * Creates a button or select menu that only this user can use.
+   *
+   * @param definition - The component's definition, registered in a module's `components`.
+   * @param options - How it looks, and its state if it has a schema.
+   * @returns The component, for an action row.
+   */
   <Options extends object, Result>(
     definition: ComponentMaker<Options, Result>,
     ...options: OptionalArguments<NoInfer<Options>>
   ): Promise<Result>;
 }
 
+/** Creates a modal for the user of the current interaction. */
 export interface BoundOpen {
+  /**
+   * Creates a modal that only this user can submit. Return it to show it.
+   *
+   * @param definition - The modal's definition, registered in a module's `components`.
+   * @param options - Its state, if it has a schema.
+   * @returns The modal.
+   */
   <Options extends object, Result>(
     definition: ComponentOpener<Options, Result>,
     ...options: OptionalArguments<NoInfer<Options>>

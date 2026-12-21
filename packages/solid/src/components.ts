@@ -38,33 +38,46 @@ import {
   type Scope,
 } from "./node.js";
 
+/** Props for {@link Message}. */
 export interface MessageProps extends ChildrenProps {
-  /** Files to upload. Show them with `File`, or in a `Gallery` with `attachment://` URLs. */
+  /** Files to upload. Show them with {@link File}, or in a {@link Gallery}. */
   files?: InteractionReplyOptions["files"];
   /**
-   * Who the message may notify.
+   * Who the message can notify.
    *
-   * @defaultValue `{ parse: [] }`, so mentions don't notify anyone.
+   * @defaultValue Nobody.
    */
   allowedMentions?: InteractionReplyOptions["allowedMentions"];
 }
 
 /**
- * Sets message-wide options. A view only needs it for `files` or `allowedMentions`; otherwise it
- * can return its components directly. It must be the only top-level element.
+ * Wraps a message to upload files or allow mentions. Other messages don't need it.
+ *
+ * @example
+ * ```tsx
+ * <Message files={[{ attachment: report, name: "report.txt" }]}>
+ *   <File url="attachment://report.txt" />
+ * </Message>
+ * ```
  */
 export function Message(props: MessageProps): Element {
   return element("Message", props, { message: props });
 }
 
+/** Props for {@link Container}. */
 export interface ContainerProps extends ChildrenProps {
-  /** The border color. */
+  /** The color of the left border. */
   accentColor?: Color;
+  /**
+   * Blurs the container until someone clicks it.
+   *
+   * @defaultValue false
+   */
   spoiler?: boolean;
 }
 
 /**
- * Groups up to 10 components in a box. Text directly inside it becomes a text display.
+ * Groups up to 10 components in a box.
  *
  * @example
  * ```tsx
@@ -85,18 +98,19 @@ export function Container(props: ContainerProps): Element {
   });
 }
 
-/** A block of Markdown text, up to 4,000 characters. */
+/** A block of text, up to 4,000 characters. */
 export function Text(props: ChildrenProps): Element {
   return element("Text", props, { component: (node) => text(markdown(node)) });
 }
 
+/** Props for {@link Section}. */
 export interface SectionProps extends ChildrenProps {
-  /** A `Thumbnail` or `Button` beside the text. */
+  /** The {@link Thumbnail} or {@link Button} next to the text. */
   accessory: Element;
 }
 
 /**
- * Up to three texts beside a thumbnail or button.
+ * Text next to a thumbnail or button.
  *
  * @example
  * ```tsx
@@ -122,10 +136,19 @@ export function Section(props: SectionProps): Element {
   });
 }
 
+/** Props for {@link Divider}. */
 export interface DividerProps {
-  /** @defaultValue "small" */
+  /**
+   * The space around the divider.
+   *
+   * @defaultValue "small"
+   */
   spacing?: "small" | "large";
-  /** Draw a line. Without one, the divider only adds space. @defaultValue true */
+  /**
+   * Draws a line. Without one, the divider is only space.
+   *
+   * @defaultValue true
+   */
   line?: boolean;
 }
 
@@ -142,15 +165,21 @@ export function Divider(props: DividerProps): Element {
 
 const mediaProtocols = ["http:", "https:", "attachment:"];
 
+/** Props for {@link Thumbnail} and {@link Media}. */
 export interface MediaProps {
-  /** An image URL, or `attachment://` and the name of an uploaded file. */
+  /** The image's URL, or `attachment://` and the name of an uploaded file. */
   url: string;
   /** Alt text, up to 1,024 characters. */
   description?: string;
+  /**
+   * Blurs the image until someone clicks it.
+   *
+   * @defaultValue false
+   */
   spoiler?: boolean;
 }
 
-/** A small image, for a section's accessory. */
+/** A small image for a {@link Section}. */
 export function Thumbnail(props: MediaProps): Element {
   return element("Thumbnail", props, {
     component: (node) =>
@@ -183,7 +212,7 @@ export function Gallery(props: ChildrenProps): Element {
   });
 }
 
-/** An image in a `Gallery`. */
+/** An image in a {@link Gallery}. */
 export function Media(props: MediaProps): Element {
   return element("Media", props, {
     media: (node) =>
@@ -194,9 +223,15 @@ export function Media(props: MediaProps): Element {
   });
 }
 
+/** Props for {@link File}. */
 export interface FileProps {
-  /** `attachment://` and the name of a file in the message's `files`. */
+  /** `attachment://` and the name of a file in the {@link Message}'s `files`. */
   url: string;
+  /**
+   * Hides the file until someone clicks it.
+   *
+   * @defaultValue false
+   */
   spoiler?: boolean;
 }
 
@@ -207,7 +242,7 @@ export function File(props: FileProps): Element {
   });
 }
 
-/** A row of up to five buttons, or one select menu. */
+/** Puts up to five buttons in a row. A control outside a `Row` gets its own. */
 export function Row(props: ChildrenProps): Element {
   return element("Row", props, {
     component: (node, scope) =>
@@ -221,23 +256,36 @@ export function Row(props: ChildrenProps): Element {
 }
 
 interface ButtonBase extends ChildrenProps {
+  /** A Unicode emoji or Discord's emoji object, shown before the label. */
   emoji?: string | APIMessageComponentEmoji;
+  /**
+   * Shows the button greyed out.
+   *
+   * @defaultValue false
+   */
   disabled?: boolean;
 }
 
 interface ActionButtonProps extends ButtonBase {
   href?: never;
+  /** Handles a click. */
   onClick: ActionHandler;
-  /** @defaultValue "primary" */
+  /**
+   * The button's color.
+   *
+   * @defaultValue "primary"
+   */
   style?: "primary" | "secondary" | "success" | "danger";
 }
 
 interface LinkButtonProps extends ButtonBase {
+  /** The page to open. */
   href: string;
   onClick?: never;
   style?: never;
 }
 
+/** Props for {@link Button}: `onClick` or `href`. */
 export type ButtonProps = ActionButtonProps | LinkButtonProps;
 
 function toEmoji(emoji: string | APIMessageComponentEmoji | undefined) {
@@ -246,8 +294,7 @@ function toEmoji(emoji: string | APIMessageComponentEmoji | undefined) {
 }
 
 /**
- * A button. With `onClick`, it runs the handler and updates the view. With `href`, it opens a
- * link. A single button gets its own row. Use `Row` to group buttons.
+ * A button that runs `onClick` or opens `href`. Its children are the label.
  *
  * @example
  * ```tsx
@@ -290,13 +337,27 @@ export function Button(props: ButtonProps): Element {
 }
 
 interface SelectBase {
-  /** Runs with the chosen values. */
+  /** Handles a selection. `values` has what the user picked. */
   onChange: ActionHandler;
+  /** The text shown before anything is picked, up to 150 characters. */
   placeholder?: string;
-  /** @defaultValue 1 */
+  /**
+   * The fewest items the user has to pick.
+   *
+   * @defaultValue 1
+   */
   minValues?: number;
-  /** @defaultValue 1 */
+  /**
+   * The most items the user can pick, up to 25.
+   *
+   * @defaultValue 1
+   */
   maxValues?: number;
+  /**
+   * Shows the menu greyed out.
+   *
+   * @defaultValue false
+   */
   disabled?: boolean;
 }
 
@@ -345,14 +406,15 @@ function select<Type extends SelectType>(
   };
 }
 
+/** Props for {@link Select}. */
 export interface SelectProps extends SelectBase, ChildrenProps {}
 
 /**
- * A menu of up to 25 `Option`s. `onChange` receives the chosen values.
+ * A menu of up to 25 {@link Option}s.
  *
  * @example
  * ```tsx
- * <Select placeholder="Pick a plan" onChange={({ values }) => setPlan(values[0])}>
+ * <Select placeholder="Pick a plan" onChange={({ values }) => setPlan(values[0]!)}>
  *   <Option value="free">Free</Option>
  *   <Option value="pro" description="Renews monthly">Pro</Option>
  * </Select>
@@ -375,11 +437,19 @@ export function Select(props: SelectProps): Element {
   });
 }
 
+/** Props for {@link Option}. */
 export interface OptionProps extends ChildrenProps {
+  /** The value `onChange` receives, up to 100 characters. */
   value: string;
+  /** Smaller text under the label, up to 100 characters. */
   description?: string;
+  /** A Unicode emoji or Discord's emoji object, shown before the label. */
   emoji?: string | APIMessageComponentEmoji;
-  /** Selected when the menu first shows. */
+  /**
+   * Picks the option when the menu first shows.
+   *
+   * @defaultValue false
+   */
   default?: boolean;
 }
 
@@ -397,38 +467,43 @@ function optionOf(node: Node, props: OptionProps): APISelectMenuOption {
   return option;
 }
 
-/** A choice in a `Select`. Its children are the label. */
+/** An item in a {@link Select}. Its children are the label. */
 export function Option(props: OptionProps): Element {
   return element("Option", props, { option: (node) => optionOf(node, props) });
 }
 
-/** A menu of the server's members. `onChange` receives user IDs. */
+/** A menu of the server's users. `values` has their IDs. */
 export function UserSelect(props: SelectBase): Element {
   return element("UserSelect", props, {
     component: (node, scope) => select(node, scope, ComponentType.UserSelect, props),
   });
 }
 
-/** A menu of the server's roles. `onChange` receives role IDs. */
+/** A menu of the server's roles. `values` has their IDs. */
 export function RoleSelect(props: SelectBase): Element {
   return element("RoleSelect", props, {
     component: (node, scope) => select(node, scope, ComponentType.RoleSelect, props),
   });
 }
 
-/** A menu of members and roles. `onChange` receives their IDs. */
+/** A menu of the server's users and roles. `values` has their IDs. */
 export function MentionableSelect(props: SelectBase): Element {
   return element("MentionableSelect", props, {
     component: (node, scope) => select(node, scope, ComponentType.MentionableSelect, props),
   });
 }
 
+/** Props for {@link ChannelSelect}. */
 export interface ChannelSelectProps extends SelectBase {
-  /** The channel types to offer. */
+  /**
+   * The channel types to offer.
+   *
+   * @defaultValue Every type.
+   */
   channelTypes?: ChannelType[];
 }
 
-/** A menu of the server's channels. `onChange` receives channel IDs. */
+/** A menu of the server's channels. `values` has their IDs. */
 export function ChannelSelect(props: ChannelSelectProps): Element {
   return element("ChannelSelect", props, {
     component: (node, scope) => ({

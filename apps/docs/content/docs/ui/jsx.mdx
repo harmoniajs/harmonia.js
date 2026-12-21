@@ -1,0 +1,92 @@
+---
+title: JSX components
+description: Every component you can use in a Solid view.
+---
+
+```tsx
+import { Bold, Button, Container, Divider, Option, Select, Text } from "@harmonia.js/solid";
+import { createSignal } from "solid-js";
+
+function Plans() {
+  const [plan, setPlan] = createSignal("free");
+  return (
+    <Container accentColor="#5865f2">
+      <Text>
+        <Bold>Plan:</Bold> {plan()}
+      </Text>
+      <Divider />
+      <Select onChange={({ values }) => setPlan(values[0]!)}>
+        <Option value="free">Free</Option>
+        <Option value="pro">Pro</Option>
+      </Select>
+      <Button href="https://example.com/plans">Compare plans</Button>
+    </Container>
+  );
+}
+```
+
+Text can go straight into a message or `Container`. Use `Text` to keep two blocks apart.
+
+## Layout
+
+| Component     | What it is                                                                    | Props                      |
+| ------------- | ----------------------------------------------------------------------------- | -------------------------- |
+| `<Text>`      | A block of text                                                               |                            |
+| `<Container>` | A box with up to 10 components                                                | `accentColor`, `spoiler`   |
+| `<Section>`   | Up to three texts next to a thumbnail or button                               | `accessory`                |
+| `<Divider>`   | A line, or only space with `line={false}`                                     | `line`, `spacing`          |
+| `<Row>`       | Up to five buttons side by side                                               |                            |
+| `<Message>`   | The whole message. Only needed for [files and mentions](#files-and-mentions). | `files`, `allowedMentions` |
+
+## Controls
+
+| Component                                             | What it is                                   | Props                                                           |
+| ----------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------- |
+| `<Button>`                                            | A button that runs `onClick` or opens `href` | `onClick` or `href`, `style`, `emoji`, `disabled`               |
+| `<Select>`                                            | A menu of `<Option>`s                        | `onChange`, `placeholder`, `minValues`, `maxValues`, `disabled` |
+| `<Option>`                                            | An item in a `<Select>`                      | `value`, `description`, `emoji`, `default`                      |
+| `<UserSelect>`, `<RoleSelect>`, `<MentionableSelect>` | A menu that Discord fills in                 | Same as `<Select>`                                              |
+| `<ChannelSelect>`                                     | A menu of channels                           | Same as `<Select>`, and `channelTypes`                          |
+
+`onChange` gets the picked values in `values`. In the menus that Discord fills in, they're IDs.
+
+A control that isn't in a `<Row>` gets a row to itself.
+
+## Images and files
+
+| Component     | What it is                           | Props                           |
+| ------------- | ------------------------------------ | ------------------------------- |
+| `<Gallery>`   | Up to 10 `<Media>` images in a grid  |                                 |
+| `<Media>`     | An image in a `<Gallery>`            | `url`, `description`, `spoiler` |
+| `<Thumbnail>` | A small image for a `<Section>`      | `url`, `description`, `spoiler` |
+| `<File>`      | A file you uploaded with the message | `url`, `spoiler`                |
+
+## Formatting
+
+| Component                                                                     | What it is                                                              |
+| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `<Bold>`, `<Italic>`, `<Underline>`, `<Strikethrough>`, `<Spoiler>`, `<Code>` | Styled text                                                             |
+| `<Link href="…">`                                                             | A link in text                                                          |
+| `<Heading level={1}>`, `<Subtext>`                                            | Large text in three sizes, or small grey text                           |
+| `<Quote>`, `<CodeBlock language="ts">`                                        | A quote or code block                                                   |
+| `<List>`, `<ListItem>`                                                        | A list, numbered with `ordered`                                         |
+| `<Mention user={id}>`                                                         | A user, `role` or `channel`                                             |
+| `<Emoji name="…">`                                                            | An emoji. Custom ones need an `id`.                                     |
+| `<Timestamp value={date}>`                                                    | A date in each reader's time zone. Set `format` to change how it looks. |
+| `<Literal>`                                                                   | Text with its Markdown escaped                                          |
+| `<Br />`                                                                      | A line break                                                            |
+
+Put text that a user typed in `<Literal>`, or their `*asterisks*` will turn into formatting.
+
+## Files and mentions
+
+Wrap everything in `<Message>` to upload files or let mentions notify people. They don't by default.
+
+```tsx
+<Message files={[{ attachment: report, name: "report.txt" }]} allowedMentions={{ users: [userId] }}>
+  <Section accessory={<Thumbnail url={avatarUrl} />}>
+    A report for <Mention user={userId} />
+  </Section>
+  <File url="attachment://report.txt" />
+</Message>
+```

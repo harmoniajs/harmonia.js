@@ -1,95 +1,40 @@
 ---
-title: Handler context
-description: Read interaction data, command options, component state, and guard values.
+title: What handlers receive
+description: Everything available in run, guards and error handlers.
 ---
 
-Harmonia passes an object to each handler. This object contains the Discord.js interaction and the values your handler needs.
-
-## Read handler values
-
-Every command and component handler receives:
-
-| Property      | What it provides                                                      |
-| ------------- | --------------------------------------------------------------------- |
-| `interaction` | The Discord.js interaction for that command or component              |
-| `make`        | A function that creates a button or select menu for the current user  |
-| `open`        | A function that creates a modal for the current user                  |
-| `mount`       | A function that sends a reactive view and returns its instance handle |
-
-Other properties depend on what the handler handles:
-
-| Handler                 | Additional properties                                                     |
-| ----------------------- | ------------------------------------------------------------------------- |
-| Slash command           | `options`: Command option values                                          |
-| User or message command | `target`: The selected user or message                                    |
-| Component               | `state`: Stored data, or `undefined` if the component has no state schema |
-| Select menu             | `values`: The selected values                                             |
-| Modal                   | `fields`: The submitted text                                              |
-
-Select-menu and modal handlers also receive `state`.
-
-Pass a view response to `mount()` to get a handle. See [Solid views](../ui/solid#update-a-view-from-other-code) for an example.
-
-[Guards](../guards) can add values to the handler object. For example, a guard that returns `allow({ guild })` adds a `guild` property.
-
-## Use the context object
-
-You can read properties from the complete object:
-
-```ts title="modules/echo.ts"
-import { command, defineModule, option } from "harmonia.js";
-
-const echo = command({
-  name: "echo",
-  description: "Repeat your text",
-  options: {
-    query: option.string("Text to repeat"),
-  },
-  run(ctx) {
-    return {
-      content: `${ctx.interaction.user.username}: ${ctx.options.query}`,
-      allowedMentions: { parse: [] },
-    };
-  },
-});
-
-export default defineModule({
-  name: "echo",
-  commands: [echo],
-});
-```
-
-Add this module to your [Harmonia application](../application) and [deploy its command](../deployment). Run `/echo` with some text to try it.
-
-To read only the properties you need, replace `echo`'s `run` method with:
+Every `run` gets one object. Take what you need from it:
 
 ```ts
-run({ interaction, options }) {
-  return {
-    content: `${interaction.user.username}: ${options.query}`,
-    allowedMentions: { parse: [] },
-  };
-}
+run: ({ interaction, options }) => `${interaction.user.displayName} said ${options.text}`,
 ```
 
-TypeScript infers the same types in both versions.
+These are always there:
 
-## Read autocomplete values
+| Name          | What it is                                                                            |
+| ------------- | ------------------------------------------------------------------------------------- |
+| `interaction` | The Discord.js interaction.                                                           |
+| `make()`      | Creates a [button](../components) or [select menu](../select-menus).                  |
+| `open()`      | Creates a [modal](../modals). Return it to show it.                                   |
+| `mount()`     | Sends a [Solid view](../ui/durable#update-it-from-other-code) and returns its handle. |
 
-Autocomplete handlers receive:
+The rest depends on the handler:
 
-- `interaction`: The Discord.js autocomplete interaction.
-- `value`: What the user has entered in the option they are editing.
-- `options`: The option values Discord has sent so far. Some values might be missing.
+| Handler                      | Also gets                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------- |
+| Slash command                | [`options`](../options)                                                               |
+| User or message command      | `target`, the user or message that was picked                                         |
+| Button, select menu or modal | `state`, its [saved data](../component-state)                                         |
+| Select menu                  | `values`, what was picked                                                             |
+| Modal                        | `fields`, what was typed                                                              |
+| Autocomplete                 | `value`, what's typed so far, and `options`, without `make()` and the other functions |
 
-See [options and autocomplete](../options#add-autocomplete) for a complete example.
+[Guards](../guards) can add their own values.
 
-## Read error-handler values
+## In `onError`
 
-A command or component's `onError` receives `error` and the values prepared for that handler. It does not receive values added by guards.
+A command's or component's `onError` gets the same object as its `run`, plus `error`. Values from guards aren't there, because the guard might be what failed.
 
-Module and application error handlers receive `error`, `interaction`, and `module`. They do not receive command options, component state, or guard values.
+The `onError` of a module or app only gets `error`, `interaction` and `module`.
 
-`error` is always an `Error`. If something else is thrown, such as a string, Harmonia wraps it in an `Error` and keeps the original value as `cause`.
-
-See [responses](../responses#handle-errors) for when these handlers run and how to respond.
+`error` is always an `Error`. If something else was thrown, it's in `error.cause`.

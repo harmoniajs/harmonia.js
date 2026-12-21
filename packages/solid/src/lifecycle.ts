@@ -1,4 +1,4 @@
-/** Milliseconds, or a number followed by `s`, `m`, `h` or `d`, such as `"10m"`. */
+/** Milliseconds, or a duration such as `"30s"`, `"10m"`, `"2h"` or `"1d"`. */
 export type Duration = number | `${number}${"s" | "m" | "h" | "d"}`;
 
 const units = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };

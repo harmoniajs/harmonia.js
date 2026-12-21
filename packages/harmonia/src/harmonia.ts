@@ -130,14 +130,35 @@ type RuntimeAutocompleteHandler = (
   context: RuntimeAutocompleteContext,
 ) => readonly AutocompleteChoice[] | Promise<readonly AutocompleteChoice[]>;
 
+/** Options for {@link Harmonia}. */
 export interface HarmoniaConfig {
+  /** The commands, components and views to register. */
   modules: readonly HarmoniaModule[];
+  /** Where components and views are saved. */
   state: StateStore;
+  /**
+   * Creates the loggers.
+   *
+   * @defaultValue Prints one line per error to the console, without the error itself.
+   */
   logger?: LoggerFactory;
+  /** Handles errors that no command, component or module handled. */
   onError?: InteractionErrorHandler;
 }
 
+/**
+ * Runs commands, components and views on a Discord.js client.
+ *
+ * @example
+ * ```ts
+ * const app = new Harmonia({ modules: [greetings], state: createMemoryStore() });
+ *
+ * const detach = await app.attach(client);
+ * await client.login(process.env.DISCORD_TOKEN);
+ * ```
+ */
 export class Harmonia {
+  /** The registered modules. */
   readonly modules: readonly HarmoniaModule[];
 
   private readonly state: StateStore;
@@ -150,7 +171,16 @@ export class Harmonia {
   private readonly runtimes = new Map<Integration, IntegrationRuntime>();
   private readonly viewDefinitions = new Map<string, ViewDefinition>();
 
+  /** Finds durable views from outside their handlers. */
   readonly views = {
+    /**
+     * Finds a durable view, such as to update it when an order ships.
+     *
+     * @param definition - The view's definition, registered in a module's `views`.
+     * @param id - The `id` of the handle that `mount()` returned.
+     * @returns The view's handle, or `undefined` if the view has ended or expired.
+     * @throws Error if the app isn't attached or the definition isn't registered.
+     */
     get: async <Definition extends ViewDefinition>(
       definition: Definition,
       id: string,
@@ -172,10 +202,24 @@ export class Harmonia {
     this.register();
   }
 
+  /**
+   * Converts the commands to Discord's format, for a custom deployment script.
+   *
+   * @returns The commands' JSON.
+   * @throws Error if there are more than 100 commands.
+   */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[] {
     return this.commands.serialize(serializeCommand);
   }
 
+  /**
+   * Starts handling a client's interactions and runs each module's `setup`. This doesn't log in or
+   * publish commands.
+   *
+   * @param client - The Discord.js client.
+   * @returns A function that stops handling interactions and cleans up the modules.
+   * @throws Error if the app is already attached.
+   */
   async attach(client: Client): Promise<() => Promise<void>> {
     if (this.attached) throw new Error("This Harmonia instance is already attached");
     this.attached = true;
@@ -227,6 +271,14 @@ export class Harmonia {
     };
   }
 
+  /**
+   * Saves a component and returns its custom ID. Use a definition's `make()` or `open()` instead.
+   *
+   * @param definition - The registered component.
+   * @param stateInput - The state to save, if the component has a schema.
+   * @param ownership - Who can use the component.
+   * @returns The custom ID.
+   */
   async mint<
     Schema extends StandardSchemaV1 | undefined,
     Guards extends readonly AnyGuard[] | undefined,

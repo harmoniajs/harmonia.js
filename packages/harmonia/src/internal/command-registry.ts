@@ -5,7 +5,18 @@ import type {
 } from "discord-api-types/v10";
 
 export interface CommandAvailability {
+  /**
+   * Where the app must be installed for the command to appear. Subcommands can't set this.
+   *
+   * @defaultValue The app's installation settings in the developer portal.
+   */
   readonly integrationTypes?: readonly ApplicationIntegrationType[];
+  /**
+   * Where the command can be used: servers, DMs with the bot, or other DMs. Subcommands can't set
+   * this.
+   *
+   * @defaultValue Everywhere the app's installation allows.
+   */
   readonly contexts?: readonly InteractionContextType[];
 }
 

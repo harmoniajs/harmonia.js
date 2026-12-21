@@ -1,845 +1,96 @@
 ---
 title: API reference
-description: Function arguments, configuration options, return values, and defaults.
+description: Every export, by import path.
 ---
 
-## Application
-
-### `createHandler(config)`
-
-Import `createHandler` from `harmonia.js/http`. The execution context must provide `waitUntil(promise)`, which keeps deferred work running after the response. See [Receive interactions over HTTP](../http).
-
-| Property     | Required                  | Description                                                                                                                             |
-| ------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `publicKey`  | Yes                       | Discord's hex public key or a function that reads it from `env`.                                                                        |
-| `commands`   | No                        | Commands from `messageCommand()`, `userCommand()`, or `command()`.                                                                      |
-| `components` | No                        | Buttons, select menus and modals.                                                                                                       |
-| `views`      | No                        | Durable view definitions.                                                                                                               |
-| `guards`     | No                        | Guards that run before every command and component, including those in modules.                                                         |
-| `modules`    | No                        | Modules from `defineModule()`.                                                                                                          |
-| `state`      | With components and views | A [`StateStore`](#statestore), or a function that creates one from `env`. Views need its `compareAndSet()` unless `resident` is set.    |
-| `token`      | No                        | The bot token, or a function that reads it from `env`. Used to edit views outside an interaction.                                       |
-| `schedule`   | No                        | Receives `(id, deadline, env)` when a view's idle deadline moves. Arrange a call to `views.wake(env, id)` at `deadline`.                |
-| `resident`   | No                        | Keep views in memory between requests. Set it only when one long-running process receives every request. Defaults to `false`.           |
-| `install`    | No                        | Default `install` for commands that don't set one.                                                                                      |
-| `contexts`   | No                        | Default `contexts` for commands that don't set them.                                                                                    |
-| `onError`    | No                        | Receives `{ error, command, interactionId }` for every error. `command` is the name of the command, or the ID of the component or view. |
-| `fetch`      | No                        | Replaces the global `fetch` used to call Discord.                                                                                       |
-
-Returns:
-
-| Member                           | Description                                                                                                            |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `fetch(request, env, ctx)`       | Verifies and answers a request from Discord.                                                                           |
-| `commandData()`                  | The commands in Discord's format, for `deployCommands()`.                                                              |
-| `views.with(env, view, id, run)` | Loads a durable view, calls `run` with its handle and closes it. Resolves to `false` if the view has ended or expired. |
-| `views.wake(env, id)`            | Expires a view if its idle deadline has passed.                                                                        |
-| `detach()`                       | Closes the views that a `resident` handler keeps in memory.                                                            |
-
-Every `onError` receives `error` as an `Error`. If something else is thrown, Harmonia wraps it and keeps the original value as `cause`.
-
-## HTTP handlers
-
-Import these from `harmonia.js/http`. They mirror the Discord.js functions, but handlers receive Discord API payloads. Every handler also receives `env`, `make()`, `open()` and `mount()`.
-
-### `messageCommand(config)`
-
-Defines a message context-menu command. Returns a `MessageCommand`.
-
-| Property    | Required | Description                                                                                                     |
-| ----------- | -------- | --------------------------------------------------------------------------------------------------------------- |
-| `name`      | Yes      | Command name sent to Discord.                                                                                   |
-| `run`       | Yes      | Handler that receives `env`, `interaction`, `target`, and values added by guards. Returns the reply.            |
-| `guards`    | No       | Guards to run in order before the interaction is acknowledged.                                                  |
-| `defer`     | No       | Acknowledge before `run`, then edit in its reply. Defaults to `false`.                                          |
-| `ephemeral` | No       | Make replies private. Defaults to `false`.                                                                      |
-| `install`   | No       | `"guild"`, `"user"`, or an array of both. Defaults to the handler's `install`.                                  |
-| `contexts`  | No       | An array of `"guild"`, `"botDM"`, and `"privateChannel"`. Defaults to the handler's `contexts`.                 |
-| `onError`   | No       | Returns the reply when a guard or `run` throws. Receives the command context and `error`, without guard values. |
-
-The handler's `target` is the selected message as an `APIMessage`. When `install` includes `"user"` and no `contexts` are set, the command is available in every context.
-
-Handlers return text, `{ content, embeds, components, allowed_mentions, files }`, a `ui.message()` reply, a modal from `open()`, or a view. Wrap a reply in `ephemeral()` to make it private. `files` is an array of `{ name, attachment }`, where `attachment` is a `Uint8Array` or `Blob`.
-
-### `userCommand(config)`
-
-Defines a user context-menu command. Returns a `UserCommand`. Accepts the same settings as `messageCommand()`. The handler's `target` is the selected user as an `APIUser`.
-
-### `command(config)`
-
-Defines a slash command. Returns a `SlashCommand`. Accepts the same settings as `messageCommand()`, plus a required `description` and optional `options` in Discord's JSON format. The handler receives Discord's option payloads as `options`.
-
-`autocomplete` maps option names to functions that suggest choices. Each receives `{ env, interaction, value, options }` and returns Discord's `{ name, value }` choices. Harmonia sends the first 25. Throws at startup for an option that doesn't exist.
-
-### HTTP components
-
-`button()`, `stringSelect()`, `userSelect()`, `roleSelect()`, `channelSelect()`, `mentionableSelect()`, `modal()` and `field` accept the [shared definition settings](#shared-definition-settings) and the settings of their [Gateway versions](#components). Differences:
-
-- Users, roles and channels in `values` are Discord's payloads.
-- `defer` acknowledges the interaction after guards pass, before `run`.
-- A handler can return nothing if the control's message should stay as it is.
-
-### `make(component, options)` and `open(modal, options)` in an HTTP handler
-
-Creates a registered control or modal and returns a promise for its Discord payload. Takes the same instance settings as [`definition.make()`](#definitionmakeoptions).
-
-The control belongs to the user of the interaction. Pass `ownerId` to choose someone else, or `shared: true` to let everyone use it. You can leave `options` out if nothing in it is required.
-
-### `mount(view)` in an HTTP handler
-
-Sends a view and returns a promise for its handle. The handler doesn't need to return a reply after it.
-
-### `defineModule(module)` over HTTP
-
-Groups `commands`, `components`, `views` and `guards` for `createHandler()`. Returns `module` unchanged. Module guards run after the handler's guards and before the command's or component's own.
-
-### `guard(check)`
-
-Defines a guard that several handlers share and returns `check` unchanged. A guard receives the handler's context and returns `allow()` or `deny()`, or a promise for one.
-
-| Function                 | Context                                                     | Use on                    |
-| ------------------------ | ----------------------------------------------------------- | ------------------------- |
-| `guard(check)`           | `env`, `interaction`, `make()`, `open()` and `mount()`      | Any handler or module     |
-| `guard.message(check)`   | `MessageContext`, with the message as `target`              | `messageCommand()`        |
-| `guard.user(check)`      | `UserContext`, with the user as `target`                    | `userCommand()`           |
-| `guard.slash(check)`     | `SlashContext`, with Discord's option payloads as `options` | `command()`               |
-| `guard.component(check)` | `ComponentContext`, with a component or modal `interaction` | Buttons, menus and modals |
-
-Guards run before Harmonia answers Discord, so they share Discord's three-second limit.
-
-### `httpGuard.and(next)`
-
-Returns a guard that runs `next` after the original guard allows the command. `next` receives the values the original guard added, and the returned guard adds the values of both.
-
-Later guards in a `guards` array also receive earlier values, but only at runtime. Chain a check with `.and()` when it reads another guard's values.
-
-### `allow(values?)`
-
-Lets the command run. With an object, adds its properties to the handler context.
-
-### `deny(reply)`
-
-Stops the remaining guards and the handler, and sends `reply` as an immediate response, even for deferred commands. The reply follows the command's `ephemeral` setting unless it comes from `ephemeral()`.
-
-### `ephemeral(reply)`
-
-Makes a reply from a guard, `run` or `onError` private.
-
-### `Register`
-
-Declares the `env` type that handlers receive. Without it, `env` is `Cloudflare.Env`, which Workers type generators fill in.
-
-```ts
-declare module "harmonia.js/http" {
-  interface Register {
-    env: Env;
-  }
-}
-```
-
-### `new Harmonia(config)`
-
-Import `Harmonia` and its configuration types from `harmonia.js`.
-
-Creates an application and registers the commands and components in its modules. Returns a `Harmonia` instance.
-
-`config` accepts the following `HarmoniaConfig` properties:
-
-| Property  | Required | Description                                                                        |
-| --------- | -------- | ---------------------------------------------------------------------------------- |
-| `modules` | Yes      | Array of `HarmoniaModule` definitions.                                             |
-| `state`   | Yes      | A `StateStore` for component instances.                                            |
-| `logger`  | No       | A `LoggerFactory`. Defaults to error summaries on the console.                     |
-| `onError` | No       | Application error handler. Runs if earlier error handlers do not handle the error. |
-
-Throws if two root commands have the same type and name, two components have the same ID, or a component definition is already registered with another application.
-
-Creating the application does not connect to Discord or deploy commands.
-
-Each integration's registered views must have unique IDs.
-
-### `app.modules`
-
-The readonly array of modules passed to the constructor. Register all modules when creating the application.
-
-### `app.attach(client)`
-
-Attaches the application to a Discord.js `Client`. Registers an interaction listener and runs module setup functions in order.
-
-Returns `Promise<() => Promise<void>>`. The resolved function detaches the listener and runs module cleanup functions in reverse order. Calling it again has no effect.
-
-Rejects if the application is already attached. If setup fails, Harmonia removes the listener and runs cleanup for modules that finished setup. Multiple setup or cleanup failures are reported in an `AggregateError`.
-
-### `app.commandData()`
-
-Returns the registered root commands in Discord's API format as `RESTPostAPIApplicationCommandsJSONBody[]`. It does not send a request.
-
-Throws if the application contains more than 100 root commands or a command option cannot be serialized.
-
-### `app.views.get(definition, id)`
-
-Returns a promise for a durable view handle, or `undefined` if the instance is unavailable. Solid handles expose `id`, `state`, `setState()` and `end()`.
-
-Requires an attached application and a registered view definition. See [Solid views](../ui/solid#update-a-view-from-other-code).
-
-### `app.mint(definition, stateInput, ownership)`
-
-Creates a stored component instance and returns its custom ID as `Promise<string>`. This is the low-level method used by component `make()` and `open()` methods.
-
-| Argument     | Description                                                                  |
-| ------------ | ---------------------------------------------------------------------------- |
-| `definition` | Component definition whose ID, schema, and lifetime describe the instance.   |
-| `stateInput` | Input for the definition's state schema, or `undefined` if it has no schema. |
-| `ownership`  | Object with `shared: boolean` and optional `ownerId: string`.                |
-
-Converts state to JSON, validates it, and saves the instance in the configured store. Rejects invalid state, invalid lifetimes, or failed store writes.
-
-Use the component's `make()` or `open()` method in application code. Those methods also check registration and ownership arguments.
-
-### Logging
-
-`LoggerFactory` is a function that receives a name and returns a `Logger`. Harmonia uses module, route, and internal names for its loggers.
-
-A `Logger` provides `debug`, `info`, `warn`, and `error` methods. Each accepts a data value and an optional message, and returns nothing.
-
-See [Set up a Harmonia application](../application) for setup, logging, and shutdown examples.
-
-## Modules
-
-Import `defineModule` and module types from `harmonia.js`.
-
-### `defineModule(config)`
-
-Returns the supplied module definition and preserves its inferred TypeScript type. It does not register the module or run setup.
-
-All `HarmoniaModule` properties are optional:
-
-| Property     | Description                                                               |
-| ------------ | ------------------------------------------------------------------------- |
-| `name`       | Name used in module logs. Does not prefix command names or component IDs. |
-| `commands`   | Array of command definitions.                                             |
-| `components` | Array of button, select-menu, or modal definitions.                       |
-| `views`      | Durable view definitions to restore after a restart.                      |
-| `guards`     | Guards that run before each command and component in the module.          |
-| `setup`      | Function called during `app.attach()`. Receives `{ client }`.             |
-| `onError`    | Error handler for interactions belonging to the module.                   |
-
-`setup` can return nothing, a cleanup function, or a promise for either. `ModuleSetupContext` contains the Discord.js client. A `ModuleCleanup` function returns nothing or `Promise<void>`.
-
-Module and application error handlers use `InteractionErrorHandler`. Its `InteractionErrorContext` contains `error`, `interaction`, and optional `module`. Return a response to handle the error. `error` is always an `Error`. If something else is thrown, such as a string, Harmonia wraps it in an `Error` and keeps the original value as `cause`.
-
-See [Modules](../modules) for complete examples and [Responses](../responses#handle-errors) for error-handler order.
-
-## Commands
-
-Import command functions and types from `harmonia.js`.
-
-### `command(config)`
-
-Defines a slash command or subcommand. Returns a `SlashCommandDefinition`.
-
-A command with a handler accepts:
-
-| Property       | Required | Description                                                                                             |
-| -------------- | -------- | ------------------------------------------------------------------------------------------------------- |
-| `name`         | Yes      | Command name sent to Discord.                                                                           |
-| `description`  | Yes      | Command description sent to Discord.                                                                    |
-| `run`          | Yes      | Handler that receives `interaction`, `options`, `make`, `open`, and values added by guards.             |
-| `options`      | No       | Object of option definitions. Defaults to no options.                                                   |
-| `guards`       | No       | Guards to run after module guards.                                                                      |
-| `autocomplete` | No       | Autocomplete functions keyed by the JavaScript option names.                                            |
-| `defer`        | No       | Acknowledge before reading options and running guards. Defaults to `false`.                             |
-| `ephemeral`    | No       | Make normal replies private. Defaults to `false`.                                                       |
-| `onError`      | No       | Handle errors from guards or `run`. Receives prepared command values and `error`, without guard values. |
-
-A root command that contains subcommands accepts `name`, `description`, `commands`, and `groups`. It does not accept `run`, `options`, `guards`, `autocomplete`, or response settings. Set those on its runnable subcommands.
-
-Throws for an empty name or a command with no handler, subcommands, or groups. Discord validates the remaining platform requirements during deployment.
-
-`SlashCommandContext` describes the handler object. `AnyCommandDefinition` accepts slash, user, and message command definitions.
-
-### `command.group(config)`
-
-Groups subcommands under a shared name. Requires `name`, `description`, and a nonempty `commands` array.
-
-Returns a group definition for a root command's `groups` array. A group has no handler. Throws for an empty name or empty command list.
-
-### `userCommand(config)`
-
-Defines a user context-menu command. Returns a `UserCommandDefinition`.
-
-Requires `name` and `run`. Also accepts `guards`, `defer`, `ephemeral`, and `onError`, with the same behavior as a runnable slash command.
-
-The handler receives the selected Discord.js user as `target`, plus `interaction`, `make`, `open`, and guard values. Context-menu commands do not accept slash-command options or a description.
-
-### `messageCommand(config)`
-
-Defines a message context-menu command. Returns a `MessageCommandDefinition`.
-
-Accepts the same settings as `userCommand()`. The handler's `target` is the selected Discord.js message.
-
-### Autocomplete handlers
-
-The `autocomplete` object maps option keys to functions. A function can handle a string, integer, or number option. Adding it enables autocomplete for that option in the deployed command data.
-
-An `AutocompleteContext` contains:
-
-| Property      | Description                                                                                     |
-| ------------- | ----------------------------------------------------------------------------------------------- |
-| `interaction` | Discord.js autocomplete interaction.                                                            |
-| `value`       | Focused option value, typed as `string` or `number`.                                            |
-| `options`     | Partial option values sent by Discord. Unresolved Discord objects are represented by their IDs. |
-
-Return an array of `AutocompleteChoice` objects, or a promise for that array. Each choice has a display `name` and a string or numeric `value` matching the option type. Harmonia sends the first 25 choices.
-
-Autocomplete does not run guards. If the handler throws, Harmonia logs the error and sends an empty choice list.
-
-See [Define commands](../commands) and [Options and autocomplete](../options) for working modules.
-
-## Options
-
-Import `option` and option types from `harmonia.js`.
-
-Every option function accepts a required description string and an optional configuration object. It returns an `OptionDescriptor` for a command's `options` object.
-
-Options are required by default. The object key is both the handler key and the Discord option name unless `config.name` overrides the Discord name.
-
-### `option.string(description, config?)`
-
-Defines a string option. The handler receives a `string`.
-
-`StringOptionConfig` accepts:
-
-| Property       | Description                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `name`         | Discord option name. Defaults to the key in the command's `options` object.                        |
-| `choices`      | Fixed choices with a display `name` and string `value`.                                            |
-| `minLength`    | Minimum accepted text length.                                                                      |
-| `maxLength`    | Maximum accepted text length.                                                                      |
-| `autocomplete` | Enable autocomplete in the command data. Add a command autocomplete handler to supply suggestions. |
-
-Limits and choices are omitted when not supplied. Choices do not narrow the TypeScript value type.
-
-### `option.integer(description, config?)`
-
-Defines an integer option. The handler receives a `number`.
-
-`NumericOptionConfig` accepts:
-
-| Property       | Description                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------- |
-| `name`         | Discord option name. Defaults to the JavaScript key.                                               |
-| `choices`      | Fixed choices with a display `name` and numeric `value`.                                           |
-| `minValue`     | Lowest accepted value.                                                                             |
-| `maxValue`     | Highest accepted value.                                                                            |
-| `autocomplete` | Enable autocomplete in the command data. Add a command autocomplete handler to supply suggestions. |
-
-Limits and choices are omitted when not supplied. Choices do not narrow the TypeScript value type.
-
-### `option.number(description, config?)`
-
-Defines a numeric option that accepts fractional values. Returns an `OptionDescriptor<number>`. Accepts the same `NumericOptionConfig` as `option.integer()`.
-
-### `option.boolean(description, config?)`
-
-Defines a boolean option. Returns an `OptionDescriptor<boolean>`. Its `BaseOptionConfig` accepts only `name`.
-
-### `option.user(description, config?)`
-
-Defines a user option. The handler receives the user resolved by Discord.js. Accepts `BaseOptionConfig`.
-
-### `option.role(description, config?)`
-
-Defines a role option. The handler receives the role resolved by Discord.js. Accepts `BaseOptionConfig`.
-
-### `option.channel(description, config?)`
-
-Defines a channel option. The handler receives the channel resolved by Discord.js.
-
-`ChannelOptionConfig` accepts `name` and `channelTypes`, an array of allowed Discord channel types. No channel-type filter is sent when `channelTypes` is omitted.
-
-### `option.mentionable(description, config?)`
-
-Defines an option that accepts a user or role mention. The handler receives the member, user, or role resolved by Discord.js. Accepts `BaseOptionConfig`.
-
-### `option.attachment(description, config?)`
-
-Defines an attachment option. The handler receives a Discord.js attachment. Accepts `BaseOptionConfig`.
-
-### `descriptor.optional()`
-
-Returns a new option descriptor that lets the user omit the option. The handler value includes `undefined`.
-
-Calling `.optional()` on a descriptor with a default removes that default.
-
-### `descriptor.default(value)`
-
-Returns a new option descriptor with a fallback value. The Discord option becomes optional, but the handler value excludes `undefined`.
-
-Harmonia applies the default when the option is missing. Discord does not display or select the default for the user.
-
-### `descriptor.toJSON(fallbackName?)`
-
-Returns the option descriptor's data with its resolved name. Uses the configured `name`, then `fallbackName`. Throws if neither provides a name.
-
-The result uses Harmonia's option settings, such as `minValue`. Command serialization converts those settings to Discord's API format.
-
-### `descriptor.extract(interaction, fallbackName?)`
-
-Reads the option from a Discord.js slash-command interaction. Applies the optional or default behavior and returns the typed value. Throws for a missing required value or unresolved option name.
-
-`OptionDescriptor` also exposes readonly `data` and `required` properties. `OptionValues` maps an options object to its handler value types; `PartialOptionValues` makes those properties optional.
-
-See [Options and autocomplete](../options) for examples.
-
-## Components
-
-Import component functions and types from `harmonia.js`. Register definitions in a module's `components` array before creating instances.
-
-### Shared definition settings
-
-Buttons, select menus, and modals accept:
-
-| Property    | Required | Description                                                                                                                           |
-| ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`        | Yes      | Definition ID, unique across the application.                                                                                         |
-| `run`       | Yes      | Handler called when someone uses the instance.                                                                                        |
-| `state`     | No       | Standard Schema for stored data. Without a schema, instances do not accept state.                                                     |
-| `guards`    | No       | Guards to run after module guards.                                                                                                    |
-| `lifetime`  | No       | Positive integer milliseconds, a duration such as `"30s"`, `"10m"`, `"24h"`, or `"7d"`, or `null` for no expiry. Defaults to `"24h"`. |
-| `consume`   | No       | `"once"` or `"many"`. Defaults to `"many"`.                                                                                           |
-| `defer`     | No       | Acknowledge the interaction before running guards and the handler. Defaults to `false`.                                               |
-| `update`    | No       | For buttons and select menus, edit the source message. Defaults to `false`.                                                           |
-| `ephemeral` | No       | Make normal replies private. Defaults to `false`.                                                                                     |
-| `onError`   | No       | Handle guard or handler failures. Receives prepared component values and `error`, without guard values.                               |
-
-Definitions reject `update: true` combined with `ephemeral: true`.
-
-`consume: "once"` removes the instance after validation and guards pass, before the handler runs. A failed handler does not restore it. `lifetime` and `consume` belong to the definition, not the individual `make()` or `open()` call.
-
-`ComponentLifetime` describes lifetime values. `AnyComponentDefinition` accepts any supported component definition.
-
-### `button(config)`
-
-Defines a button handler. Accepts the shared definition settings and returns a `ButtonDefinition`.
-
-The handler receives `interaction`, `state`, `make`, `open`, and guard values. Choose the button's label and style when creating an instance.
-
-### `stringSelect(config)`
-
-Defines a select menu whose choices you provide. Returns a `StringSelectDefinition`.
-
-Requires a `value` Standard Schema in addition to the shared settings. Harmonia validates each selected string and passes the schema outputs to the handler in `values`.
-
-Provide the displayed choices when creating an instance. The `value` schema validates selections; the separate `state` schema validates stored instance data.
-
-### `userSelect(config)`
-
-Defines a menu for choosing Discord users. Accepts the shared settings and returns a `UserSelectDefinition`.
-
-The handler's `values` array contains Discord.js `GuildMember` objects when available, otherwise users. Does not accept a `value` schema or a custom choices list.
-
-### `roleSelect(config)`
-
-Defines a menu for choosing roles. Accepts the shared settings and returns a `RoleSelectDefinition`. The handler receives resolved roles in `values`.
-
-### `channelSelect(config)`
-
-Defines a menu for choosing channels. Returns a `ChannelSelectDefinition`. Accepts the shared settings and optional `channelTypes`, an array of Discord channel types.
-
-The handler receives resolved channels in `values`. Set `channelTypes` on the definition, not the instance.
-
-### `mentionableSelect(config)`
-
-Defines a menu for choosing users or roles. Accepts the shared settings and returns a `MentionableSelectDefinition`.
-
-The handler's `values` array contains guild members, users, or roles resolved by Discord.js.
-
-### `modal(config)`
-
-Defines a modal and its submission handler. Returns a `ModalDefinition`.
-
-Requires `title` and `fields` in addition to the shared settings. `fields` is an object of text-field descriptors. The title and fields belong to the definition.
-
-The handler receives submitted text in `fields` and stored data in `state`, plus `interaction`, `make`, `open`, and guard values.
-
-### `definition.make(options)`
-
-Creates a button or select-menu instance. Returns a promise for the matching Discord API component object. It does not send a message.
-
-All instances accept:
-
-| Property  | Description                                                                          |
-| --------- | ------------------------------------------------------------------------------------ |
-| `ownerId` | ID of the user who can use the instance. Required unless `shared: true` is supplied. |
-| `shared`  | Set to `true` to allow other users to use it. Do not combine with `ownerId`.         |
-| `state`   | Schema input. Required if the definition has a state schema; otherwise omitted.      |
-
-`DirectOwnership` describes the choice between `ownerId` and `shared: true`. Shared instances still run guards.
-
-Button settings (`ButtonMakeOptions`):
-
-| Property   | Description                                                                        |
-| ---------- | ---------------------------------------------------------------------------------- |
-| `label`    | Button text. A label, emoji, or both are required.                                 |
-| `emoji`    | Emoji string.                                                                      |
-| `style`    | `"primary"`, `"secondary"`, `"success"`, or `"danger"`. Defaults to `"secondary"`. |
-| `disabled` | Disable the button. Omitted by default.                                            |
-
-Select-menu settings:
-
-| Property      | Description                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `placeholder` | Text shown before a selection.                                                                                                              |
-| `minValues`   | Minimum number of selections.                                                                                                               |
-| `maxValues`   | Maximum number of selections.                                                                                                               |
-| `disabled`    | Disable the menu.                                                                                                                           |
-| `options`     | Required for string selects. Array of choices with `label` and string `value`. Choices can also have `description`, `emoji`, and `default`. |
-
-Harmonia omits unspecified select-menu settings from the payload. Discord applies its defaults. User, role, channel, and mentionable menus do not accept `options`.
-
-Rejects if the definition is unregistered, ownership is missing, state or lifetime is invalid, or the store write fails. Buttons also require a label or emoji.
-
-### `make(definition, options)` in a handler
-
-The handler's `make` function creates a button or select menu for `interaction.user.id`. Pass the instance settings and state without `ownerId` or `shared`. You can leave `options` out if nothing in it is required.
-
-Returns the same promise as `definition.make()`. Its type is `BoundMake`.
-
-### `definition.open(options)`
-
-Creates and stores a modal instance. Accepts the same ownership and state arguments as `definition.make()`.
-
-Returns `Promise<APIModalInteractionResponseCallbackData>`. It does not display the modal by itself. Pass the result to `interaction.showModal()` or return it from a supported Harmonia handler.
-
-Rejects unregistered definitions, missing ownership, invalid state or lifetime, and failed store writes.
-
-### `open(definition, options)` in a handler
-
-Creates a modal for `interaction.user.id`. Pass state if required, or `{}` if the modal has no state schema. Its type is `BoundOpen`.
-
-Return its result from a command, button, or select-menu handler to display the modal. Opening it must be the first response; do not reply or defer first.
-
-### State schemas
-
-`StandardSchemaV1` is the validator contract accepted by component state and string-select values. `SchemaInput` and `SchemaOutput` extract a schema's input and output types.
-
-Instance creation converts state to JSON and validates it before storage. When the instance is used, Harmonia validates it again and passes the schema output to the handler.
-
-See [Define components](../components), [Component state](../component-state), [Select menus](../select-menus), and [Modals](../modals) for complete examples.
-
-## Modal fields
-
-Import `field` and field types from `harmonia.js`.
-
-### `field.text(label, config?)`
-
-Defines a single-line text field. Requires a label string and returns a `FieldDescriptor<string>`.
-
-Fields are required by default. `FieldConfig` accepts:
-
-| Property      | Description                                                                   |
-| ------------- | ----------------------------------------------------------------------------- |
-| `customId`    | Field ID sent to Discord. Defaults to the key in the modal's `fields` object. |
-| `minLength`   | Minimum accepted text length.                                                 |
-| `maxLength`   | Maximum accepted text length.                                                 |
-| `placeholder` | Hint shown when the field is empty.                                           |
-| `value`       | Initial text that the user can edit.                                          |
-
-Settings other than `customId` are omitted when not supplied.
-
-### `field.paragraph(label, config?)`
-
-Defines a multiline text field. Accepts the same arguments and returns the same descriptor type as `field.text()`.
-
-### `fieldDescriptor.optional()`
-
-Returns a new field descriptor that allows empty input. The handler receives `undefined` for an empty field, otherwise the submitted string.
-
-### `fieldDescriptor.toJSON(fallbackCustomId?)`
-
-Returns a Discord API text-input object. Uses the configured `customId`, then the fallback. Throws if neither provides an ID.
-
-### `fieldDescriptor.toRow(fallbackCustomId?)`
-
-Returns the text input inside a Discord action-row object. Uses the same ID resolution as `toJSON()`.
-
-### `fieldDescriptor.extract(interaction, fallbackCustomId?)`
-
-Reads the field from a Discord.js modal-submit interaction. Returns its string value, or `undefined` for an empty optional field.
-
-`FieldDescriptor` exposes readonly `data` and `required` properties. `FieldMap` describes the modal's field definitions. `InferFields` maps those definitions to submitted value types.
-
-See [Modals](../modals) for a form and the command that opens it.
-
-## Guards
-
-Import `guard`, `Guard`, `allow`, `deny`, and guard types from `harmonia.js`.
-
-### `guard(callback)`
-
-Creates a `Guard` from a callback. The callback receives `interaction`, `allow`, and `deny`. Return an allow or deny result, or a promise for one.
-
-Guards run in order: module guards first, then command or component guards. A denial stops the remaining guards and handler.
-
-### `new Guard(callback)`
-
-Constructs a guard directly. `guard(callback)` calls this constructor and infers the values added by the callback.
-
-The guard's readonly `callback` property holds its callback function.
-
-### `guardDefinition.and(callback)`
-
-Returns a new guard that runs the original guard, then the supplied callback if the first guard allows the interaction.
-
-The second callback receives values from the first. Successful results are combined for later steps and the handler. Use this method when one guard needs another guard's inferred values.
-
-### `allow(values?)`
-
-Allows the interaction to continue. With no argument, adds no values. With an object, adds its properties to the handler context.
-
-Do not use built-in property names such as `interaction`, `make`, `open`, `mount`, `options`, `target`, `state`, `values`, or `fields`. Harmonia does not reject collisions.
-
-### `deny(response?)`
-
-Stops the remaining guards and handler. If a response is provided, Harmonia sends it. Otherwise, it sends nothing.
-
-An automatically deferred interaction needs a denial response to finish its reply.
-
-`GuardBaseContext` contains `interaction`. `GuardContext` adds `allow`, `deny`, and previous values when chaining. `GuardExtensions` describes the combined values from a guard array; `AnyGuard` accepts guards with different value types.
-
-Module guards run at runtime, but their values are not added to inferred route-handler types. Autocomplete does not run guards.
-
-See [Guards](../guards) for complete examples.
-
-## Responses
-
-Import `ephemeral` and response types from `harmonia.js`.
-
-### Handler return values
-
-`ResponseValue` accepts a string, a Discord.js `InteractionReplyOptions` object, or `void`. `CommandResponse` also accepts a `WrappedResponse` from `ephemeral()` or a `ViewResponse` from a reactive view definition.
-
-Component handlers also accept modal response data from `open()`.
-
-Command and component handlers also receive `mount`, typed as `BoundMount`. Their route error handlers receive it alongside their other prepared handler values. Autocomplete and module error handlers do not receive it.
-
-### `mount(response)` in a handler
-
-Sends a view and returns a promise for its handle. Pass the same response you would return from the handler, such as `await mount(counter({ count: 0 }))`. Return nothing afterward unless you want another response.
-
-Solid defaults to the current user. Pass `{ shared: true }` when creating the response to let anyone use the controls. Durable views require a public message.
-
-### `createViewResponse(integration, options, data)`
-
-Integration authors can import this helper from `harmonia.js` to create a `ViewResponse` without sending a message. `options` takes `shared?: boolean`. `data` holds the fields the integration needs to mount the view.
-
-`ViewDefinition` describes a durable definition's ID and integration. `ViewHandle<T>` extracts the handle type from a definition or response.
-
-### Response delivery
-
-| Return value     | Behavior                                                                     |
-| ---------------- | ---------------------------------------------------------------------------- |
-| String           | Send it as message content.                                                  |
-| Reply payload    | Send the Discord.js message options.                                         |
-| Wrapped response | Send the payload with the wrapper's privacy setting.                         |
-| Modal data       | Show a modal on an interaction that supports it. Must be the first response. |
-| `undefined`      | Send nothing.                                                                |
-
-Deferred interactions use `editReply()`. An interaction already replied to without deferral uses `followUp()`. Otherwise, Harmonia uses `reply()`, or `update()` for a button or select menu with `update: true`.
-
-### `ephemeral(response)`
-
-Wraps a string or reply payload so Harmonia sends it privately. Returns a `WrappedResponse`. It does not send anything by itself.
-
-For deferred replies, privacy is set when deferring. This wrapper cannot make an already deferred public reply private.
-
-Error-handler responses do not inherit a command or component's `ephemeral` or `update` settings. Wrap private error responses explicitly.
-
-See [Responses](../responses) for deferral, message updates, and error handling.
-
-## UI helpers
-
-Import the helpers and their types from `harmonia.js/ui`, which doesn't depend on Discord.js. `import * as ui from "harmonia.js/ui"` keeps the `ui.` prefix, and bundlers drop the helpers you don't call. Helpers return plain Discord-compatible objects.
-
-### `ui.embed(options)`
-
-Returns an `APIEmbed`. `EmbedOptions` accepts Discord API embed fields with these conveniences:
-
-| Property         | Accepted value                                                                               |
-| ---------------- | -------------------------------------------------------------------------------------------- |
-| `color`          | A `Color`: an integer from `0x000000` through `0xffffff`, or a six-digit `"#rrggbb"` string. |
-| `timestamp`      | A `Date` or timestamp string. Dates are converted to ISO strings.                            |
-| `thumbnail`      | Image URL string.                                                                            |
-| `footer.iconUrl` | Footer icon URL, converted to Discord's `icon_url` field.                                    |
-
-Throws for invalid colors. Other supplied embed properties pass through to Discord.
-
-### `ui.row(...components)`
-
-Returns a Discord action row containing one to five buttons or exactly one select menu.
-
-Throws for an empty row, too many components, mixed buttons and select menus, or unsupported component types.
-
-### `ui.link(options)`
-
-Returns a Discord link-button object. `LinkOptions` requires `label` and `url`. Optional settings are `emoji` and `disabled`.
-
-`emoji` accepts a string or Discord API emoji object. Link buttons do not run handlers or use stored component instances.
-
-### `ui.message(...children)`
-
-Returns a reply payload with the children as top-level components and `MessageFlags.IsComponentsV2`. Strings become text displays.
-
-Throws if there are no children, more than 40 components in total, or more than 4,000 characters of text.
-
-### `ui.container(options?, ...children)`
-
-Returns an `APIContainerComponent` with 1 to 10 children. Strings become text displays. Pass `ContainerOptions` first to set `accentColor` or `spoiler`. `accentColor` uses the same format and validation as embed colors.
-
-### `ui.text(content)`
-
-Returns a text display with 1 to 4,000 characters of Markdown.
-
-### `ui.divider(options?)`
-
-Returns a separator. `DividerOptions` accepts `spacing`, `"small"` by default or `"large"`, and `line`, `true` by default.
-
-### `ui.section(...texts, accessory)`
-
-Returns a section with one to three texts and a thumbnail or button accessory, which comes last. Strings become text displays.
-
-### `ui.thumbnail(url, options?)`
-
-Returns a thumbnail for a section. `MediaOptions` accepts `description`, up to 1,024 characters of alt text, and `spoiler`.
-
-### `ui.gallery(...items)`
-
-Returns a media gallery with 1 to 10 items. Items are image URLs or items from `ui.media()`.
-
-### `ui.media(url, options?)`
-
-Returns a media gallery item. Accepts the same `MediaOptions` as `ui.thumbnail()`.
-
-### `ui.file(url, options?)`
-
-Returns a file component. `url` must be an `attachment://` URL for a file sent with the message. `FileOptions` accepts `spoiler`.
-
-See [UI helpers](../ui) for complete message examples.
-
-## Deployment
-
-Import `deployCommands`, `DeploymentScope`, and `DeployCommandsOptions` from `harmonia.js/deployment`.
-
-### `deployCommands(options)`
-
-Replaces Discord's command set in the selected scope with the application's registered commands. Returns `Promise<APIApplicationCommand[]>` containing Discord's response.
-
-| Property        | Required | Description                                                                     |
-| --------------- | -------- | ------------------------------------------------------------------------------- |
-| `app`           | Yes      | `Harmonia` application or HTTP handler whose commands will be deployed.         |
-| `applicationId` | Yes      | Discord application ID.                                                         |
-| `token`         | Yes      | Bot token used by the default REST client.                                      |
-| `scope`         | Yes      | `"global"` or `{ guildId: string }`. This union is `DeploymentScope`.           |
-| `allowEmpty`    | No       | Allow deployment with no commands. Defaults to `false`.                         |
-| `rest`          | No       | A REST client exposing `put()`. When supplied, this client owns authentication. |
-
-Serializes all commands before sending a request. Rejects an empty command list unless `allowEmpty: true` is set. Commands missing from the application are deleted from the selected Discord scope.
-
-The default client is Discord.js `REST` using API version 10. Discord validation and request errors reject the returned promise.
-
-See [Deploy commands](../deployment) for scripts and scope selection.
-
-## State stores
-
-### `StateStore`
-
-Import this interface from `harmonia.js`. Every store implements:
-
-| Method                                           | Return type               | Behavior                                                                                                                             |
-| ------------------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `get(key)`                                       | `Promise<string \| null>` | Read the current value, or `null` if missing or expired.                                                                             |
-| `set(key, value, lifetimeMs)`                    | `Promise<void>`           | Replace the value and expiry.                                                                                                        |
-| `delete(key)`                                    | `Promise<void>`           | Remove the value.                                                                                                                    |
-| `take(key)`                                      | `Promise<string \| null>` | Return and remove an unexpired value in one operation, or return `null`.                                                             |
-| `compareAndSet(key, expected, next, lifetimeMs)` | `Promise<boolean>`        | Optional. Save `next` if the current value is `expected`, in one operation, and return whether it saved. `null` means a missing key. |
-
-`AtomicStateStore` is a `StateStore` with `compareAndSet()`. Both types are also exported from `harmonia.js/http`.
-
-Keys and values are strings. `lifetimeMs` must be a positive safe integer in milliseconds, or `null` for no expiry. Built-in stores reject invalid lifetimes with `RangeError`.
-
-### `verifyStateStore(store, peer?)`
-
-Import from `harmonia.js/stores/testing`.
-
-Checks a store against the rules above and rejects on the first one it breaks. `peer` is a second client for the same data. Defaults to `store`. Skips `compareAndSet()` if the store doesn't have it. See [Test your store](../stores#test-your-store).
-
-### `createMemoryStore()`
-
-Import from `harmonia.js/stores/memory`.
-
-Returns a new `StateStore` backed by an in-process map. Each call creates an independent store. Data is lost when the process exits.
-
-Expired entries are removed on read. Writes also sweep expired entries when cleanup is due. No connection or cleanup method is needed.
-
-### `createFileStore(options)`
-
-Import this function, `FileStore`, and `FileStoreOptions` from `harmonia.js/stores/file`.
-
-Opens a local SQLite database and returns a `FileStore`. Uses `node:sqlite` on both Node.js and Bun.
-
-| Property        | Required | Description                                                                                                  |
-| --------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
-| `file`          | Yes      | Database path. Relative paths use the process's working directory.                                           |
-| `busyTimeoutMs` | No       | Milliseconds to wait for a database lock. Defaults to `0`. Must be an integer from `0` through `2147483647`. |
-
-Creates missing parent directories and database tables. Requires SQLite WAL support. Throws for an empty path, `":memory:"`, invalid timeout, or failed database setup.
-
-Database operations and lock waits are synchronous even though store methods return promises.
-
-### `fileStore.close()`
-
-Closes the owned database connection. Returns nothing. Calling it again has no effect. Detach Harmonia before closing the store.
-
-### `createRedisStore(client)`
-
-Import this function and `RedisStoreClient` from `harmonia.js/stores/redis`.
-
-Returns a `StateStore` using the supplied Redis client. Does not connect or close the client.
-
-The `RedisStoreClient` contract requires:
-
-| Method                              | Return type                  |
-| ----------------------------------- | ---------------------------- |
-| `get(key)`                          | `Promise<string \| null>`    |
-| `set(key, value)`                   | `Promise<string \| null>`    |
-| `set(key, value, "PX", lifetimeMs)` | `Promise<string \| null>`    |
-| `del(key)`                          | `Promise<number>`            |
-| `getdel(key)`                       | `Promise<string \| null>`    |
-| `eval(script, keyCount, ...args)`   | `Promise<unknown>`, optional |
-
-The store has `compareAndSet()` if the client has `eval()`. Keys and values are strings. Expiring entries use `PX` milliseconds. `take()` uses `GETDEL`, requiring Redis 6.2 or a compatible server. Client errors propagate to the caller.
-
-### `createMemcachedStore(client)`
-
-Import this function and its client types from `harmonia.js/stores/memcached`.
-
-Returns a `StateStore` using the supplied client. Does not connect or close the client. Data may be evicted before expiry.
-
-The `MemcachedStoreClient` contract requires:
-
-| Method                                  | Return type                              |
-| --------------------------------------- | ---------------------------------------- |
-| `gets(key)`                             | `PromiseLike<MemcachedCasEntry \| null>` |
-| `set(key, value, lifetimeSeconds)`      | `PromiseLike<void>`                      |
-| `cas(key, value, cas, lifetimeSeconds)` | `PromiseLike<boolean>`                   |
-| `delete(key)`                           | `PromiseLike<void>`                      |
-| `add(key, value, lifetimeSeconds)`      | `PromiseLike<boolean>`, optional         |
-
-The store has `compareAndSet()` if the client has `add()`. `MemcachedCasEntry` has a string `value` and a `cas` token. `MemcachedCasToken` accepts a string, number, or bigint. `cas()` resolves to `true` only when the conditional write succeeds.
-
-Harmonia rounds lifetimes up to whole seconds. Values longer than 30 days become absolute Unix timestamps; `null` becomes `0` for no expiry.
-
-`take()` marks the entry as consumed using CAS, then deletes it. Failed CAS attempts retry. Expiry timestamps beyond Memcached's supported range throw `RangeError`; client errors propagate to the caller.
-
-See [Choose a state store](../stores) for setup guides, persistence behavior, and custom stores.
+Hover over anything in your editor for its parameters, defaults and an example. This page lists what there is and where to read about it.
+
+## `harmonia.js`
+
+| Export                                                            | What it does                                                |
+| ----------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`Harmonia`](../application)                                      | The app. Has `attach()`, `commandData()` and `views.get()`. |
+| [`defineModule()`](../modules)                                    | Groups commands, components and listeners.                  |
+| [`command()`](../commands)                                        | Defines a slash command or subcommand.                      |
+| [`command.group()`](../commands#subcommands)                      | Groups subcommands.                                         |
+| [`userCommand()`](../commands#apps-menu-commands)                 | Defines a command in a user's Apps menu.                    |
+| [`messageCommand()`](../commands#apps-menu-commands)              | Defines a command in a message's Apps menu.                 |
+| [`option`](../options)                                            | Defines slash command options.                              |
+| [`button()`](../components)                                       | Defines a button.                                           |
+| [`stringSelect()`](../select-menus)                               | Defines a menu of your own items.                           |
+| [`userSelect()`](../select-menus#users-roles-and-channels)        | Defines a menu of users.                                    |
+| [`roleSelect()`](../select-menus#users-roles-and-channels)        | Defines a menu of roles.                                    |
+| [`channelSelect()`](../select-menus#users-roles-and-channels)     | Defines a menu of channels.                                 |
+| [`mentionableSelect()`](../select-menus#users-roles-and-channels) | Defines a menu of users and roles.                          |
+| [`modal()`](../modals)                                            | Defines a modal.                                            |
+| [`field`](../modals#fields)                                       | Defines a modal's text inputs.                              |
+| [`guard()`](../guards)                                            | Defines a check that runs before handlers.                  |
+| [`allow()`, `deny()`](../guards)                                  | A guard's results. Guards also receive them.                |
+| [`ephemeral()`](../responses#private-replies)                     | Makes a reply private.                                      |
+
+## `harmonia.js/http`
+
+The [HTTP versions](../http) of everything above except `Harmonia`, `option` and `Guard`, plus:
+
+| Export                                          | What it does                                                                                               |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [`createHandler()`](../http)                    | Answers Discord's requests. Has `fetch()`, `commandData()`, `views.with()`, `views.wake()` and `detach()`. |
+| [`guard.message()`](../http#guards) and friends | Defines a check for one kind of handler.                                                                   |
+| [`Register`](../http#type-env)                  | Sets the type of `env`.                                                                                    |
+
+`createHandler()` takes:
+
+| Setting               | What it does                                                                                         |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                              |
+| `modules`             | Modules to register. `commands`, `components`, `views` and `guards` can also go here directly.       |
+| `state`               | The [store](../stores), or a function that creates it from `env`. Required for components and views. |
+| `install`, `contexts` | Defaults for where commands show up. Commands can set their own.                                     |
+| `onError`             | Receives every error, for logging.                                                                   |
+| `token`               | The bot token, for [updating views from other code](../ui/durable#on-workers).                       |
+| `schedule`            | Sets an alarm to [end idle views](../stores/durable-objects#expire-idle-views) on time.              |
+| `resident`            | Allows [live views](../ui/durable#live-views-over-http) on a server that keeps running.              |
+| `fetch`               | Replaces the global `fetch`.                                                                         |
+
+## `harmonia.js/ui`
+
+[Helpers](../ui) that build Discord's message objects: `embed()`, `row()`, `link()`, `message()`, `container()`, `text()`, `section()`, `divider()`, `gallery()`, `media()`, `thumbnail()` and `file()`.
+
+## `harmonia.js/deployment`
+
+| Export                              | What it does                                           |
+| ----------------------------------- | ------------------------------------------------------ |
+| [`deployCommands()`](../deployment) | Publishes an app's commands, replacing what was there. |
+
+## Stores
+
+| Export                                          | Import path                    |
+| ----------------------------------------------- | ------------------------------ |
+| [`createMemoryStore()`](../stores/memory)       | `harmonia.js/stores/memory`    |
+| [`createFileStore()`](../stores/file)           | `harmonia.js/stores/file`      |
+| [`createRedisStore()`](../stores/redis)         | `harmonia.js/stores/redis`     |
+| [`createMemcachedStore()`](../stores/memcached) | `harmonia.js/stores/memcached` |
+| [`verifyStateStore()`](../stores#test-it)       | `harmonia.js/stores/testing`   |
+
+The `StateStore` type is in `harmonia.js` and `harmonia.js/http`.
+
+## `@harmonia.js/solid`
+
+| Export                                              | What it does                                      |
+| --------------------------------------------------- | ------------------------------------------------- |
+| [`view()`](../ui/solid)                             | Creates a live view.                              |
+| [`durable()`](../ui/durable)                        | Defines a view that survives restarts.            |
+| [`render()`](../ui/solid#messages-that-dont-change) | Renders a message that doesn't change.            |
+| [`useView()`](../ui/solid#how-long-it-lasts)        | Gets the current view, to end it.                 |
+| [Components](../ui/jsx)                             | `<Button>`, `<Container>`, `<Text>` and the rest. |
+
+| Import path                   | What it's for                                               |
+| ----------------------------- | ----------------------------------------------------------- |
+| `@harmonia.js/solid/preload`  | [Bun](../ui/solid#bun)                                      |
+| `@harmonia.js/solid/bun`      | [`Bun.build`](../ui/solid#bun)                              |
+| `@harmonia.js/solid/register` | [Node.js](../ui/solid#nodejs)                               |
+| `@harmonia.js/solid/vite`     | [Vite and Workers](../ui/solid#vite-and-cloudflare-workers) |
+
+## `harmonia.js/integrations`
+
+For building views with something other than Solid. Implement `Integration` and create views with `createViewResponse()`. Harmonia sends messages, routes clicks and picks the transport. [Solid's integration](https://github.com/harmoniajs/harmonia.js/blob/main/packages/solid/src/integration.ts) is the example to read.

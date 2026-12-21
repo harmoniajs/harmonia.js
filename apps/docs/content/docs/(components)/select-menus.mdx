@@ -1,137 +1,82 @@
 ---
 title: Select menus
-description: Let users choose from a list of values, users, roles, or channels.
+description: Let people pick from your own list, or from users, roles and channels.
 ---
 
-Use a string select menu for choices you provide. Use a user, role, channel, or mentionable select menu for choices Discord provides.
+Menus work like [buttons](../components): define one, list it in `components`, and create it with `make()`.
 
-Register each menu in a module's `components` array before creating instances. See [define components](../components) for registration and ownership.
+## Your own items
 
-## Define a string select menu
-
-Use `stringSelect()` and provide a `value` schema. Harmonia validates each selected value before calling your handler:
+`value` checks what the user picked. The items go in `make()`, so they can be different each time:
 
 ```ts title="modules/topics.ts"
 import { command, defineModule, stringSelect } from "harmonia.js";
 import * as ui from "harmonia.js/ui";
 import { z } from "zod";
 
-const chooseTopics = stringSelect({
-  id: "choose-topics",
+const pickTopics = stringSelect({
+  id: "pick-topics",
   value: z.enum(["typescript", "moderation"]),
   ephemeral: true,
-  run({ values }) {
-    return `You chose: ${values.join(", ")}.`;
-  },
+  run: ({ values }) => `You picked ${values.join(" and ")}.`,
 });
 
 const topics = command({
   name: "topics",
-  description: "Choose topics you are interested in",
+  description: "Pick what you're interested in",
   async run({ make }) {
-    const menu = await make(chooseTopics, {
-      placeholder: "Choose up to two topics",
-      minValues: 1,
+    const menu = await make(pickTopics, {
+      placeholder: "Pick up to two",
       maxValues: 2,
       options: [
         { label: "TypeScript", value: "typescript" },
-        { label: "Discord moderation", value: "moderation" },
+        { label: "Moderation", value: "moderation", description: "Keeping the peace" },
       ],
     });
-
-    return {
-      content: "Which topics interest you?",
-      components: [ui.row(menu)],
-    };
+    return { components: [ui.row(menu)] };
   },
 });
 
 export default defineModule({
   name: "topics",
   commands: [topics],
-  components: [chooseTopics],
+  components: [pickTopics],
 });
 ```
 
-Add this module to your application as shown in [Define components](../components#add-the-module-to-your-application), then deploy its command. Run `/topics` to open the menu. When you submit your selections, Harmonia calls `chooseTopics.run()`.
+`values` is always an array, even if the user can only pick one. Here its type is `("typescript" | "moderation")[]`.
 
-Your handler receives the selected values in the `values` array. If the schema transforms a value, the array contains the transformed result.
+An item can also have a `description`, an `emoji` and `default: true` to start out picked.
 
-The `value` schema checks the user's selections. A separate `state` schema can describe data you store with the menu. See [component state](../component-state).
+## Users, roles and channels
 
-## Configure string choices
+Discord fills these in, so they have no `value` or `options`:
 
-Provide the displayed choices in the `make()` call, as shown above.
-
-Each choice needs a `label` and a string `value`. It can also include a `description`, an `emoji`, and `default: true` to select it initially.
-
-The label is what users see. The value is what Harmonia validates and passes to your handler.
-
-## Select users, roles, or channels
-
-These functions let Discord provide the choices:
-
-| Function              | Items in the handler's `values` array |
-| --------------------- | ------------------------------------- |
-| `userSelect()`        | Users or guild members                |
-| `roleSelect()`        | Roles                                 |
-| `channelSelect()`     | Channels                              |
-| `mentionableSelect()` | Users, guild members, or roles        |
-
-These menus do not use a `value` schema or an `options` list.
-
-For example, let the user select a text channel:
-
-```ts title="modules/channels.ts"
-import { ChannelType } from "discord.js";
-import { channelSelect, command, defineModule } from "harmonia.js";
-import * as ui from "harmonia.js/ui";
-
-const chooseChannel = channelSelect({
-  id: "choose-channel",
+```ts
+const pickChannel = channelSelect({
+  id: "pick-channel",
   channelTypes: [ChannelType.GuildText],
-  ephemeral: true,
-  run({ values }) {
-    return `You chose: ${values.map((channel) => `<#${channel.id}>`).join(", ")}.`;
-  },
+  run: ({ values }) => `You picked ${values.map((channel) => `<#${channel.id}>`).join(", ")}.`,
 });
 
-const channels = command({
-  name: "choose-channel",
-  description: "Choose a text channel",
-  async run({ interaction, make }) {
-    if (!interaction.inGuild()) return "This command only works in a server.";
-
-    const menu = await make(chooseChannel, {
-      placeholder: "Choose a text channel",
-      minValues: 1,
-      maxValues: 1,
-    });
-
-    return { components: [ui.row(menu)] };
-  },
-});
-
-export default defineModule({
-  name: "channels",
-  commands: [channels],
-  components: [chooseChannel],
-});
+await make(pickChannel, { placeholder: "Pick a channel" });
 ```
 
-Register this module alongside `topics` and deploy its command. Run `/choose-channel` in a server to try it.
+| Menu                  | `values`                            |
+| --------------------- | ----------------------------------- |
+| `userSelect()`        | Discord.js members or users         |
+| `roleSelect()`        | Discord.js roles                    |
+| `channelSelect()`     | Discord.js channels                 |
+| `mentionableSelect()` | Discord.js members, users and roles |
 
-Set `channelTypes` on the definition to limit which channel types appear.
+## Settings in `make()`
 
-## Configure a menu instance
+| Setting       | What it does                                      |
+| ------------- | ------------------------------------------------- |
+| `placeholder` | The text shown before anything is picked.         |
+| `minValues`   | The fewest items to pick. 1 by default.           |
+| `maxValues`   | The most items to pick, up to 25. 1 by default.   |
+| `disabled`    | Greys out the menu.                               |
+| `state`       | [Saved data](../component-state) for the handler. |
 
-All select menus accept these settings in `make()`:
-
-| Setting       | Purpose                                    |
-| ------------- | ------------------------------------------ |
-| `placeholder` | Text shown before the user selects a value |
-| `minValues`   | Minimum number of selections               |
-| `maxValues`   | Maximum number of selections               |
-| `disabled`    | Prevents users from opening the menu       |
-
-See [component state](../component-state) to set expiry or limit an instance to one use.
+A menu takes up a whole row, so [`ui.row()`](../ui#rows) accepts only one.

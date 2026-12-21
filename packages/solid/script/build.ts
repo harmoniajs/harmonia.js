@@ -2,7 +2,7 @@ import { $ } from "bun";
 import { copyGuide } from "../../../tools/guides.ts";
 
 await $`rm -rf dist docs`;
-copyGuide("ui/solid.mdx", "docs/solid.mdx");
+for (const guide of ["solid", "jsx", "durable"]) copyGuide(`ui/${guide}.mdx`, `docs/${guide}.mdx`);
 const result = await Bun.build({
   entrypoints: ["index", "jsx-runtime", "runtime", "bun", "vite", "preload", "register"].map(
     (name) => `src/${name}.ts`,

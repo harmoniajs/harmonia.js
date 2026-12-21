@@ -1,15 +1,9 @@
 ---
-title: Receive interactions over HTTP
-description: Run commands, buttons, forms and Solid views on Cloudflare Workers.
+title: HTTP and Workers
+description: Answer Discord's interactions from Cloudflare Workers or any Fetch server.
 ---
 
-This example adds **Apps → Audio details** to a message's context menu. The command replies privately with the name and size of the first audio attachment.
-
-Use a separate Discord application if your existing bot needs Gateway interactions. Setting an Interactions Endpoint URL sends **all** interactions for that application to the endpoint.
-
-## Create the Worker
-
-Install `harmonia.js` and its `discord.js` peer dependency in a TypeScript Worker project. The Worker imports `harmonia.js/http` and `harmonia.js/ui`, which don't load Discord.js. Set `DISCORD_PUBLIC_KEY` to the public key from **General Information** in the Discord developer portal.
+Discord can send interactions to a URL instead of a Gateway connection. `createHandler()` answers them, so your bot can run on Cloudflare Workers or any server that speaks Fetch.
 
 ```ts title="src/index.ts"
 import { createHandler, messageCommand } from "harmonia.js/http";
@@ -19,7 +13,7 @@ const audioDetails = messageCommand({
   ephemeral: true,
   run({ target }) {
     const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
-    return audio ? `${audio.filename} (${audio.size} bytes)` : "Select a voice message.";
+    return audio ? `${audio.filename} (${audio.size} bytes)` : "Pick a voice message.";
   },
 });
 
@@ -30,29 +24,21 @@ export default createHandler({
 });
 ```
 
-Handlers receive `env` and the signed Discord `interaction`. Message and user commands also receive the resolved `target`. Slash commands receive an `options` array. These are Discord API payloads, so `attachments` is an array and fields use `snake_case`.
+Import everything from `harmonia.js/http` rather than `harmonia.js`. It has no Discord.js in it, so handlers get [Discord's own payloads](https://discord.com/developers/docs/interactions/receiving-and-responding): names are in `snake_case` and `attachments` is an array.
 
-`install: "user"` makes every command available to users who install the app, in servers, DMs with the app, and group DMs. A command can set its own `install` and `contexts` to narrow that.
+`install: "user"` lets people add the app to their account and use it anywhere. Leave it out for a normal server app.
 
-### Type `env`
+## Connect it to Discord
 
-On Workers, `env` has the `Env` type that `wrangler types` or `cf workers types` generates. On other runtimes, or to use a different type, register it once:
+<Callout type="warn">
+  Once an app has an endpoint URL, Discord sends it every interaction and the Gateway gets none. Use
+  a separate app if you already have a bot.
+</Callout>
 
-```ts
-declare module "harmonia.js/http" {
-  interface Register {
-    env: Env;
-  }
-}
-```
-
-## Connect Discord
-
-1. Enable **User Install** with the `applications.commands` scope in the Discord developer portal.
-2. Deploy the Worker and save its HTTPS URL as the **Interactions Endpoint URL**. Harmonia verifies the signature over the original request body and answers Discord's test `PING`. If verification fails, check the public key and make sure middleware passes the original request through unread.
-3. Register the command from a separate script. Keep the bot token in the script's environment.
-
-The global deployment below **replaces all global commands** for this application. Include every command you want to keep. Commands that set `install` or `contexts` require global deployment.
+1. Copy the **Public Key** from the developer portal into `DISCORD_PUBLIC_KEY`, and deploy.
+2. Paste the deployed URL into **Interactions Endpoint URL**. Discord checks it when you save.
+3. If you set `install: "user"`, turn on **User Install** under **Installation**.
+4. Publish the commands with the script below. It replaces every global command the app has.
 
 ```ts title="deploy.ts"
 import { deployCommands } from "harmonia.js/deployment";
@@ -66,17 +52,27 @@ await deployCommands({
 });
 ```
 
-Run `bun run deploy.ts`, install the app on your Discord account, then right-click a voice message and choose **Apps → Audio details**.
+If Discord rejects the URL, check the public key. Then check that nothing in front of the handler reads or changes the request body.
 
-## Defer a slow command
+## Slow commands
 
-Discord requires an initial response within three seconds. For work such as transcribing audio, set `defer: true`. Harmonia acknowledges the command, schedules the handler with `ctx.waitUntil`, and edits the original reply with the result.
+Discord waits three seconds for an answer. Set `defer: true` if a command might take longer:
 
-Deferred text over 2,000 characters continues in follow-ups with the same visibility. Discord limits user-only installations to five follow-ups per interaction. Workers can terminate background work 30 seconds after the initial response. Keep both limits in mind for long recordings.
+```ts
+const transcribe = messageCommand({
+  name: "Transcribe",
+  defer: true,
+  run: ({ env, target }) => transcribeAudio(env, target),
+});
+```
 
-## Add buttons, menus and forms
+The user sees "thinking…" until `run` returns. Text over 2,000 characters continues in more messages.
 
-Import `button`, the select menus, `modal` and `field` from `harmonia.js/http`. They work like the [Gateway versions](../components), with the same settings for state, expiry and one-time use. Group them with the commands that use them:
+Workers stop background work 30 seconds after the response, so longer jobs belong in a queue.
+
+## Buttons, menus and modals
+
+These work like they do [on the Gateway](../components). Put them in a module:
 
 ```ts title="src/feedback.ts"
 import { button, command, defineModule, ephemeral, field, modal } from "harmonia.js/http";
@@ -107,13 +103,9 @@ const feedback = command({
 export default defineModule({ commands: [feedback], components: [write, form] });
 ```
 
-A Worker forgets everything between requests, so components need a store. `state` takes one, or a function that creates it from `env`:
+A Worker forgets everything between requests, so components need a store:
 
-```ts title="src/index.ts"
-import { createHandler } from "harmonia.js/http";
-import feedback from "./feedback";
-import { state } from "./state";
-
+```ts
 export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
   state,
@@ -121,18 +113,11 @@ export default createHandler({
 });
 ```
 
-The [Durable Objects guide](../stores/durable-objects) has a `state.ts` you can copy. For another database, [write a store](../stores#write-a-custom-store).
+There's a [Durable Objects store](../stores/durable-objects) you can copy. For a database such as D1, [write your own](../stores#write-your-own) and pass a function: `state: (env) => new MyStore(env.DB)`.
 
-Some details differ from the Gateway:
+## Autocomplete
 
-- `values` in a select menu's handler are Discord's payloads, such as `APIUser`.
-- Only the user who ran the command can use a control. Pass `shared: true` to `make()` to let everyone use it, or `ownerId` to pick someone else.
-- A control's handler can return nothing to leave the message as it is.
-- `defer: true` acknowledges the click after the guards pass, not before.
-
-## Suggest option values
-
-Add `autocomplete` to a slash command, with a function for each option that needs suggestions:
+Options are in Discord's format. Give `autocomplete` a function for each one that needs suggestions:
 
 ```ts
 const cities = ["Lisbon", "London", "Lyon"];
@@ -151,65 +136,69 @@ const weather = command({
 });
 ```
 
-Harmonia sends the first 25 choices. Guards don't run for autocomplete.
+## Guards
 
-## Use Solid views
-
-A handler can return a [Solid view](../ui/solid#run-views-on-workers). Use `durable()` on Workers, since a live view needs a process that stays running.
-
-## Check before running
-
-Guards run in order before Harmonia answers Discord. Return `allow()` to continue, optionally with values for `run`, or `deny()` with the reply to send instead. A denial is an immediate reply, even on a deferred command, so `ephemeral()` can keep it private while the transcript stays public.
+`guard.message()`, `guard.user()`, `guard.slash()` and `guard.component()` define a check for one kind of handler. `guard()` works on all of them.
 
 ```ts
 import { allow, deny, ephemeral, guard, messageCommand } from "harmonia.js/http";
 
-const audioAttachment = guard.message(({ target }) => {
+const hasAudio = guard.message(({ target }) => {
   const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
-  return audio ? allow({ audio }) : deny(ephemeral("Select a voice message."));
+  return audio ? allow({ audio }) : deny(ephemeral("Pick a voice message."));
 });
 
-const transcribeAudio = messageCommand({
+const transcribe = messageCommand({
   name: "Transcribe",
   defer: true,
-  guards: [audioAttachment],
-  run: ({ env, audio }) => transcribe(env, audio.url),
+  guards: [hasAudio],
+  run: ({ env, audio }) => transcribeAudio(env, audio.url),
 });
 ```
 
-`guard.message()`, `guard.user()`, `guard.slash()`, and `guard.component()` define guards that several handlers of that kind can share. A guard from `guard()` works on any handler. Put guards in a module's `guards`, or in `createHandler()`, to run them before everything in it. Guards written inline in `guards` get their context from the command. Keep guards fast: they share Discord's three-second limit.
+Guards run before the command is deferred, so a denial can be private even if the reply is public. That also means they have to finish within the three seconds.
 
-Chain a check onto a guard with `.and()` to read the values it added:
+Use `.and()` for a check that needs a value from the one before it:
 
 ```ts
-const smallAudio = audioAttachment.and(({ audio }) =>
+const hasShortAudio = hasAudio.and(({ audio }) =>
   audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
 );
 ```
 
-## Handle errors
+## Errors
 
-When a command's guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. If the thrown value isn't an `Error`, `error` wraps it and keeps it as `cause`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set `onError` on the command, control or modal:
+If something throws, the user sees "The command could not be completed." Set `onError` on a command or component to reply with something better:
 
 ```ts
-messageCommand({
+const transcribe = messageCommand({
   name: "Transcribe",
   defer: true,
-  guards: [audioAttachment],
-  run: ({ env, audio }) => transcribe(env, audio.url),
-  onError: () => "Transcription is unavailable. Try again in a minute.",
+  run: ({ env, target }) => transcribeAudio(env, target),
+  onError: () => "Transcription is down. Try again in a minute.",
 });
 ```
 
-## Reply with components
+To log errors, set `onError` on the handler. It gets `{ error, command, interactionId }` and can't change the reply.
 
-Return `ui.message()` to send a [Components V2 message](../ui#build-a-components-v2-message), with `ui` imported from `harmonia.js/ui`:
+## Type `env`
+
+On Workers, `env` has the type that `wrangler types` or `cf workers types` generates. Anywhere else, set it once:
 
 ```ts
-run: () =>
-  ui.message(
-    ui.container("Pick up some milk on the way home.", ui.divider(), "-# 0:04 · English"),
-  ),
+declare module "harmonia.js/http" {
+  interface Register {
+    env: Env;
+  }
+}
 ```
 
-A Components V2 reply is one message and isn't split into follow-ups, so `ui.message()` throws if its text exceeds Discord's limit of 4,000 characters.
+## What's different from the Gateway
+
+|                            | Gateway                             | HTTP                                           |
+| -------------------------- | ----------------------------------- | ---------------------------------------------- |
+| Handlers get               | Discord.js objects                  | Discord's payloads, and `env`                  |
+| Slash command options      | `option.string()` and friends       | Discord's option format                        |
+| `defer`                    | Before guards                       | After guards                                   |
+| Sharing a button           | `definition.make({ shared: true })` | `make(definition, { shared: true })`           |
+| [Solid views](../ui/solid) | Live or durable                     | [Durable](../ui/durable#on-workers) on Workers |

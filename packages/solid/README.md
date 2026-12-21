@@ -1,6 +1,6 @@
 # @harmonia.js/solid
 
-Build interactive Discord messages with Solid 2. Return a view from a Harmonia handler and the message updates when its signals change.
+Write Discord messages in JSX. When a [Solid](https://www.solidjs.com) signal changes, the message changes with it.
 
 ```tsx
 import { Button, view } from "@harmonia.js/solid";
@@ -18,33 +18,49 @@ export const count = command({
 });
 ```
 
-## Setup
+No custom IDs, and no code to edit the message.
+
+## Install
 
 ```sh
-bun add harmonia.js @harmonia.js/solid discord.js solid-js
+npm install harmonia.js@alpha @harmonia.js/solid@alpha discord.js solid-js
 ```
 
-Use `.tsx` files and set `"jsx": "preserve"` and `"jsxImportSource": "@harmonia.js/solid"` in `compilerOptions`.
+You need Solid 2. Write JSX in `.tsx` files and add this to `tsconfig.json`:
 
-On Bun, add this to `bunfig.toml`:
-
-```toml
-preload = ["@harmonia.js/solid/preload"]
-
-[test]
-preload = ["@harmonia.js/solid/preload"]
+```json
+{
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@harmonia.js/solid"
+  }
+}
 ```
 
-On Node 24.15+, use ESM and run `node --import @harmonia.js/solid/register src/bot.tsx`.
+Then set up the JSX compiler for whatever runs your bot:
 
-On Cloudflare Workers, or anything else built with Vite, add `solid()` from `@harmonia.js/solid/vite` to `plugins`.
+| Runs on         | Setup                                                           |
+| --------------- | --------------------------------------------------------------- |
+| Bun             | Add `preload = ["@harmonia.js/solid/preload"]` to `bunfig.toml` |
+| Node.js 24.15+  | Run `node --import @harmonia.js/solid/register bot.tsx`         |
+| Vite or Workers | Add `solid()` from `@harmonia.js/solid/vite` to `plugins`       |
+| `Bun.build`     | Add `solid()` from `@harmonia.js/solid/bun` to `plugins`        |
 
-## Choose a lifetime
+## Three ways to send JSX
 
-- `render(() => <Text>Hello</Text>)` returns a static Discord.js reply.
-- `view(() => <Counter />)` keeps a live message in memory for up to 15 minutes. It needs a process that stays running.
-- `durable({ id, state, render })` saves state for up to 24 hours. Register the definition in your module's `views` and use a persistent store. It works over HTTP on Workers. Bring any Standard Schema validator that preserves your JSON state.
+|             | What it's for                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `view()`    | A live message. It lasts 15 minutes, or until the bot restarts.                            |
+| `durable()` | A message whose state is saved. It lasts 24 hours, survives restarts and works on Workers. |
+| `render()`  | A message that never changes.                                                              |
 
-Only the person who opened a view can use its controls by default. Pass `{ shared: true }` to share it.
+Only the person who opened a view can click its buttons, unless you pass `{ shared: true }`.
 
-See the [Solid guide](../../apps/docs/content/docs/ui/solid.mdx) and [durable counter](examples/counter.tsx). The npm package includes the guide in `docs/solid.mdx`.
+## Learn more
+
+- [Solid views](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/ui/solid.mdx)
+- [JSX components](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/ui/jsx.mdx)
+- [Durable views](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/ui/durable.mdx)
+- [A complete durable counter](https://github.com/harmoniajs/harmonia.js/blob/main/packages/solid/examples/counter.tsx)
+
+The guides are also in the package, in `docs/`.
