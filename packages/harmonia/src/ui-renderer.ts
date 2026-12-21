@@ -8,7 +8,8 @@ import type {
   APIThumbnailComponent,
 } from "discord.js";
 import { ComponentType, ButtonStyle, ChannelType } from "discord.js";
-import { ui, type MediaOptions } from "./ui.js";
+import * as ui from "./ui.js";
+import type { MediaOptions } from "./ui.js";
 import { isObject, toError } from "./internal/values.js";
 
 import {

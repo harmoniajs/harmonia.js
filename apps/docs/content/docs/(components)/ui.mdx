@@ -3,14 +3,21 @@ title: UI helpers
 description: Build embeds, rows, link buttons, and Components V2 messages.
 ---
 
-The `ui` helpers return plain objects that you can use in Discord.js messages and Harmonia responses.
+The `ui` helpers return plain objects that you can use in Discord.js messages and Harmonia responses. They don't depend on Discord.js, so they also work on Workers, and your bundle keeps only the helpers you call. Import them as a namespace to keep the `ui.` prefix these examples use:
+
+```ts
+import * as ui from "harmonia.js/ui";
+```
+
+Named imports such as `import { container, text } from "harmonia.js/ui"` work the same way. Use them if your lint config bans namespace imports, as Cloudflare's Workers preset does.
 
 ## Create an embed
 
 This module defines a `/status` command that sends an embed:
 
 ```ts title="modules/status.ts"
-import { command, defineModule, ui } from "harmonia.js";
+import { command, defineModule } from "harmonia.js";
+import * as ui from "harmonia.js/ui";
 
 const status = command({
   name: "status",

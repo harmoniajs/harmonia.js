@@ -1,4 +1,5 @@
-import { allow, createHandler, deny, ephemeral, guard, messageCommand, ui } from "harmonia.js/http";
+import { allow, createHandler, deny, ephemeral, guard, messageCommand } from "harmonia.js/http";
+import * as ui from "harmonia.js/ui";
 
 declare module "harmonia.js/http" {
   interface Register {

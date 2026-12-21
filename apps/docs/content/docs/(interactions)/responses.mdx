@@ -116,7 +116,8 @@ Set `update: true` on a button or select menu to edit its message instead of sen
 This module sends a button that replaces its message when clicked:
 
 ```ts title="modules/confirmations.ts"
-import { button, command, defineModule, ui } from "harmonia.js";
+import { button, command, defineModule } from "harmonia.js";
+import * as ui from "harmonia.js/ui";
 
 const confirm = button({
   id: "confirm",

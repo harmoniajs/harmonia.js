@@ -618,7 +618,7 @@ See [Responses](../responses) for deferral, message updates, and error handling.
 
 ## UI helpers
 
-Import `ui` and UI types from `harmonia.js`, or from `harmonia.js/http` on Workers. Helpers return plain Discord-compatible objects.
+Import the helpers and their types from `harmonia.js/ui`, which doesn't depend on Discord.js. `import * as ui from "harmonia.js/ui"` keeps the `ui.` prefix, and bundlers drop the helpers you don't call. Helpers return plain Discord-compatible objects.
 
 ### `ui.embed(options)`
 

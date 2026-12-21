@@ -1,5 +1,5 @@
 import type { InteractionReplyOptions, MessageComponentInteraction } from "discord.js";
-import type { Color } from "harmonia.js";
+import type { Color } from "harmonia.js/ui";
 import { component, type Element } from "./renderer.js";
 
 export interface ChildrenProps {

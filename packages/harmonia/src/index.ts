@@ -23,7 +23,6 @@ import { Harmonia as HarmoniaApplication } from "./harmonia.js";
 import { defineModule as moduleDefinition } from "./modules.js";
 import { option as optionFactory } from "./options.js";
 import { ephemeral as ephemeralResponse } from "./responses.js";
-import { ui as uiFactory } from "./ui.js";
 
 export const allow = allowGuard;
 export const button = defineButton;
@@ -42,7 +41,6 @@ export const modal = defineModal;
 export const option = optionFactory;
 export const roleSelect = defineRoleSelect;
 export const stringSelect = defineStringSelect;
-export const ui = uiFactory;
 export const userCommand = defineUserCommand;
 export const userSelect = defineUserSelect;
 export type {
@@ -93,20 +91,6 @@ export type {
 export type { ResponseValue, WrappedResponse } from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 export type { StateStore } from "./store.js";
-export type {
-  Color,
-  ContainerChild,
-  ContainerOptions,
-  DividerOptions,
-  EmbedOptions,
-  FileOptions,
-  GalleryItem,
-  LinkOptions,
-  MediaOptions,
-  MessageChild,
-  SectionContent,
-  SectionText,
-} from "./ui.js";
 export { createViewResponse } from "./integrations.js";
 export { renderMessage } from "./ui-renderer.js";
 export type { MessageNode, MessageRenderOptions, MessageAction } from "./ui-renderer.js";
