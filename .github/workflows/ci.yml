@@ -63,8 +63,11 @@ jobs:
       - run: bunx tsc -p packages/harmonia/consumer/tsconfig.json
       - run: bunx publint@0.3.24 packages/harmonia
       - run: bunx publint@0.3.24 packages/solid
-      - name: Test Solid renderer on Node
-        run: node --conditions=browser packages/solid/consumer/smoke.mjs
+      - name: Test Solid JSX on Node and Bun
+        working-directory: packages/solid
+        run: |
+          node --import @harmonia.js/solid/register consumer/smoke.tsx
+          bun --preload @harmonia.js/solid/preload consumer/smoke.tsx
       - name: Test package exports
         working-directory: packages/harmonia
         run: |
@@ -72,6 +75,7 @@ jobs:
             import("harmonia.js"),
             import("harmonia.js/deployment"),
             import("harmonia.js/http"),
+            import("harmonia.js/ui"),
             import("harmonia.js/stores/file"),
             import("harmonia.js/stores/memcached"),
             import("harmonia.js/stores/memory"),

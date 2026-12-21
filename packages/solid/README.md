@@ -1,50 +1,48 @@
 # @harmonia.js/solid
 
-Solid JSX for reactive Discord messages, with serialized actions and restart-safe state.
+Build interactive Discord messages with Solid 2. Return a view from a Harmonia gateway handler and the message updates when its signals change.
 
 ```tsx
-const counter = view({
-  id: "counter",
-  state: z.object({ count: z.number() }),
-  durable: true,
-  idle: "10m",
-  render({ state, setState }) {
-    return (
-      <Message>
-        <Text>
-          <Bold>Counter:</Bold> {state.count}
-        </Text>
-        <Row>
-          <Button action="increment" onClick={() => setState("count", (n) => n + 1)}>
-            Increment
-          </Button>
-        </Row>
-      </Message>
-    );
-  },
-});
+import { Button, view } from "@harmonia.js/solid";
+import { command } from "harmonia.js";
+import { createSignal } from "solid-js";
 
-const count = command({
+export const count = command({
   name: "count",
   description: "Start a counter",
-  run() {
-    return counter({ count: 0 });
-  },
+  run: () =>
+    view(() => {
+      const [count, setCount] = createSignal(0);
+      return <Button onClick={() => setCount((n) => n + 1)}>Count: {count()}</Button>;
+    }),
 });
-
-export default defineModule({ commands: [count], views: [counter] });
 ```
 
-Enable `integrations: [solid()]` in Harmonia once. It supplies the attached client, store, interaction routing, and message transport. The invoking user owns the view; pass `{ shared: true }` as the second argument to share it.
+## Setup
 
-Without `onIdle`, expiry disables the displayed buttons and selects while preserving text, media, attachments, and layout. A custom `onIdle` replaces that behavior.
+```sh
+bun add harmonia.js @harmonia.js/solid discord.js solid-js
+```
 
-Use `await mount(counter, { count: 0 })` in a command when you need a handle, then retrieve it later with `await app.views.get(counter, id)`. Handles expose `setState`, `flush`, `end`, and `dispose`.
+Use `.tsx` files and set `"jsx": "preserve"` and `"jsxImportSource": "@harmonia.js/solid"` in `compilerOptions`.
 
-Compile with Solid's universal renderer (`generate: "universal"`, `moduleName: "@harmonia.js/solid"`) and run Node/Bun with `--conditions=browser` to select Solid's reactive implementation. No DOM is involved.
+On Bun, add this to `bunfig.toml`:
 
-Durable views require a persistent store and non-ephemeral messages. Run one active manager per instance or use worker affinity. State is persisted; local signals and subscriptions are reconstructed. Idle cleanup for unloaded instances runs when they restore.
+```toml
+preload = ["@harmonia.js/solid/preload"]
 
-Non-durable views expire 15 minutes after the original interaction. Durable views default to 24 hours. Clicks do not extend these deadlines.
+[test]
+preload = ["@harmonia.js/solid/preload"]
+```
 
-The package includes `examples/counter.tsx` and the Solid guide in `docs/solid.mdx`.
+On Node 24.15+, use ESM and run `node --import @harmonia.js/solid/register src/bot.tsx`.
+
+## Choose a lifetime
+
+- `render(() => <Text>Hello</Text>)` returns a static Discord.js reply.
+- `view(() => <Counter />)` keeps a live message in memory for up to 15 minutes. It can be ephemeral.
+- `durable({ id, state, render })` saves state for up to 24 hours. Register the definition in your module's `views`, use a persistent store and send a public message. Bring any Standard Schema validator that preserves your JSON state.
+
+Only the person who opened a view can use its controls by default. Pass `{ shared: true }` to share it.
+
+See the [Solid guide](../../apps/docs/content/docs/ui/solid.mdx) and [durable counter](examples/counter.tsx). The npm package includes the guide in `docs/solid.mdx`.

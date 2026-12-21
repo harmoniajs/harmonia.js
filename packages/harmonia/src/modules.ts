@@ -3,7 +3,7 @@ import type { Client, Interaction } from "discord.js";
 import type { AnyCommandDefinition } from "./commands.js";
 import type { AnyComponentDefinition, ComponentResponse } from "./components.js";
 import type { AnyGuard } from "./guards.js";
-import type { AnyViewDefinition } from "./integrations.js";
+import type { ViewDefinition } from "./integrations.js";
 
 export interface ModuleSetupContext {
   client: Client;
@@ -26,7 +26,7 @@ export interface HarmoniaModule {
   readonly name?: string;
   readonly commands?: readonly AnyCommandDefinition[];
   readonly components?: readonly AnyComponentDefinition[];
-  readonly views?: readonly AnyViewDefinition[];
+  readonly views?: readonly ViewDefinition[];
   readonly guards?: readonly AnyGuard[];
   readonly setup?: (
     context: ModuleSetupContext,

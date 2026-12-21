@@ -28,7 +28,7 @@ Other properties depend on what the handler handles:
 
 Select-menu and modal handlers also receive `state`.
 
-`mount` requires the view's integration to be configured on the application. See [Solid views](../ui/solid#update-a-view-from-other-code) for an example.
+Pass a view response to `mount()` to get a handle. See [Solid views](../ui/solid#update-a-view-from-other-code) for an example.
 
 [Guards](../guards) can add values to the handler object. For example, a guard that returns `allow({ guild })` adds a `guild` property.
 

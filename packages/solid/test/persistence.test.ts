@@ -1,22 +1,22 @@
 import { expect, test } from "bun:test";
-import { parseSavedView } from "../src/persistence.js";
+import { readRecord, validateState } from "../src/record.js";
+import { z } from "zod";
 
 const record = {
-  id: "a".repeat(32),
-  definitionId: "counter",
+  definition: "counter",
   version: 1,
   state: { count: 3 },
-  ownerId: "owner",
-  shared: false,
-  durable: true,
-  target: { channelId: "channel", messageId: "message" },
-  expiresAt: null,
+  owner: "owner",
+  channelId: "channel",
+  messageId: "message",
+  layout: "a".repeat(64),
+  expiresAt: Date.now() + 60000,
   idleAt: null,
   revision: 0,
   pending: false,
 };
-test("parses saved records and reports the invalid field", () => {
-  expect(parseSavedView(JSON.stringify(record))).toEqual(record);
+test("reads saved records and treats malformed ones as missing", () => {
+  expect(readRecord(JSON.stringify(record))).toEqual(record);
   for (const invalid of [
     null,
     [],
@@ -24,12 +24,23 @@ test("parses saved records and reports the invalid field", () => {
     { ...record, version: 0 },
     { ...record, pending: "false" },
     { ...record, state: [] },
-    { ...record, target: null },
-    { ...record, ownerId: undefined },
+    { ...record, messageId: null },
+    { ...record, owner: undefined },
+    { ...record, channelId: 42 },
+    { ...record, layout: {} },
+    { ...record, revision: -1 },
+    { ...record, expiresAt: null },
   ]) {
-    expect(() => parseSavedView(JSON.stringify(invalid))).toThrow();
+    expect(readRecord(JSON.stringify(invalid))).toBeUndefined();
   }
-  expect(() => parseSavedView(JSON.stringify({ ...record, target: { channelId: 42 } }))).toThrow(
-    "channelId",
-  );
+  expect(readRecord("not JSON")).toBeUndefined();
+});
+
+test("schema validation allows reordered keys and rejects transformed or lossy state", async () => {
+  const data = { count: 1, title: "Counter" };
+  const schema = z.object({ title: z.string(), count: z.number() });
+  expect(await validateState(schema, data)).toEqual(data);
+  const transformed = schema.transform((state) => ({ ...state, count: 2 }));
+  await expect(validateState(transformed, data)).rejects.toThrow("without changes");
+  await expect(validateState(schema, { ...data, count: NaN })).rejects.toThrow("JSON object");
 });

@@ -79,12 +79,11 @@ import {
   isViewResponse,
   type Integration,
   type IntegrationRuntime,
-  type AnyViewDefinition,
   type BoundMount,
-  type InitialViewState,
+  type ViewDefinition,
   type ViewHandle,
   type ViewMountContext,
-  type ViewMountOptions,
+  type ViewResponse,
 } from "./integrations.js";
 
 type RoutedComponentInteraction = ComponentInteractionContext["interaction"];
@@ -144,7 +143,6 @@ export interface HarmoniaConfig {
   state: StateStore;
   logger?: LoggerFactory;
   onError?: InteractionErrorHandler;
-  integrations?: readonly Integration[];
 }
 
 export class Harmonia {
@@ -156,17 +154,21 @@ export class Harmonia {
   private readonly commands = new CommandRegistry<RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
   private attached = false;
-  private readonly integrations: readonly Integration[];
-  private readonly runtimes = new Map<string, IntegrationRuntime>();
-  private readonly viewDefinitions = new Map<string, AnyViewDefinition>();
+  private client?: Client;
+  private readonly runtimes = new Map<Integration, IntegrationRuntime>();
+  private readonly viewDefinitions = new Map<string, ViewDefinition>();
 
   readonly views = {
-    get: async <Definition extends AnyViewDefinition>(
+    get: async <Definition extends ViewDefinition>(
       definition: Definition,
       id: string,
     ): Promise<ViewHandle<Definition> | undefined> => {
-      const runtime = this.viewRuntime(definition);
-      return (await runtime.get(definition, id)) as ViewHandle<Definition> | undefined;
+      const key = viewKey(definition);
+      if (this.viewDefinitions.get(key) !== definition)
+        throw new Error(`Register ${definition.id} in module.views before using it`);
+      return (await this.runtime(definition.integration).get(definition, id)) as
+        | ViewHandle<Definition>
+        | undefined;
     },
   };
 
@@ -175,12 +177,6 @@ export class Harmonia {
     this.state = config.state;
     this.loggerFactory = config.logger ?? defaultLoggerFactory;
     this.onError = config.onError;
-    this.integrations = config.integrations ?? [];
-    if (
-      new Set(this.integrations.map((integration) => integration.name)).size !==
-      this.integrations.length
-    )
-      throw new Error("Duplicate integration name");
     this.register();
   }
 
@@ -205,24 +201,9 @@ export class Harmonia {
 
     client.on(Events.InteractionCreate, listener);
     try {
-      for (const integration of this.integrations) {
-        const runtime = integration.create({
-          client,
-          state: this.state,
-          views: [...this.viewDefinitions.values()].filter(
-            (definition) => definition.integration === integration.name,
-          ),
-          log: this.loggerFactory(integration.name),
-        });
-        this.runtimes.set(integration.name, runtime);
-        cleanups.push(async () => {
-          try {
-            await runtime.detach();
-          } finally {
-            this.runtimes.delete(integration.name);
-          }
-        });
-      }
+      this.client = client;
+      cleanups.push(() => this.detachRuntimes());
+      for (const definition of this.viewDefinitions.values()) this.runtime(definition.integration);
       for (const module of this.modules) {
         if (!module.setup) continue;
         const cleanup = await module.setup({
@@ -288,11 +269,7 @@ export class Harmonia {
   private register(): void {
     for (const module of this.modules) {
       for (const definition of module.views ?? []) {
-        if (!this.integrations.some((integration) => integration.name === definition.integration))
-          throw new Error(
-            `View ${definition.id} requires the ${definition.integration} integration`,
-          );
-        const key = `${definition.integration}:${definition.id}`;
+        const key = viewKey(definition);
         if (this.viewDefinitions.has(key)) throw new Error(`Duplicate view: ${definition.id}`);
         this.viewDefinitions.set(key, definition);
       }
@@ -718,9 +695,9 @@ export class Harmonia {
       definition: ComponentOpener<Options, Result>,
       options: NoInfer<Options>,
     ) => definition.open({ ...options, ownerId: interaction.user.id });
-    const mount: BoundMount = (definition, state, options) => {
+    const mount: BoundMount = (view) => {
       if (!interaction.isRepliable()) throw new Error("This interaction cannot mount a view");
-      return this.mountView(definition, state, options ?? {}, {
+      return this.mountView(view, {
         interaction,
         ephemeral: policy.ephemeral,
         update: policy.update,
@@ -729,26 +706,38 @@ export class Harmonia {
     return { interaction, make, open, mount, ...extra };
   }
 
-  private viewRuntime(definition: AnyViewDefinition): IntegrationRuntime {
-    if (this.viewDefinitions.get(`${definition.integration}:${definition.id}`) !== definition)
-      throw new Error(`Register ${definition.id} in module.views before using it`);
-    const runtime = this.runtimes.get(definition.integration);
-    if (!runtime) throw new Error("Attach Harmonia before using views");
+  private runtime(integration: Integration): IntegrationRuntime {
+    const existing = this.runtimes.get(integration);
+    if (existing) return existing;
+    if (!this.client) throw new Error("Attach Harmonia before using views");
+    const runtime = integration.create({
+      client: this.client,
+      state: this.state,
+      views: [...this.viewDefinitions.values()].filter(
+        (definition) => definition.integration === integration,
+      ),
+      log: this.loggerFactory(integration.name),
+    });
+    this.runtimes.set(integration, runtime);
     return runtime;
   }
 
-  private async mountView<Definition extends AnyViewDefinition>(
-    definition: Definition,
-    state: InitialViewState<Definition>,
-    options: ViewMountOptions,
+  private async detachRuntimes(): Promise<void> {
+    const runtimes = [...this.runtimes.values()];
+    this.runtimes.clear();
+    this.client = undefined;
+    const results = await Promise.allSettled(runtimes.map((runtime) => runtime.detach()));
+    const errors = results.flatMap((result) =>
+      result.status === "rejected" ? [result.reason] : [],
+    );
+    if (errors.length) throw new AggregateError(errors, "View cleanup failed");
+  }
+
+  private async mountView<View extends ViewResponse>(
+    view: View,
     context: ViewMountContext,
-  ): Promise<ViewHandle<Definition>> {
-    return (await this.viewRuntime(definition).mount(
-      definition,
-      state,
-      options,
-      context,
-    )) as ViewHandle<Definition>;
+  ): Promise<ViewHandle<View>> {
+    return (await this.runtime(view.integration).mount(view, context)) as ViewHandle<View>;
   }
 
   private async runGuards<
@@ -790,7 +779,7 @@ export class Harmonia {
   ): Promise<void> {
     if (response === undefined) return;
     if (isViewResponse(response)) {
-      await this.mountView(response.definition, response.state, response.options, {
+      await this.mountView(response, {
         interaction,
         ephemeral: policy.ephemeral,
         update: policy.update,
@@ -1102,6 +1091,10 @@ function editableFlags(
 
 function isAcknowledged(interaction: Interaction): boolean {
   return interaction.isRepliable() && (interaction.deferred || interaction.replied);
+}
+
+function viewKey(definition: ViewDefinition): string {
+  return `${definition.integration.name}:${definition.id}`;
 }
 
 async function runCleanups(cleanups: readonly ModuleCleanup[]): Promise<unknown[]> {
