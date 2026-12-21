@@ -16,7 +16,7 @@ export function serialize(root: RenderNode, options: SerializeOptions = {}) {
     action(node, action) {
       if (!options.customId) throw new Error("Interactive controls require a mounted view");
       const handler = node.props.get(node.kind === "Button" ? "onClick" : "onChange");
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- The renderer's callback boundary accepts only callable handlers.
+      // eslint-disable-next-line anti-slop/no-runtime-typeof
       if (typeof handler !== "function")
         throw new Error(`Action ${action.name} requires a handler`);
       registered.set(action.name, {

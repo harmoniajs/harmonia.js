@@ -74,7 +74,6 @@ describe("Components V2 helpers", () => {
       spoiler: true,
       components: [{ type: ComponentType.TextDisplay, content: "Hi" }],
     });
-    // SAFETY: this deliberately violates the input type to verify runtime validation.
     expect(() => ui.container("Hi", { spoiler: true } as never)).toThrow(TypeError);
     expect(() => ui.container()).toThrow(RangeError);
     expect(() => ui.container(...Array.from({ length: 11 }, () => "Hi"))).toThrow(RangeError);
@@ -99,11 +98,9 @@ describe("Components V2 helpers", () => {
       ],
       accessory: link,
     });
-    // SAFETY: four texts violate the input type to verify runtime validation.
     expect(() => ui.section(...(["a", "b", "c", "d", ui.thumbnail(avatar)] as never))).toThrow(
       RangeError,
     );
-    // SAFETY: a missing accessory violates the input type to verify runtime validation.
     expect(() => ui.section("a", "b" as never)).toThrow(TypeError);
   });
 
@@ -159,7 +156,6 @@ describe("ui.row", () => {
 
   test("rejects mixed and unsupported component types", () => {
     expect(() => ui.row(button(), select)).toThrow(TypeError);
-    // SAFETY: this deliberately violates the input type to verify runtime validation at the public boundary.
     expect(() => ui.row({ type: ComponentType.TextDisplay, content: "No" } as never)).toThrow(
       TypeError,
     );

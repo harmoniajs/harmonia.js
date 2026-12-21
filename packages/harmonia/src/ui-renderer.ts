@@ -1,4 +1,4 @@
-/* eslint-disable anti-slop/no-runtime-typeof -- Validate renderer properties at the wire boundary. */
+/* eslint-disable anti-slop/no-runtime-typeof */
 import type {
   InteractionReplyOptions,
   APIMessageTopLevelComponent,

@@ -29,7 +29,6 @@ test("passes thrown values that aren't errors to boundaries as one Error", async
     ],
   });
   const emitter = new EventEmitter();
-  // SAFETY: Harmonia attaches only EventEmitter listeners for this command.
   const detach = await app.attach(emitter as Client);
   const replied = Promise.withResolvers<InteractionReplyOptions>();
   emitter.emit(Events.InteractionCreate, {

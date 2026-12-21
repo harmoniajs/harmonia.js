@@ -9,7 +9,6 @@ import { createMemoryStore } from "../src/stores/memory.js";
 
 function clientFixture(): Client {
   const emitter = new EventEmitter();
-  // SAFETY: lifecycle tests use only Client's EventEmitter-compatible on/off methods.
   return emitter as Client;
 }
 

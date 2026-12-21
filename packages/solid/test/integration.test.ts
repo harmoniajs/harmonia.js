@@ -35,7 +35,6 @@ test("returns a callable view from a command and gets a typed handle through the
     ],
   });
   const emitter = new EventEmitter();
-  // SAFETY: this test uses only the client's EventEmitter interface.
   const client = emitter as Client;
   const detach = await app.attach(client);
   const fixture = {

@@ -132,7 +132,7 @@ const formatting = new Map<string, (node: MessageNode) => string>([
     (node) => {
       const value = node.props.get("value");
       const seconds = value instanceof Date ? Math.floor(value.getTime() / 1000) : value;
-      // eslint-disable-next-line anti-slop/no-runtime-typeof -- Timestamps require integer Unix seconds after Date conversion.
+      // eslint-disable-next-line anti-slop/no-runtime-typeof
       if (typeof seconds !== "number" || !Number.isSafeInteger(seconds))
         fail(node, "value must be a valid Date or Unix seconds");
       const format = formats.get(prop(node, "format", "shortDateTime"));

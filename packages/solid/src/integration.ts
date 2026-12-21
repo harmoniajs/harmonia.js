@@ -1,4 +1,4 @@
-/* eslint-disable anti-slop/no-runtime-typeof -- Check definitions provided through the core integration boundary. */
+/* eslint-disable anti-slop/no-runtime-typeof */
 import type { Integration, AnyViewDefinition } from "harmonia.js";
 import { MessageFlags } from "discord.js";
 import { ViewManager, interactionTransport, type ViewDefinition } from "./views.js";
@@ -10,7 +10,6 @@ export function solid(): Integration {
     create({ client, state, views, log }) {
       const definitions = new Map<string, ViewDefinition<any>>();
       for (const definition of views) {
-        // SAFETY: Solid definitions are registered under this integration's name and checked below.
         const candidate = definition as ViewDefinition<any>;
         if (typeof candidate !== "function" || typeof candidate.render !== "function")
           throw new Error(`Invalid Solid view: ${definition.id}`);

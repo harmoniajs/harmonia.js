@@ -166,7 +166,6 @@ export class Harmonia {
       id: string,
     ): Promise<ViewHandle<Definition> | undefined> => {
       const runtime = this.viewRuntime(definition);
-      // SAFETY: the integration owns the registered definition and its corresponding handle type.
       return (await runtime.get(definition, id)) as ViewHandle<Definition> | undefined;
     },
   };
@@ -744,7 +743,6 @@ export class Harmonia {
     options: ViewMountOptions,
     context: ViewMountContext,
   ): Promise<ViewHandle<Definition>> {
-    // SAFETY: the runtime is selected by the registered definition's integration and owns its handle.
     return (await this.viewRuntime(definition).mount(
       definition,
       state,
@@ -773,7 +771,6 @@ export class Harmonia {
       Object.assign(extension, result.extension);
     }
 
-    // SAFETY: every successful route guard extension was assigned in route order.
     return allow(extension as GuardExtensions<Guards>);
   }
 
@@ -940,7 +937,6 @@ function extractCommandOptions<Options extends OptionMap>(
     name,
     descriptor.extract(interaction, name),
   ]);
-  // SAFETY: every key comes from Options and each value is produced by that key's descriptor.
   return Object.fromEntries(entries) as OptionValues<Options>;
 }
 
@@ -952,7 +948,6 @@ function resolveAutocompleteHandler(
     if (descriptor.toJSON(key).name !== focusedName) continue;
     const handler = route.autocomplete?.[key];
     if (!handler) return undefined;
-    // SAFETY: key and focused value come from the same autocomplete-enabled option descriptor.
     return handler as RuntimeAutocompleteHandler;
   }
   return undefined;
@@ -974,7 +969,6 @@ function autocompleteOptions<Options extends OptionMap>(
     const value = wireValues.get(descriptor.toJSON(key).name);
     return value === undefined ? [] : [[key, value]];
   });
-  // SAFETY: Discord option names and wire values come from this route's declared option map.
   return Object.fromEntries(entries) as AutocompleteOptionValues<Options>;
 }
 
@@ -995,7 +989,6 @@ function extractFields<Fields extends FieldMap>(
     name,
     field.extract(interaction, name),
   ]);
-  // SAFETY: every key comes from Fields and each value is produced by that key's descriptor.
   return Object.fromEntries(entries) as InferFields<Fields>;
 }
 
@@ -1006,11 +999,9 @@ async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(
   if (definition.state) {
     if (state === undefined) throw new Error(`Component ${definition.id} is missing state`);
     const parsed = await parseSchema(definition.state, state);
-    // SAFETY: the parsed output comes from this exact component definition's state schema.
     return parsed as ComponentState<Schema>;
   }
   if (state !== undefined) throw new Error(`Component ${definition.id} does not accept state`);
-  // SAFETY: definitions without a state schema have undefined component state.
   return undefined as ComponentState<Schema>;
 }
 
@@ -1092,7 +1083,6 @@ function updateResponseData(data: InteractionReplyOptions): InteractionUpdateOpt
 
 function replyFlags(flags: InteractionReplyOptions["flags"]): number {
   if (flags === undefined) return 0;
-  // SAFETY: InteractionReplyOptions flags are a strict subset of MessageFlagsResolvable.
   return MessageFlagsBitField.resolve(flags as MessageFlagsResolvable);
 }
 
