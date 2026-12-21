@@ -2,7 +2,7 @@
 
 A typed Discord.js framework for commands, components, guards, persisted interaction state, and plain-object UI composition.
 
-This package is under active development.
+This package is under active development. It includes the guides as MDX in `docs/`.
 
 ## Discord over HTTP
 

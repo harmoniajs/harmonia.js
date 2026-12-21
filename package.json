@@ -7,7 +7,6 @@
   ],
   "type": "module",
   "scripts": {
-    "alpha:pack": "bun run build && node tools/pack-alpha.mjs",
     "build": "bun run --filter='harmonia.js' build && bun run --filter='@harmonia.js/solid' build",
     "docs:build": "bun --cwd apps/docs build",
     "docs:dev": "bun --cwd apps/docs dev",
@@ -16,7 +15,7 @@
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
     "test": "bun test --conditions=browser",
-    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck"
+    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck && tsc -p tools"
   },
   "devDependencies": {
     "@babel/core": "7",

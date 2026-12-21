@@ -1,6 +1,6 @@
 {
   "name": "harmonia.js",
-  "version": "0.0.2",
+  "version": "0.1.0-alpha.0",
   "description": "A typed Discord.js framework for commands, components, and interactions",
   "keywords": [
     "discord",
@@ -17,6 +17,7 @@
   "files": [
     "src",
     "dist",
+    "docs",
     "README.md",
     "LICENSE"
   ],

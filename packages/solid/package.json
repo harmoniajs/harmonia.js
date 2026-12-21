@@ -1,6 +1,6 @@
 {
   "name": "@harmonia.js/solid",
-  "version": "0.0.1",
+  "version": "0.1.0-alpha.0",
   "description": "Solid reactive Discord views for Harmonia",
   "license": "MIT",
   "repository": {
@@ -10,6 +10,7 @@
   },
   "files": [
     "dist",
+    "docs",
     "src",
     "README.md",
     "LICENSE",
@@ -39,7 +40,7 @@
   },
   "peerDependencies": {
     "discord.js": "^14.22.1",
-    "harmonia.js": "^0.0.2",
+    "harmonia.js": "~0.1.0-alpha.0",
     "solid-js": "^1.9.9"
   },
   "engines": {
