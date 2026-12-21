@@ -93,7 +93,20 @@ export type {
 export type { ResponseValue, WrappedResponse } from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 export type { StateStore } from "./store.js";
-export type { Color, ContainerOptions, EmbedOptions, LinkOptions } from "./ui.js";
+export type {
+  Color,
+  ContainerChild,
+  ContainerOptions,
+  DividerOptions,
+  EmbedOptions,
+  FileOptions,
+  GalleryItem,
+  LinkOptions,
+  MediaOptions,
+  MessageChild,
+  SectionContent,
+  SectionText,
+} from "./ui.js";
 export { createViewResponse } from "./integrations.js";
 export { renderMessage } from "./ui-renderer.js";
 export type { MessageNode, MessageRenderOptions, MessageAction } from "./ui-renderer.js";

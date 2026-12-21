@@ -21,7 +21,14 @@ const transcribe = messageCommand({
   guards: [audioAttachment],
   async run({ env, audio }) {
     const text = await env.transcribe(audio.url);
-    return ui.message(ui.container({ accentColor: "#5865f2" }, text));
+    return ui.message(
+      ui.container("### Transcription", ui.divider(), text),
+      ui.container(
+        { accentColor: "#5865f2" },
+        ui.section("**Audio**", audio.filename, ui.thumbnail(audio.url, { spoiler: true })),
+        ui.gallery(audio.url, ui.media(audio.url, { description: "Waveform" })),
+      ),
+    );
   },
   onError: ({ error }) => `Transcription failed: ${error.message}`,
 });

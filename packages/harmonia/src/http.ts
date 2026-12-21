@@ -21,7 +21,20 @@ import { verifyRequest } from "./internal/discord-signature.js";
 import { hasProperty, isObject, isPrimitive, toError } from "./internal/values.js";
 
 export { ui } from "./ui.js";
-export type { Color, ContainerOptions, EmbedOptions, LinkOptions } from "./ui.js";
+export type {
+  Color,
+  ContainerChild,
+  ContainerOptions,
+  DividerOptions,
+  EmbedOptions,
+  FileOptions,
+  GalleryItem,
+  LinkOptions,
+  MediaOptions,
+  MessageChild,
+  SectionContent,
+  SectionText,
+} from "./ui.js";
 
 /**
  * Augment to type the `env` that commands receive.
