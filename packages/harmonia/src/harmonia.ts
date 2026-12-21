@@ -1065,10 +1065,18 @@ function isModalResponse(
   return "custom_id" in response && "title" in response && "components" in response;
 }
 
+// Discord rejects an edit that switches a message to Components V2 without clearing these:
+// https://docs.discord.com/developers/resources/message#edit-message
+function editedBody(data: InteractionReplyOptions) {
+  if ((replyFlags(data.flags) & MessageFlags.IsComponentsV2) === 0) {
+    return { content: data.content, embeds: data.embeds };
+  }
+  return { content: null, embeds: [] };
+}
+
 function editResponseData(data: InteractionReplyOptions): InteractionEditReplyOptions {
   return {
-    content: data.content,
-    embeds: data.embeds,
+    ...editedBody(data),
     allowedMentions: data.allowedMentions,
     files: data.files,
     components: data.components,
@@ -1079,8 +1087,7 @@ function editResponseData(data: InteractionReplyOptions): InteractionEditReplyOp
 
 function updateResponseData(data: InteractionReplyOptions): InteractionUpdateOptions {
   return {
-    content: data.content,
-    embeds: data.embeds,
+    ...editedBody(data),
     allowedMentions: data.allowedMentions,
     files: data.files,
     components: data.components,

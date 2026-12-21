@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import { EventEmitter } from "node:events";
-import { Events, MessageFlags, type Client, type InteractionReplyOptions } from "discord.js";
-import { Harmonia, button, command, ephemeral, guard, messageCommand } from "../src/index.js";
+import {
+  ComponentType,
+  Events,
+  MessageFlags,
+  type Client,
+  type InteractionReplyOptions,
+  type InteractionUpdateOptions,
+} from "discord.js";
+import { Harmonia, button, command, ephemeral, guard, messageCommand, ui } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 
 async function dispatch(kind: "slash" | "message" | "button", privateDefer = false) {
@@ -116,4 +123,39 @@ test("a private guard denial never updates a shared button message", async () =>
     ["deferUpdate", {}],
     ["followUp", data],
   ]);
+});
+
+test("clears content and embeds when an update switches to Components V2", async () => {
+  const upgrade = button({
+    id: "upgrade",
+    update: true,
+    run: () => ui.message({ type: ComponentType.TextDisplay, content: "Upgraded" }),
+  });
+  const app = new Harmonia({ state: createMemoryStore(), modules: [{ components: [upgrade] }] });
+  const emitter = new EventEmitter();
+  // SAFETY: Harmonia attaches only EventEmitter listeners for this button.
+  const detach = await app.attach(emitter as Client);
+  const updated = Promise.withResolvers<InteractionUpdateOptions>();
+  emitter.emit(Events.InteractionCreate, {
+    id: "1",
+    user: { id: "2" },
+    customId: (await upgrade.make({ label: "Upgrade", shared: true })).custom_id,
+    deferred: false,
+    replied: false,
+    ephemeral: null,
+    isAutocomplete: () => false,
+    isChatInputCommand: () => false,
+    isUserContextMenuCommand: () => false,
+    isMessageContextMenuCommand: () => false,
+    isMessageComponent: () => true,
+    isButton: () => true,
+    isRepliable: () => true,
+    update: async (data: InteractionUpdateOptions) => updated.resolve(data),
+  });
+  expect(await updated.promise).toMatchObject({
+    content: null,
+    embeds: [],
+    flags: MessageFlags.IsComponentsV2,
+  });
+  await detach();
 });
