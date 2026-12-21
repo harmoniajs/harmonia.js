@@ -5,9 +5,20 @@ description: Function arguments, configuration options, return values, and defau
 
 ## Application
 
-Import `Harmonia` and its configuration types from `harmonia.js`.
+### `createHandler<Env>(config)`
+
+Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, ctx)` and `commandData()`. The execution context must provide `waitUntil(promise)` for deferred commands. See [Receive commands over HTTP](../http).
+
+| Property    | Required | Description                                                                             |
+| ----------- | -------- | --------------------------------------------------------------------------------------- |
+| `publicKey` | Yes      | Discord's hex public key or a function that reads it from `env`.                        |
+| `commands`  | Yes      | An array of `HttpCommand<Env>` definitions.                                             |
+| `onError`   | No       | Receives `{ error, command, interactionId }` when a handler or deferred delivery fails. |
+| `fetch`     | No       | Overrides the global `fetch` used to edit replies and send follow-ups.                  |
 
 ### `new Harmonia(config)`
+
+Import `Harmonia` and its configuration types from `harmonia.js`.
 
 Creates an application and registers the commands and components in its modules. Returns a `Harmonia` instance.
 
