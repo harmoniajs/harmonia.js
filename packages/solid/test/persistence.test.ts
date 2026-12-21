@@ -7,26 +7,24 @@ const record = {
   version: 1,
   state: { count: 3 },
   owner: "owner",
-  channelId: "channel",
-  messageId: "message",
+  target: { channelId: "channel", messageId: "message" },
   layout: "a".repeat(64),
   expiresAt: Date.now() + 60000,
   idleAt: null,
   revision: 0,
-  pending: false,
 };
 test("reads saved records and treats malformed ones as missing", () => {
   expect(readRecord(JSON.stringify(record))).toEqual(record);
+  expect(readRecord(JSON.stringify({ ...record, target: null }))?.target).toBeNull();
   for (const invalid of [
     null,
     [],
     true,
     { ...record, version: 0 },
-    { ...record, pending: "false" },
     { ...record, state: [] },
-    { ...record, messageId: null },
+    { ...record, target: { channelId: "channel", messageId: null } },
     { ...record, owner: undefined },
-    { ...record, channelId: 42 },
+    { ...record, target: undefined },
     { ...record, layout: {} },
     { ...record, revision: -1 },
     { ...record, expiresAt: null },
@@ -40,7 +38,9 @@ test("schema validation allows reordered keys and rejects transformed or lossy s
   const data = { count: 1, title: "Counter" };
   const schema = z.object({ title: z.string(), count: z.number() });
   expect(await validateState(schema, data)).toEqual(data);
+  const optional = z.object({ note: z.string().optional() });
+  expect(await validateState(optional, { note: undefined })).toEqual({});
   const transformed = schema.transform((state) => ({ ...state, count: 2 }));
   await expect(validateState(transformed, data)).rejects.toThrow("without changes");
-  await expect(validateState(schema, { ...data, count: NaN })).rejects.toThrow("JSON object");
+  await expect(validateState(schema, { ...data, count: NaN })).rejects.toThrow("expected number");
 });

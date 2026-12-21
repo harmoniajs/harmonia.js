@@ -15,6 +15,9 @@ import * as ui from "../src/ui.js";
 import { deployCommands } from "../src/deployment.js";
 import { Harmonia, messageCommand as gatewayMessageCommand } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
+import { publicKey, signed } from "./http-discord.js";
+
+const endpoint = "https://example.com/interactions";
 
 interface TestEnv {
   key: string;
@@ -25,29 +28,6 @@ declare module "../src/http.js" {
   interface Register {
     env: TestEnv;
   }
-}
-
-const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
-if (!("privateKey" in keys)) throw new Error("Expected an Ed25519 key pair");
-const { privateKey } = keys;
-const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
-const endpoint = "https://example.com/interactions";
-const timestamp = () => String(Math.floor(Date.now() / 1000));
-
-async function signed(body: string, time = timestamp()) {
-  const signature = await crypto.subtle.sign(
-    "Ed25519",
-    privateKey,
-    new TextEncoder().encode(time + body),
-  );
-  return new Request(endpoint, {
-    method: "POST",
-    body,
-    headers: {
-      "X-Signature-Ed25519": Buffer.from(signature).toString("hex"),
-      "X-Signature-Timestamp": time,
-    },
-  });
 }
 
 function command<Data extends { type: number; name: string }>(data: Data) {
@@ -66,11 +46,7 @@ const env: TestEnv = {
   key: "",
   transcribe: () => Promise.reject(new Error("Unexpected transcription")),
 };
-const sync = {
-  waitUntil() {
-    throw new Error("Unexpected background task");
-  },
-};
+const sync = { waitUntil() {} };
 
 test("verifies the raw signed body before parsing or answering PING", async () => {
   const app = createHandler({ publicKey, commands: [] });
@@ -417,7 +393,7 @@ test("reports oversized immediate replies and returns a private fallback", async
 });
 
 test("keeps immediate failures private even for public commands", async () => {
-  const notices: string[] = [];
+  const notices: (string | undefined)[] = [];
   const app = createHandler({
     publicKey,
     commands: [

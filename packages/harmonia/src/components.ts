@@ -1,8 +1,7 @@
+import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 import {
-  ButtonStyle,
-  ChannelType,
-  ComponentType,
-  GuildMember,
+  type ChannelType,
+  type GuildMember,
   type APIButtonComponentWithCustomId,
   type APIChannelSelectComponent,
   type APIMentionableSelectComponent,
@@ -187,14 +186,14 @@ export function button<
     ...config,
     componentKind: "button",
     async make(options) {
-      return makeButton(definition, options);
+      return buttonPayload(await mint(definition, options), options);
     },
   };
   validateResponsePolicy(definition);
   return definition;
 }
 
-interface SelectMakeOptions {
+export interface SelectMakeOptions {
   placeholder?: string;
   minValues?: number;
   maxValues?: number;
@@ -259,19 +258,7 @@ export function stringSelect<
     ...config,
     componentKind: "string-select",
     async make(options) {
-      const customId = await mint(definition, options);
-      return {
-        type: ComponentType.StringSelect,
-        custom_id: customId,
-        options: options.options.map((option) => ({
-          ...option,
-          emoji: option.emoji ? { name: option.emoji } : undefined,
-        })),
-        placeholder: options.placeholder,
-        min_values: options.minValues,
-        max_values: options.maxValues,
-        disabled: options.disabled,
-      };
+      return stringSelectPayload(await mint(definition, options), options);
     },
   };
   validateResponsePolicy(definition);
@@ -380,7 +367,11 @@ export function userSelect<
     ...config,
     componentKind: "user-select",
     async make(options) {
-      return makeNativeSelect(definition, options, ComponentType.UserSelect);
+      return nativeSelectPayload(
+        await mint(definition, options),
+        options,
+        ComponentType.UserSelect,
+      );
     },
   };
   validateResponsePolicy(definition);
@@ -397,7 +388,11 @@ export function roleSelect<
     ...config,
     componentKind: "role-select",
     async make(options) {
-      return makeNativeSelect(definition, options, ComponentType.RoleSelect);
+      return nativeSelectPayload(
+        await mint(definition, options),
+        options,
+        ComponentType.RoleSelect,
+      );
     },
   };
   validateResponsePolicy(definition);
@@ -416,8 +411,8 @@ export function channelSelect<
     ...config,
     componentKind: "channel-select",
     async make(options) {
-      return makeNativeSelect(
-        definition,
+      return nativeSelectPayload(
+        await mint(definition, options),
         options,
         ComponentType.ChannelSelect,
         config.channelTypes,
@@ -443,7 +438,11 @@ export function mentionableSelect<
     ...config,
     componentKind: "mentionable-select",
     async make(options) {
-      return makeNativeSelect(definition, options, ComponentType.MentionableSelect);
+      return nativeSelectPayload(
+        await mint(definition, options),
+        options,
+        ComponentType.MentionableSelect,
+      );
     },
   };
   validateResponsePolicy(definition);
@@ -492,12 +491,7 @@ export function modal<
     ...config,
     componentKind: "modal",
     async open(options) {
-      const customId = await mint(definition, options);
-      return {
-        custom_id: customId,
-        title: definition.title,
-        components: Object.entries(definition.fields).map(([name, field]) => field.toRow(name)),
-      };
+      return modalPayload(await mint(definition, options), definition.title, definition.fields);
     },
   };
   validateResponsePolicy(definition);
@@ -521,17 +515,21 @@ export interface ComponentOpener<Options extends object, Result> {
   open(options: Options & DirectOwnership): Promise<Result>;
 }
 
+/** Lets a call omit its options when none are required. */
+export type OptionalArguments<Options extends object> =
+  Record<never, never> extends Options ? [options?: Options] : [options: Options];
+
 export interface BoundMake {
   <Options extends object, Result>(
     definition: ComponentMaker<Options, Result>,
-    options: NoInfer<Options>,
+    ...options: OptionalArguments<NoInfer<Options>>
   ): Promise<Result>;
 }
 
 export interface BoundOpen {
   <Options extends object, Result>(
     definition: ComponentOpener<Options, Result>,
-    options: NoInfer<Options>,
+    ...options: OptionalArguments<NoInfer<Options>>
   ): Promise<Result>;
 }
 
@@ -575,11 +573,40 @@ export function lifetimeMs(lifetime: ComponentLifetime | undefined): number | nu
   return result;
 }
 
-async function makeButton<Schema extends StandardSchemaV1 | undefined>(
-  definition: ButtonDefinition<Schema, any>,
-  options: DirectButtonMakeOptions<Schema>,
-): Promise<APIButtonComponentWithCustomId> {
-  const customId = await mint(definition, options);
+export function modalPayload(
+  customId: string,
+  title: string,
+  fields: FieldMap,
+): APIModalInteractionResponseCallbackData {
+  return {
+    custom_id: customId,
+    title,
+    components: Object.entries(fields).map(([name, field]) => field.toRow(name)),
+  };
+}
+
+export function stringSelectPayload(
+  customId: string,
+  options: SelectMakeOptions & { options: readonly StringSelectChoice[] },
+): APIStringSelectComponent {
+  return {
+    type: ComponentType.StringSelect,
+    custom_id: customId,
+    options: options.options.map((option) => ({
+      ...option,
+      emoji: option.emoji ? { name: option.emoji } : undefined,
+    })),
+    placeholder: options.placeholder,
+    min_values: options.minValues,
+    max_values: options.maxValues,
+    disabled: options.disabled,
+  };
+}
+
+export function buttonPayload(
+  customId: string,
+  options: ButtonMakeOptions,
+): APIButtonComponentWithCustomId {
   const style = buttonStyle(options.style ?? "secondary");
   if (!options.label && !options.emoji) throw new Error("Button requires a label or emoji");
 
@@ -593,21 +620,18 @@ async function makeButton<Schema extends StandardSchemaV1 | undefined>(
   };
 }
 
-async function makeNativeSelect<
-  Schema extends StandardSchemaV1 | undefined,
-  Guards extends readonly AnyGuard[] | undefined,
-  Data extends
-    | APIUserSelectComponent
-    | APIRoleSelectComponent
-    | APIChannelSelectComponent
-    | APIMentionableSelectComponent,
->(
-  definition: ComponentDefinitionBase<Schema, Guards>,
-  options: DirectNativeSelectMakeOptions<Schema>,
-  type: Data["type"],
+type NativeSelect =
+  | APIUserSelectComponent
+  | APIRoleSelectComponent
+  | APIChannelSelectComponent
+  | APIMentionableSelectComponent;
+
+export function nativeSelectPayload<Type extends NativeSelect["type"]>(
+  customId: string,
+  options: SelectMakeOptions,
+  type: Type,
   channelTypes?: readonly ChannelType[],
-): Promise<Data> {
-  const customId = await mint(definition, options);
+): Extract<NativeSelect, { type: Type }> {
   return {
     type,
     custom_id: customId,
@@ -616,7 +640,7 @@ async function makeNativeSelect<
     max_values: options.maxValues,
     disabled: options.disabled,
     channel_types: channelTypes,
-  } as Data;
+  } as Extract<NativeSelect, { type: Type }>;
 }
 
 async function mint<
@@ -652,7 +676,10 @@ function buttonStyle(
   return styles[style];
 }
 
-function validateResponsePolicy(definition: { update?: boolean; ephemeral?: boolean }): void {
+export function validateResponsePolicy(definition: {
+  update?: boolean;
+  ephemeral?: boolean;
+}): void {
   if (definition.update && definition.ephemeral) {
     throw new Error("update: true cannot be combined with ephemeral: true");
   }

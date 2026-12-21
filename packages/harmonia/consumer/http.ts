@@ -1,4 +1,17 @@
-import { allow, createHandler, deny, ephemeral, guard, messageCommand } from "harmonia.js/http";
+import {
+  allow,
+  button,
+  command,
+  createHandler,
+  defineModule,
+  deny,
+  ephemeral,
+  field,
+  guard,
+  messageCommand,
+  modal,
+} from "harmonia.js/http";
+import { createMemoryStore } from "harmonia.js/stores/memory";
 import * as ui from "harmonia.js/ui";
 
 declare module "harmonia.js/http" {
@@ -34,9 +47,40 @@ const transcribe = messageCommand({
   onError: ({ error }) => `Transcription failed: ${error.message}`,
 });
 
+const form = modal({
+  id: "rename-form",
+  title: "Rename",
+  fields: { name: field.text("Name"), reason: field.paragraph("Reason").optional() },
+  run({ fields }) {
+    const name: string = fields.name;
+    const reason: string | undefined = fields.reason;
+    return ephemeral(`Renamed to ${name} (${reason ?? "no reason"}).`);
+  },
+});
+
+const rename = button({
+  id: "rename",
+  guards: [({ interaction }) => allow({ sentAt: interaction.message.timestamp })],
+  run: ({ open, sentAt }) => (sentAt ? open(form) : undefined),
+});
+
+const settings = command({
+  name: "settings",
+  description: "Change your settings",
+  options: [{ type: 3, name: "section", description: "Section" }],
+  autocomplete: { section: ({ value }) => [{ name: `Search for ${value}`, value: "search" }] },
+  async run({ make }) {
+    return { components: [ui.row(await make(rename, { label: "Rename", shared: true }))] };
+  },
+});
+
+const module = defineModule({ commands: [settings], components: [rename, form] });
+
 export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
   install: "user",
+  state: createMemoryStore(),
+  modules: [module],
   commands: [transcribe],
   onError: ({ command, error }) => console.error(command, error.stack),
 });

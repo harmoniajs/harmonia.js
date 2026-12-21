@@ -36,6 +36,14 @@
       "types": "./dist/types/ui.d.ts",
       "import": "./dist/esm/ui.js"
     },
+    "./integrations": {
+      "types": "./dist/types/integrations.d.ts",
+      "import": "./dist/esm/integrations.js"
+    },
+    "./stores/testing": {
+      "types": "./dist/types/stores/testing.d.ts",
+      "import": "./dist/esm/stores/testing.js"
+    },
     "./deployment": {
       "types": "./dist/types/deployment.d.ts",
       "import": "./dist/esm/deployment.js"

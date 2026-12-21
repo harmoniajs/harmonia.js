@@ -1,0 +1,440 @@
+import { expect, test } from "bun:test";
+import { ComponentType } from "discord-api-types/v10";
+import { z } from "zod";
+import {
+  allow,
+  button,
+  channelSelect,
+  command,
+  createHandler,
+  defineModule,
+  deny,
+  ephemeral,
+  field,
+  guard,
+  mentionableSelect,
+  modal,
+  roleSelect,
+  stringSelect,
+  userSelect,
+  type HttpConfig,
+  type HttpResult,
+  type SlashContext,
+} from "../src/http.js";
+import { createMemoryStore } from "../src/stores/memory.js";
+import * as ui from "../src/ui.js";
+import { httpDiscord, publicKey } from "./http-discord.js";
+
+const reply = (run: (context: SlashContext) => HttpResult | Promise<HttpResult>) =>
+  command({ name: "run", description: "Run", run });
+
+/** Runs `/run`, which sends one control, and returns the control's custom ID. */
+async function control(bot: ReturnType<typeof httpDiscord>): Promise<string> {
+  const { data } = await bot.command("run");
+  return data.components[0].components[0].custom_id;
+}
+
+test("a button keeps its state and owner across handlers", async () => {
+  const greet = button({
+    id: "greet",
+    state: z.object({ at: z.iso.datetime().transform((value) => new Date(value)) }),
+    run: ({ state, interaction }) =>
+      `${state.at.getUTCFullYear()} ${interaction.member?.user.id ?? "nobody"}`,
+  });
+  const bot = httpDiscord({
+    state: createMemoryStore(),
+    components: [greet],
+    commands: [
+      reply(async ({ make }) => ({
+        content: "Hi",
+        components: [
+          ui.row(await make(greet, { label: "Greet", state: { at: "2026-01-02T00:00:00Z" } })),
+        ],
+      })),
+    ],
+  });
+  const id = await control(bot);
+  expect(await bot.click(id)).toMatchObject({ type: 4, data: { content: "2026 owner" } });
+  const stranger = await bot.click(id, { user: "stranger" });
+  expect(stranger).toMatchObject({ type: 4, data: { flags: 64 } });
+  expect(stranger.data.content).toContain("no longer available");
+  expect((await bot.click(id, { type: ComponentType.UserSelect })).data.flags).toBe(64);
+  expect((await bot.click("h:unknown")).data.flags).toBe(64);
+  expect(bot.calls).toEqual([]);
+});
+
+test("a one-use button runs once, and only after its guards allow it", async () => {
+  let open = false;
+  let runs = 0;
+  const claim = button({
+    id: "claim",
+    consume: "once",
+    guards: [() => (open ? allow({ prize: "cake" }) : deny(ephemeral("Not yet.")))],
+    run: ({ prize }) => `${prize} ${++runs}`,
+  });
+  const bot = httpDiscord({
+    state: createMemoryStore(),
+    components: [claim],
+    commands: [
+      reply(async ({ make }) => ({
+        components: [ui.row(await make(claim, { label: "Claim", shared: true }))],
+      })),
+    ],
+  });
+  const id = await control(bot);
+  expect((await bot.click(id)).data).toMatchObject({ content: "Not yet.", flags: 64 });
+  open = true;
+  const answers = await Promise.all([
+    bot.click(id, { user: "one" }),
+    bot.click(id, { user: "two" }),
+  ]);
+  const contents = answers.map(({ data }) => data.content).sort();
+  expect(contents).toEqual(["This interaction is no longer available.", "cake 1"]);
+});
+
+test("a control can update its message, reply privately or finish silently", async () => {
+  const results = {
+    text: "Saved",
+    components: ui.message("Saved"),
+    private: ephemeral("Only you"),
+    silent: undefined,
+  };
+  type Kind = keyof typeof results;
+  const settings = { state: z.enum(["text", "components", "private", "silent"]), update: true };
+  const now = button({ id: "now", ...settings, run: ({ state }) => results[state] });
+  const later = button({
+    id: "later",
+    ...settings,
+    defer: true,
+    run: ({ state }) => results[state],
+  });
+  function fail(): never {
+    throw new Error("private detail");
+  }
+  const broken = button({ id: "broken", ...settings, defer: true, run: fail });
+  const errors: string[] = [];
+  const create = async (kind: Kind, from: typeof now) => {
+    const bot = httpDiscord({
+      state: createMemoryStore(),
+      components: [now, later, broken],
+      onError: ({ command, error }) => errors.push(`${command}: ${error.message}`),
+      commands: [
+        reply(async ({ make }) => ({
+          components: [ui.row(await make(from, { label: "Go", state: kind }))],
+        })),
+      ],
+    });
+    return { answer: await bot.click(await control(bot)), calls: bot.calls };
+  };
+  expect((await create("text", now)).answer).toMatchObject({ type: 7, data: { content: "Saved" } });
+  expect((await create("components", now)).answer.data).toMatchObject({
+    content: null,
+    embeds: [],
+    flags: 32768,
+  });
+  expect((await create("private", now)).answer).toMatchObject({ type: 4, data: { flags: 64 } });
+  expect(await create("silent", now)).toMatchObject({ answer: { type: 6 }, calls: [] });
+
+  const updated = await create("text", later);
+  expect(updated.answer).toMatchObject({ type: 6 });
+  expect(updated.calls).toMatchObject([
+    { method: "PATCH", path: "/messages/@original", body: { content: "Saved" } },
+  ]);
+  const hidden = await create("private", later);
+  expect(hidden.calls).toMatchObject([
+    { method: "POST", path: "", body: { content: "Only you", flags: 64 } },
+  ]);
+  expect(await create("silent", later)).toMatchObject({ answer: { type: 6 }, calls: [] });
+  const failed = await create("text", broken);
+  expect(failed.calls).toMatchObject([
+    {
+      method: "POST",
+      path: "",
+      body: { content: "The action could not be completed.", flags: 64 },
+    },
+  ]);
+  expect(errors).toEqual(["broken: private detail"]);
+});
+
+test("selects validate or resolve their values in order", async () => {
+  const seen: unknown[] = [];
+  const run = ({ values }: { values: unknown[] }) => {
+    seen.push(values);
+    return "ok";
+  };
+  const color = stringSelect({ id: "color", value: z.enum(["red", "blue"]), run });
+  const user = userSelect({ id: "user", run });
+  const role = roleSelect({ id: "role", run });
+  const channel = channelSelect({ id: "channel", channelTypes: [0], run });
+  const either = mentionableSelect({ id: "either", run });
+  const errors: string[] = [];
+  const bot = httpDiscord({
+    state: createMemoryStore(),
+    components: [color, user, role, channel, either],
+    onError: ({ command }) => errors.push(command),
+    commands: [
+      reply(async ({ make }) => ({
+        components: [
+          ui.row(
+            await make(color, {
+              options: [
+                { label: "Red", value: "red" },
+                { label: "Blue", value: "blue" },
+              ],
+            }),
+          ),
+          ui.row(await make(user, { maxValues: 2 })),
+          ui.row(await make(role)),
+          ui.row(await make(channel)),
+          ui.row(await make(either)),
+        ],
+      })),
+    ],
+  });
+  const { data } = await bot.command("run");
+  const controls = data.components.map((row: any) => row.components[0]);
+  expect(controls[3]).toMatchObject({ type: 8, channel_types: [0] });
+  const ids = controls.map((item: any) => item.custom_id);
+  const users = { "1": { id: "1" }, "2": { id: "2" } };
+  const roles = { "3": { id: "3" } };
+  await bot.click(ids[0], { type: 3, values: ["blue", "red"] });
+  await bot.click(ids[1], { type: 5, values: ["2", "1"], resolved: { users } });
+  await bot.click(ids[2], { type: 6, values: ["3"], resolved: { roles } });
+  await bot.click(ids[3], { type: 8, values: ["4"], resolved: { channels: { "4": { id: "4" } } } });
+  await bot.click(ids[4], { type: 7, values: ["3", "1"], resolved: { users, roles } });
+  expect(seen).toEqual([
+    ["blue", "red"],
+    [{ id: "2" }, { id: "1" }],
+    [{ id: "3" }],
+    [{ id: "4" }],
+    [{ id: "3" }, { id: "1" }],
+  ]);
+  const forged = await bot.click(ids[0], { type: 3, values: ["green"] });
+  expect(forged.data).toMatchObject({ content: "The action could not be completed.", flags: 64 });
+  expect(errors).toEqual(["color"]);
+});
+
+test("a modal opens from a command and receives its fields and state", async () => {
+  const feedback = modal({
+    id: "feedback",
+    title: "Feedback",
+    state: z.object({ topic: z.string() }),
+    fields: {
+      details: field.paragraph("Details", { customId: "body" }),
+      email: field.text("Email").optional(),
+    },
+    run: ({ state, fields }) => `${state.topic}: ${fields.details} (${fields.email ?? "none"})`,
+  });
+  const simple = modal({ id: "simple", title: "Simple", fields: {}, run: () => "ok" });
+  const bot = httpDiscord({
+    state: createMemoryStore(),
+    components: [feedback, simple],
+    onError() {},
+    commands: [
+      reply(({ open }) => open(feedback, { state: { topic: "Docs" } })),
+      command({ name: "simple", description: "Simple", run: ({ open }) => open(simple) }),
+      command({ name: "late", description: "Late", defer: true, run: ({ open }) => open(simple) }),
+    ],
+  });
+  const opened = await bot.command("run");
+  expect(opened).toMatchObject({ type: 9, data: { title: "Feedback" } });
+  expect(opened.data.components[0].components[0]).toMatchObject({ custom_id: "body", type: 4 });
+  const id = opened.data.custom_id;
+  expect((await bot.submit(id, { body: "Nice", email: "" })).data.content).toBe(
+    "Docs: Nice (none)",
+  );
+  expect((await bot.submit(id, { email: "a@b.c" })).data.flags).toBe(64);
+  expect((await bot.command("simple")).type).toBe(9);
+  await bot.command("late");
+  expect(bot.calls.at(-1)?.body.content).toBe("The command could not be completed.");
+});
+
+test("autocomplete finds the focused option, caps choices and survives errors", async () => {
+  const options = [
+    {
+      type: 1,
+      name: "find",
+      description: "Find",
+      options: [{ type: 3, name: "city", description: "City", required: true }],
+    },
+  ] as const;
+  const errors: string[] = [];
+  const search = command({
+    name: "search",
+    description: "Search",
+    options: options as any,
+    autocomplete: {
+      city({ value }) {
+        if (value === "fail") throw new Error("Search failed");
+        return Array.from({ length: 30 }, (_, index) => ({ name: `${value}${index}`, value: "x" }));
+      },
+    },
+    run: () => "ok",
+  });
+  const bot = httpDiscord({
+    commands: [search],
+    onError: ({ command, error }) => errors.push(`${command}: ${error.message}`),
+  });
+  expect(bot.app.commandData()[0]).toMatchObject({
+    options: [{ name: "find", options: [{ name: "city", autocomplete: true }] }],
+  });
+  const type = (value: string, name = "city") =>
+    bot.send({
+      type: 4,
+      data: {
+        type: 1,
+        name: "search",
+        options: [{ type: 1, name: "find", options: [{ type: 3, name, value, focused: true }] }],
+      },
+    });
+  const { data } = await type("pa");
+  expect(data.choices).toHaveLength(25);
+  expect(data.choices[0].name).toBe("pa0");
+  expect(await type("fail")).toEqual({ type: 8, data: { choices: [] } });
+  expect(await type("pa", "other")).toEqual({ type: 8, data: { choices: [] } });
+  expect(errors).toEqual(["search: Search failed"]);
+  const typo = { ...search, autocomplete: { town: () => [] } };
+  expect(() => createHandler({ publicKey, commands: [typo] })).toThrow("no option named town");
+});
+
+test("an ephemeral reply stays private after a public deferral, and files are uploaded", async () => {
+  const files = [{ name: "a.txt", attachment: new TextEncoder().encode("Hello") }];
+  const bot = httpDiscord({
+    commands: [
+      command({ name: "secret", description: "S", defer: true, run: () => ephemeral("Secret") }),
+      command({ name: "file", description: "F", run: () => ({ content: "Here", files }) }),
+    ],
+  });
+  expect(await bot.command("secret")).toEqual({ type: 5, data: {} });
+  expect(bot.calls).toMatchObject([
+    { method: "PATCH", body: { content: "Responded privately." } },
+    { method: "POST", body: { content: "Secret", flags: 64 } },
+  ]);
+  expect((await bot.command("file")).type).toBe(5);
+  expect(bot.calls.at(-1)).toMatchObject({
+    method: "PATCH",
+    body: { content: "Here" },
+    files: ["a.txt"],
+  });
+});
+
+test("app and module guards run before a handler's own", async () => {
+  const order: string[] = [];
+  const track = (name: string) => () => {
+    order.push(name);
+    return allow();
+  };
+  const own = guard.component(({ interaction }) => {
+    order.push("own");
+    return allow({ kind: interaction.type });
+  });
+  const press = button({ id: "press", guards: [own], run: ({ kind }) => `Kind ${kind}` });
+  const bot = httpDiscord({
+    state: createMemoryStore(),
+    guards: [track("app")],
+    modules: [
+      defineModule({
+        guards: [track("module")],
+        components: [press],
+        commands: [
+          reply(async ({ make }) => ({
+            components: [ui.row(await make(press, { label: "Press" }))],
+          })),
+        ],
+      }),
+    ],
+  });
+  const id = await control(bot);
+  expect(order.splice(0)).toEqual(["app", "module"]);
+  expect((await bot.click(id)).data.content).toBe("Kind 3");
+  expect(order).toEqual(["app", "module", "own"]);
+});
+
+test("explains missing stores, duplicate definitions and unregistered controls", async () => {
+  const press = button({ id: "press", run: () => "ok" });
+  const setup = (config: Partial<HttpConfig>) => () => createHandler({ publicKey, ...config });
+  expect(setup({ components: [press] })).toThrow("Set `state`");
+  expect(setup({ state: createMemoryStore(), components: [press, press] })).toThrow("Duplicate");
+  expect(setup({ state: () => createMemoryStore(), resident: true })).toThrow("needs a store");
+  const errors: string[] = [];
+  const bot = httpDiscord({
+    onError: ({ error }) => errors.push(error.message),
+    commands: [
+      reply(async ({ make }) => ({ components: [ui.row(await make(press, { label: "Press" }))] })),
+    ],
+  });
+  await bot.command("run");
+  expect(errors[0]).toContain("Register press");
+});
+
+test("opens the store once per request, and only when something needs it", async () => {
+  let opened = 0;
+  const store = createMemoryStore();
+  const press = button({ id: "press", run: () => "ok" });
+  const bot = httpDiscord({
+    components: [press],
+    state() {
+      opened++;
+      return store;
+    },
+    commands: [
+      command({ name: "plain", description: "Plain", run: () => "ok" }),
+      reply(async ({ make }) => ({
+        components: [
+          ui.row(await make(press, { label: "One" }), await make(press, { label: "Two" })),
+        ],
+      })),
+    ],
+  });
+  await bot.command("plain");
+  expect(opened).toBe(0);
+  await bot.command("run");
+  expect(opened).toBe(1);
+});
+
+test("types state, values, fields and optional arguments", () => {
+  const plain = button({ id: "plain", run: () => "ok" });
+  const anywhere = guard(({ interaction }) => allow({ sentBy: interaction.id }));
+  button({
+    id: "guarded",
+    guards: [anywhere, ({ interaction }) => allow({ clicked: interaction.message.id })],
+    run: ({ clicked, sentBy }) => `${clicked.length} ${sentBy.length}`,
+  });
+  command({
+    name: "guarded",
+    description: "Guarded",
+    guards: [anywhere],
+    run: ({ sentBy }) => sentBy,
+  });
+  defineModule({ guards: [anywhere] });
+  const typed = button({ id: "typed", state: z.object({ id: z.number() }), run: () => "ok" });
+  stringSelect({
+    id: "select",
+    value: z.enum(["a", "b"]),
+    run({ values, state }) {
+      const value: "a" | "b" | undefined = values[0];
+      const none: undefined = state;
+      return `${value} ${none}`;
+    },
+  });
+  modal({
+    id: "modal",
+    title: "Modal",
+    fields: { name: field.text("Name"), note: field.text("Note").optional() },
+    run({ fields }) {
+      const name: string = fields.name;
+      // @ts-expect-error optional fields may be undefined
+      const note: string = fields.note;
+      return name + note;
+    },
+  });
+  reply(async ({ make }) => {
+    await make(plain);
+    await make(typed, { label: "Go", state: { id: 1 }, shared: true });
+    // @ts-expect-error the button needs state
+    await make(typed, { label: "Go" });
+    // @ts-expect-error a shared control has no owner
+    await make(plain, { shared: true, ownerId: "1" });
+    return "ok";
+  });
+});

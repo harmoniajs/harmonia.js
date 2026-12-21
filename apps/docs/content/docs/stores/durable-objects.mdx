@@ -1,0 +1,151 @@
+---
+title: Durable Objects
+description: Save components and views on Cloudflare Workers.
+---
+
+A [Durable Object](https://developers.cloudflare.com/durable-objects/) handles its storage calls in order, so it can do the conditional writes that Harmonia needs without a database. Copy this file into your Worker:
+
+```ts title="src/state.ts"
+import { DurableObject, exports } from "cloudflare:workers";
+import type { AtomicStateStore } from "harmonia.js/http";
+
+interface Entry {
+  value: string;
+  expiresAt: number | null;
+}
+
+export class State extends DurableObject implements AtomicStateStore {
+  private readonly kv = this.ctx.storage.kv;
+
+  async get(key: string) {
+    const entry = this.kv.get<Entry>(key);
+    if (!entry || (entry.expiresAt && entry.expiresAt <= Date.now())) return null;
+    return entry.value;
+  }
+
+  async set(key: string, value: string, lifetimeMs: number | null) {
+    const expiresAt = lifetimeMs && Date.now() + lifetimeMs;
+    this.kv.put<Entry>(key, { value, expiresAt });
+    if (expiresAt) await this.ctx.storage.setAlarm(expiresAt);
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  async delete(key: string) {
+    this.kv.delete(key);
+  }
+
+  async take(key: string) {
+    const value = await this.get(key);
+    this.kv.delete(key);
+    return value;
+  }
+
+  async compareAndSet(
+    key: string,
+    expected: string | null,
+    next: string | null,
+    lifetimeMs: number | null,
+  ) {
+    if ((await this.get(key)) !== expected) return false;
+    if (next === null) this.kv.delete(key);
+    else await this.set(key, next, lifetimeMs);
+    return true;
+  }
+
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+  }
+}
+
+const object = (key: string) => exports.State.getByName(key);
+
+export const state: AtomicStateStore = {
+  get: (key) => object(key).get(key),
+  set: (key, ...args) => object(key).set(key, ...args),
+  delete: (key) => object(key).delete(key),
+  take: (key) => object(key).take(key),
+  compareAndSet: (key, ...args) => object(key).compareAndSet(key, ...args),
+};
+```
+
+Each key gets its own object, so its alarm can delete everything when the value expires.
+
+Export the class from your Worker and pass `state` to the handler:
+
+```ts title="src/index.ts"
+import { createHandler } from "harmonia.js/http";
+import feedback from "./feedback";
+import { state } from "./state";
+
+export { State } from "./state";
+
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  state,
+  modules: [feedback],
+});
+```
+
+Then declare it in your configuration:
+
+```ts title="cloudflare.config.ts"
+import { bindings, defineConfig, exports } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+  worker: {
+    name: "my-bot",
+    compatibilityDate: "2026-12-01",
+    entrypoint,
+    env: { DISCORD_PUBLIC_KEY: bindings.text("your application's public key") },
+    exports: { State: exports.durableObject({ storage: "sqlite" }) },
+  },
+});
+```
+
+## Expire idle views
+
+A durable view with `idle` needs something to wake it up. Without that, it expires on the next click instead of on time. An alarm does the job:
+
+```ts title="src/timer.ts"
+import { DurableObject } from "cloudflare:workers";
+import app from "./app";
+
+export class ViewTimer extends DurableObject<Env> {
+  async start(id: string, deadline: number) {
+    await this.ctx.storage.put("id", id);
+    await this.ctx.storage.setAlarm(deadline);
+  }
+
+  async alarm() {
+    const id = await this.ctx.storage.get<string>("id");
+    if (id) await app.views.wake(this.env, id);
+    await this.ctx.storage.deleteAll();
+  }
+}
+```
+
+Move the handler to `src/app.ts` so the timer can import it. Harmonia calls `schedule` again each time the deadline moves, and edits the message with the bot token when the view expires:
+
+```ts title="src/app.ts"
+import { exports } from "cloudflare:workers";
+import { createHandler } from "harmonia.js/http";
+import counter from "./counter";
+import { state } from "./state";
+
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  token: (env) => env.DISCORD_TOKEN,
+  state,
+  schedule: (id, deadline) => exports.ViewTimer.getByName(id).start(id, deadline),
+  modules: [counter],
+});
+```
+
+```ts title="src/index.ts"
+export { State } from "./state";
+export { ViewTimer } from "./timer";
+export { default } from "./app";
+```
+
+Declare `ViewTimer` next to `State` in the configuration, and store the token as a secret.

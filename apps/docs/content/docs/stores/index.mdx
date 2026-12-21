@@ -1,20 +1,21 @@
 ---
 title: Choose a state store
-description: Choose where Harmonia saves component instances.
+description: Choose where Harmonia saves components and views.
 ---
 
-A state store saves the data Harmonia needs when someone uses a button, select menu, or modal. This includes the component definition ID, ownership settings, and state you provide.
+A state store saves the data Harmonia needs when someone uses a button, select menu, modal or [durable view](../ui/solid#keep-views-across-restarts). This includes the component definition ID, ownership settings, and state you provide.
 
-Every Harmonia application needs a state store, even if it currently contains only commands.
+Every `Harmonia` application needs a state store, even if it currently contains only commands. An [HTTP handler](../http) needs one when it has components or views.
 
 ## Choose a store
 
-| Store                    | When to use it                                                   | What happens to the data                                         |
-| ------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [Memory](./memory)       | Development, tests, or a single bot process                      | Lost when the process exits                                      |
-| [File](./file)           | A bot that needs local storage across restarts                   | Saved in a SQLite database                                       |
-| [Redis](./redis)         | Multiple bot processes that need the same component data         | Stored in Redis; persistence depends on your Redis configuration |
-| [Memcached](./memcached) | Multiple bot processes where losing component data is acceptable | Stored in memory and may be evicted before expiry                |
+| Store                                | When to use it                                                   | What happens to the data                                         |
+| ------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
+| [Memory](./memory)                   | Development, tests, or a single bot process                      | Lost when the process exits                                      |
+| [File](./file)                       | A bot that needs local storage across restarts                   | Saved in a SQLite database                                       |
+| [Redis](./redis)                     | Multiple bot processes that need the same component data         | Stored in Redis; persistence depends on your Redis configuration |
+| [Memcached](./memcached)             | Multiple bot processes where losing component data is acceptable | Stored in memory and may be evicted before expiry                |
+| [Durable Objects](./durable-objects) | HTTP handlers on Cloudflare Workers                              | Saved in each object's storage                                   |
 
 Start with Memory during development. Use File when you need buttons to keep working after a restart on the same machine. Use Redis when multiple machines or processes need access to the same instances.
 
@@ -46,6 +47,12 @@ interface StateStore {
   set(key: string, value: string, lifetimeMs: number | null): Promise<void>;
   delete(key: string): Promise<void>;
   take(key: string): Promise<string | null>;
+  compareAndSet?(
+    key: string,
+    expected: string | null,
+    next: string | null,
+    lifetimeMs: number | null,
+  ): Promise<boolean>;
 }
 ```
 
@@ -55,7 +62,23 @@ Your implementation must follow these rules:
 - `set()` replaces both the value and its expiry. `lifetimeMs` is a positive safe integer in milliseconds, or `null` for no expiry.
 - `delete()` removes the value.
 - `take()` returns and removes an unexpired value in one operation. It returns `null` if the value is missing or expired.
+- `compareAndSet()` saves `next` only if the current value is `expected`, in one operation. It returns whether it saved. `null` as `expected` means the key is missing or expired. `null` as `next` deletes the key.
 
-If multiple processes share the store, enforce `take()` in the storage system. A JavaScript lock in one bot process cannot coordinate the others.
+If multiple processes share the store, enforce `take()` and `compareAndSet()` in the storage system. A JavaScript lock in one bot process cannot coordinate the others.
+
+`compareAndSet()` is optional. Durable views use it to notice that another process changed the view first, so they require it over HTTP. In SQL it's one `UPDATE ... WHERE value = ?` and a check of the affected row count. Workers KV can't do it, because it has no conditional writes and other locations can read an old value for a minute or more.
 
 Harmonia passes string values to the store and handles JSON conversion itself.
+
+### Test your store
+
+`verifyStateStore()` checks every rule above and throws on the first one your store breaks. Pass a second client for the same database to test them together:
+
+```ts
+import { test } from "bun:test";
+import { verifyStateStore } from "harmonia.js/stores/testing";
+
+test("store", () => verifyStateStore(new MyStore(connect()), new MyStore(connect())));
+```
+
+It uses one temporary key and takes about a second, because it waits for a value to expire.

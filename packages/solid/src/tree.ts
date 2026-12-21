@@ -1,9 +1,9 @@
-import { createHash } from "node:crypto";
 import { createComponent, createRenderEffect, createRoot, flush, type Element } from "solid-js";
 import { ViewContext, type ViewControls } from "./context.js";
+import { controls, customId } from "./discord.js";
 import { Node, type Action } from "./node.js";
-import type { SavedView } from "./record.js";
 import { serialize, type MessagePayload } from "./serialize.js";
+import { setup } from "./setup.js";
 
 export interface Frame {
   payload: MessagePayload;
@@ -11,45 +11,43 @@ export interface Frame {
   revision: number;
 }
 
-export function layout(frame: Frame): string {
-  return createHash("sha256").update(JSON.stringify(frame.payload.components)).digest("hex");
+/**
+ * Fingerprints a frame's controls. A restored view compares it, so that a click never runs a
+ * different control after a deployment. Text can change without affecting it.
+ */
+export async function layout({ payload }: Frame): Promise<string> {
+  const data = new TextEncoder().encode(JSON.stringify(payload.components.flatMap(controls)));
+  const digest = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function draw(root: Node, id: string, revision: number): Frame {
   const actions: Action[] = [];
   const payload = serialize(root, {
-    action(_, action) {
-      const index = actions.push(action) - 1;
-      return `hv:${id}:${revision}:${index}`;
-    },
+    action: (_, action) => customId(id, revision, actions.push(action) - 1),
   });
   return { payload, actions, revision };
 }
 
 export function createTree(
   factory: () => Element,
-  controls: ViewControls,
+  view: ViewControls,
   changed: () => void,
-  saved?: SavedView,
+  revision = 0,
 ) {
   return createRoot((dispose) => {
     const root = new Node("root", () =>
       createComponent(ViewContext, {
-        value: controls,
+        value: view,
         get children() {
           return factory();
         },
       }),
     );
-    let revision = saved?.revision ?? 0;
     let latest: Frame | Error | undefined;
     function compute() {
       try {
-        const frame = draw(root, controls.id, revision++);
-        // Never bind an old custom ID to a different control after a deployment.
-        if (saved && frame.revision === saved.revision && saved.layout !== layout(frame))
-          return draw(root, controls.id, revision++);
-        return frame;
+        return draw(root, view.id, revision);
       } catch (cause) {
         // Surface render failures to the update that triggered them so it can roll back.
         return cause instanceof Error ? cause : new Error(String(cause), { cause });
@@ -65,18 +63,24 @@ export function createTree(
       },
       { ssrSource: "client" },
     );
+    // Frames that were never read share a revision, so a view that settles over several renders
+    // gets the same one each time it's restored.
+    function read() {
+      flush();
+      if (latest instanceof Error) throw latest;
+      if (!latest) throw new Error(`Solid loaded its server build. ${setup}`);
+      revision = latest.revision + 1;
+      return latest;
+    }
     return {
       dispose,
-      get latest() {
-        return latest;
+      read,
+      /** Draws the same content with new custom IDs. */
+      refresh() {
+        latest = draw(root, view.id, revision);
+        return read();
       },
-      read() {
-        flush();
-        if (latest instanceof Error) throw latest;
-        if (!latest)
-          throw new Error(
-            "Solid loaded its server build. Use @harmonia.js/solid/preload on Bun or --import @harmonia.js/solid/register on Node.",
-          );
+      get latest() {
         return latest;
       },
     };

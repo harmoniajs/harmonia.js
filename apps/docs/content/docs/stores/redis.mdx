@@ -12,7 +12,7 @@ Instances can survive bot restarts. Whether they survive a Redis restart depends
 You need:
 
 - Redis 6.2 or later, or a compatible server that supports `GETDEL`.
-- Access to the `GET`, `SET`, `DEL`, and `GETDEL` commands.
+- Access to the `GET`, `SET`, `DEL`, and `GETDEL` commands. Conditional writes also use `EVAL`.
 - A Redis connection URL in `REDIS_URL`.
 
 This example uses ioredis. Install it with your package manager:
@@ -99,8 +99,11 @@ interface RedisStoreClient {
   set(key: string, value: string, expiration: "PX", lifetimeMs: number): Promise<string | null>;
   del(key: string): Promise<number>;
   getdel(key: string): Promise<string | null>;
+  eval?(script: string, keyCount: number, ...args: string[]): Promise<unknown>;
 }
 ```
+
+`eval()` is optional. With it, the store has `compareAndSet()`, which lets several processes update the same [durable view](../../ui/solid#keep-views-across-restarts) and is required for views over HTTP.
 
 The method names and arguments matter. Harmonia calls lowercase `getdel()` and passes expiry as `set(key, value, "PX", lifetimeMs)`.
 
@@ -110,6 +113,6 @@ ioredis matches this interface. For clients with different method names or argum
 
 Harmonia uses Redis expiry for component lifetimes. An instance with no expiry is written without an expiry option.
 
-For one-use components, `GETDEL` returns and deletes the value in one operation. Harmonia does not use a Lua script.
+For one-use components, `GETDEL` returns and deletes the value in one operation.
 
 See [Choose a state store](../#how-one-use-components-work) for what happens if an operation fails after the instance is consumed.

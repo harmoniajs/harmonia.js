@@ -1,35 +1,51 @@
 import { flush, type Element } from "solid-js";
-import type { IntegrationContext, ViewMountContext } from "harmonia.js";
-import { accepts, disabledMessage, edit, send, unavailable, type Click } from "./discord.js";
+import type {
+  IntegrationContext,
+  ViewClick,
+  ViewMount,
+  ViewTarget,
+} from "harmonia.js/integrations";
+import { accepts, disabled } from "./discord.js";
 import { milliseconds, Queue } from "./lifecycle.js";
-import { createPersistence, type Persistence } from "./persistence.js";
-import type { SavedView, Target } from "./record.js";
+import { createPersistence, StaleView, type Persistence } from "./persistence.js";
+import type { SavedView } from "./record.js";
 import { render, type MessagePayload } from "./serialize.js";
-import { createTree, type Frame } from "./tree.js";
+import { createTree, layout, type Frame } from "./tree.js";
 import type { DurableHandle, LiveRequest, Request, ViewHandle } from "./view.js";
 
 type Replacement = () => Element;
+
+export const unavailable = "This interaction is no longer available.";
+export const changed = "This message changed. Try again.";
+
+/** Discord accepts an interaction's token for 15 minutes. */
+export const tokenLifetime = 15 * 60_000;
 
 interface SessionOptions {
   id: string;
   app: IntegrationContext;
   owner: string | null;
   expiresAt: number;
-  report(cause: unknown): void;
-  remove(): void;
+  closed(): void;
+}
+
+/** A saved view and the exact text it was read from. */
+export interface Restored {
+  record: SavedView;
+  encoded: string;
 }
 
 export async function openSession(
   options: SessionOptions,
   request: Request,
-  origin: ViewMountContext | SavedView,
+  origin: ViewMount | Restored,
 ) {
-  const { id, app, expiresAt } = options;
-  if (expiresAt <= Date.now()) throw new Error("View expired");
-  const saved = "revision" in origin ? origin : undefined;
+  const restored = "record" in origin ? origin : undefined;
   const view =
-    "live" in request ? request.live : await createPersistence(app.state, id, request, saved);
-  const session = new Session(options, view, saved);
+    "live" in request
+      ? request.live
+      : await createPersistence(options.app.state, options.id, request, restored?.encoded);
+  const session = new Session(options, view, restored?.record);
   await session.start(origin);
   return session;
 }
@@ -40,15 +56,14 @@ export class Session {
   private readonly idle;
   private readonly onIdle;
   private readonly persistence?: Persistence;
-  private live?: ViewMountContext;
+  private mounted?: ViewMount;
+  private target: ViewTarget | null = null;
   private idleAt: number | null;
   private timer?: ReturnType<typeof setTimeout>;
-  private target?: Target;
   private current: Frame;
-  private pending = false;
-  private closed = false;
   private updating = false;
   private ending?: { replacement?: Replacement };
+  closed = false;
   readonly handle: ViewHandle | DurableHandle<object>;
 
   constructor(
@@ -56,7 +71,7 @@ export class Session {
     view: LiveRequest | Persistence,
     saved?: SavedView,
   ) {
-    const { id, report } = options;
+    const { id, app } = options;
     const settings = "definition" in view ? view.definition : view;
     if ("definition" in view) this.persistence = view;
     this.idle = settings.idle === undefined ? null : milliseconds(settings.idle);
@@ -65,13 +80,13 @@ export class Session {
     this.idleAt = saved ? saved.idleAt : this.nextIdle();
 
     const { persistence } = this;
-    const end = (replacement?: Replacement) => this.queue.run(() => this.finish(replacement));
+    const end = (replacement?: Replacement) => this.run(() => this.finish(replacement));
     this.handle = persistence
       ? {
           id,
           end,
           state: persistence.state,
-          setState: (update) => this.queue.run(() => this.change(() => persistence.update(update))),
+          setState: (update) => this.run(() => this.change(() => persistence.update(update))),
         }
       : { id, end };
     this.tree = createTree(
@@ -80,11 +95,11 @@ export class Session {
         id,
         end: (replacement) => {
           if (this.updating) this.ending = { replacement };
-          else void this.handle.end(replacement).catch(report);
+          else void this.handle.end(replacement).catch(app.report);
         },
       },
       () => this.changed(),
-      saved,
+      saved?.revision,
     );
     try {
       this.current = this.tree.read();
@@ -94,90 +109,104 @@ export class Session {
     }
   }
 
-  get definition() {
-    return this.persistence?.definition;
-  }
-
-  start(origin: ViewMountContext | SavedView) {
+  /** Runs one operation at a time. A view that changed elsewhere has to be loaded again. */
+  private run(operation: () => Promise<void>) {
     return this.queue.run(async () => {
       try {
-        if ("interaction" in origin) await this.mount(origin);
-        else await this.restore(origin);
-        this.schedule();
+        await operation();
       } catch (error) {
-        await this.close(false);
+        if (error instanceof StaleView) this.close();
         throw error;
       }
     });
   }
 
-  private async mount(context: ViewMountContext) {
-    this.target = await send(context, this.current.payload);
-    if (!this.persistence) {
-      this.live = context;
-      return;
-    }
-    const { owner, expiresAt, report } = this.options;
+  get definition() {
+    return this.persistence?.definition;
+  }
+
+  start(origin: ViewMount | Restored) {
+    return this.queue.run(async () => {
+      try {
+        if ("record" in origin) await this.restore(origin.record);
+        else await this.mount(origin);
+      } catch (error) {
+        this.close();
+        throw error;
+      }
+    });
+  }
+
+  private async mount(context: ViewMount) {
+    if (this.persistence && this.idle && context.ephemeral)
+      throw new Error("Durable views with idle need a public message");
+    this.mounted = context;
+    // Save before sending, so the first click finds the view however soon it comes.
+    await this.save(this.current, this.idleAt);
+    this.target = await context.send(this.current.payload);
     try {
-      await this.persistence.initialize(this.target, this.current, {
-        owner,
-        expiresAt,
-        idleAt: this.idleAt,
-      });
+      await this.save(this.current, this.idleAt);
     } catch (error) {
-      await this.write(disabledMessage(this.current.payload)).catch(report);
-      throw error;
+      if (!(error instanceof StaleView)) throw error;
     }
+    await this.schedule();
   }
 
-  private async restore(record: SavedView) {
-    this.target = record;
-    if (this.current.revision !== record.revision)
-      await this.persistence?.prepare(this.current, this.idleAt);
-    if (this.persistence?.pending) await this.deliver();
+  private async restore({ target, layout: saved }: SavedView) {
+    this.target = target;
+    if ((await layout(this.current)) !== saved) {
+      // Give changed controls new IDs, so clicks on the old ones are refused.
+      this.current = this.tree.refresh();
+      await this.save(this.current, this.idleAt);
+    }
+    if (this.options.app.resident) await this.schedule();
   }
 
-  dispatch(reply: Click, revision: number, index: number) {
-    return this.queue.run(() => this.click(reply, revision, index));
-  }
-
-  private async click(reply: Click, revision: number, index: number) {
-    const { interaction } = reply;
+  private async save(frame: Frame, idleAt: number | null) {
+    const { target } = this;
     const { owner, expiresAt } = this.options;
-    if (this.closed || Date.now() >= expiresAt) return reply.tell(unavailable);
-    if (
-      interaction.message.id !== this.target?.messageId ||
-      interaction.channelId !== this.target.channelId
-    )
-      return reply.tell(unavailable);
-    if (owner !== null && interaction.user.id !== owner)
-      return reply.tell("This interaction belongs to someone else.");
-    if (this.idleAt !== null && Date.now() >= this.idleAt) return this.finish(this.onIdle, reply);
-    if (this.pending || this.current.revision !== revision) {
-      if (this.pending) await this.deliver(reply);
-      return reply.tell("This message changed. Try again.");
+    await this.persistence?.save(frame, { target, owner, expiresAt, idleAt });
+  }
+
+  dispatch(click: ViewClick, revision: number, index: number) {
+    return this.run(() => this.click(click, revision, index));
+  }
+
+  private async click(click: ViewClick, revision: number, index: number) {
+    const { owner, expiresAt } = this.options;
+    const { channelId, messageId } = click;
+    this.target ??= { channelId, messageId };
+    const elsewhere = messageId !== this.target.messageId || channelId !== this.target.channelId;
+    if (this.closed || elsewhere || Date.now() >= expiresAt) return click.tell(unavailable);
+    if (owner !== null && click.userId !== owner)
+      return click.tell("This interaction belongs to someone else.");
+    if (this.isIdle()) return this.finish(this.onIdle, click);
+    if (this.current.revision !== revision) {
+      // The message shows an older frame, because of a double click or a failed edit.
+      await this.write(this.current.payload, click);
+      return click.tell(changed);
     }
     const action = this.current.actions[index];
-    if (!action || !accepts(action, interaction)) return reply.tell(unavailable);
-    const values = interaction.isAnySelectMenu() ? interaction.values : [];
-    await this.change(() => action.handler({ interaction, values }), reply);
+    if (!action || !accepts(action, click)) return click.tell(unavailable);
+    const { interaction, userId, values } = click;
+    await this.change(() => action.handler({ interaction, userId, values }), click);
   }
 
-  private async change(operation?: () => void, reply?: Click) {
+  private async change(operation?: () => void, click?: ViewClick) {
     if (this.closed) throw new Error("This view has ended");
     this.updating = true;
     try {
       await operation?.();
       if (this.ending) {
         flush();
-        return await this.finish(this.ending.replacement, reply);
+        return await this.finish(this.ending.replacement, click);
       }
       const next = this.tree.read();
       if (!operation && next === this.current) return;
-      const deadline = reply ? this.nextIdle() : this.idleAt;
-      await this.persistence?.prepare(next, deadline);
+      const idleAt = click ? this.nextIdle() : this.idleAt;
+      await this.save(next, idleAt);
       this.current = next;
-      this.idleAt = deadline;
+      this.idleAt = idleAt;
     } catch (error) {
       if (!this.closed) this.persistence?.rollback();
       throw error;
@@ -187,76 +216,77 @@ export class Session {
     }
     // A background signal may have changed while the store was saving this revision.
     if (this.tree.latest !== this.current) this.changed();
-    if (reply) this.schedule();
-    await this.deliver(reply);
+    await this.write(this.current.payload, click);
+    if (click) await this.schedule();
   }
 
   private changed() {
     if (this.updating || this.closed) return;
-    void this.queue
-      .run(async () => {
-        if (!this.closed) await this.change();
-      })
-      .catch(this.options.report);
+    void this.run(async () => {
+      if (!this.closed) await this.change();
+    }).catch(this.options.app.report);
   }
 
-  private async write(payload: MessagePayload, reply?: Click) {
-    if (reply) return reply.update(payload);
-    if (this.live) await this.live.interaction.editReply(payload);
-    else if (this.target) await edit(this.options.app.client, this.target, payload);
-  }
-
-  private async deliver(reply?: Click) {
-    // A failed edit leaves the old controls on Discord, even for an in-memory view.
-    this.pending = true;
-    await this.write(this.current.payload, reply);
-    await this.persistence?.delivered();
-    this.pending = false;
+  private async write(message: MessagePayload, click?: ViewClick) {
+    const { mounted, target } = this;
+    if (click) await click.update(message);
+    else if (mounted && Date.now() < mounted.createdAt + tokenLifetime) await mounted.edit(message);
+    else if (target) await this.options.app.edit(target, message);
+    else throw new Error("Discord has not confirmed this view's message");
   }
 
   private nextIdle() {
     return this.idle ? Date.now() + this.idle : null;
   }
 
-  private schedule() {
+  private isIdle() {
+    return this.idleAt !== null && Date.now() >= this.idleAt;
+  }
+
+  private async schedule() {
+    const { id, app, expiresAt } = this.options;
+    if (!app.resident) {
+      if (this.idleAt !== null) await app.schedule?.(id, this.idleAt);
+      return;
+    }
     clearTimeout(this.timer);
-    const deadline = Math.min(this.idleAt ?? Infinity, this.options.expiresAt);
-    this.timer = setTimeout(() => {
-      void this.queue.run(() => this.expire()).catch(this.options.report);
-    }, deadline - Date.now());
+    const deadline = Math.min(this.idleAt ?? Infinity, expiresAt);
+    this.timer = setTimeout(() => void this.expire().catch(app.report), deadline - Date.now());
     this.timer.unref?.();
   }
 
-  private async expire() {
-    if (this.closed) return;
-    if (Date.now() >= this.options.expiresAt) return this.close(true);
-    if (this.idleAt !== null && Date.now() >= this.idleAt) return this.finish(this.onIdle);
-    this.schedule();
+  /** Ends the view if it's idle or too old. */
+  expire() {
+    return this.queue.run(async () => {
+      if (this.closed) return;
+      try {
+        if (this.isIdle()) await this.finish(this.onIdle);
+        else if (Date.now() >= this.options.expiresAt) this.close();
+        else await this.schedule();
+      } catch (error) {
+        this.close();
+        throw error;
+      }
+    });
   }
 
-  private async finish(replacement?: Replacement, reply?: Click) {
+  private async finish(replacement?: Replacement, click?: ViewClick) {
     if (this.closed) return;
-    try {
-      const payload = replacement ? render(replacement) : disabledMessage(this.current.payload);
-      await this.write(payload, reply);
-    } finally {
-      await this.close(true);
-    }
+    const message = replacement ? render(replacement) : disabled(this.current.payload);
+    await this.persistence?.clear();
+    this.close();
+    await this.write(message, click);
   }
 
   detach() {
-    return this.queue.run(() => this.close(false));
+    return this.queue.run(async () => this.close());
   }
 
-  private async close(remove: boolean) {
+  private close() {
     if (this.closed) return;
     this.closed = true;
     clearTimeout(this.timer);
-    this.options.remove();
-    try {
-      this.tree.dispose();
-    } finally {
-      if (remove) await this.persistence?.clear();
-    }
+    this.options.closed();
+    this.tree.dispose();
   }
 }

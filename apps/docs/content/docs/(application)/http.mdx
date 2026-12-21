@@ -1,11 +1,11 @@
 ---
-title: Receive commands over HTTP
-description: Run a user-installed Discord message command on Cloudflare Workers.
+title: Receive interactions over HTTP
+description: Run commands, buttons, forms and Solid views on Cloudflare Workers.
 ---
 
 This example adds **Apps → Audio details** to a message's context menu. The command replies privately with the name and size of the first audio attachment.
 
-Use a separate Discord application if your existing bot needs Gateway interactions. Setting an Interactions Endpoint URL sends **all** interactions for that application to the endpoint. The HTTP handler supports slash, message, and user commands with guards. Components, modals, autocomplete, and reactive views still require the Discord.js runtime.
+Use a separate Discord application if your existing bot needs Gateway interactions. Setting an Interactions Endpoint URL sends **all** interactions for that application to the endpoint.
 
 ## Create the Worker
 
@@ -74,6 +74,89 @@ Discord requires an initial response within three seconds. For work such as tran
 
 Deferred text over 2,000 characters continues in follow-ups with the same visibility. Discord limits user-only installations to five follow-ups per interaction. Workers can terminate background work 30 seconds after the initial response. Keep both limits in mind for long recordings.
 
+## Add buttons, menus and forms
+
+Import `button`, the select menus, `modal` and `field` from `harmonia.js/http`. They work like the [Gateway versions](../components), with the same settings for state, expiry and one-time use. Group them with the commands that use them:
+
+```ts title="src/feedback.ts"
+import { button, command, defineModule, ephemeral, field, modal } from "harmonia.js/http";
+import * as ui from "harmonia.js/ui";
+import { z } from "zod";
+
+const form = modal({
+  id: "feedback-form",
+  title: "Share feedback",
+  state: z.object({ topic: z.string() }),
+  fields: { details: field.paragraph("What happened?") },
+  run: ({ state, fields }) => ephemeral(`Got it. ${state.topic}: ${fields.details}`),
+});
+
+const write = button({
+  id: "write-feedback",
+  run: ({ open }) => open(form, { state: { topic: "Docs" } }),
+});
+
+const feedback = command({
+  name: "feedback",
+  description: "Send feedback about the docs",
+  async run({ make }) {
+    return { components: [ui.row(await make(write, { label: "Write feedback" }))] };
+  },
+});
+
+export default defineModule({ commands: [feedback], components: [write, form] });
+```
+
+A Worker forgets everything between requests, so components need a store. `state` takes one, or a function that creates it from `env`:
+
+```ts title="src/index.ts"
+import { createHandler } from "harmonia.js/http";
+import feedback from "./feedback";
+import { state } from "./state";
+
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  state,
+  modules: [feedback],
+});
+```
+
+The [Durable Objects guide](../stores/durable-objects) has a `state.ts` you can copy. For another database, [write a store](../stores#write-a-custom-store).
+
+Some details differ from the Gateway:
+
+- `values` in a select menu's handler are Discord's payloads, such as `APIUser`.
+- Only the user who ran the command can use a control. Pass `shared: true` to `make()` to let everyone use it, or `ownerId` to pick someone else.
+- A control's handler can return nothing to leave the message as it is.
+- `defer: true` acknowledges the click after the guards pass, not before.
+
+## Suggest option values
+
+Add `autocomplete` to a slash command, with a function for each option that needs suggestions:
+
+```ts
+const cities = ["Lisbon", "London", "Lyon"];
+
+const weather = command({
+  name: "weather",
+  description: "Look up the weather",
+  options: [{ type: 3, name: "city", description: "City", required: true }],
+  autocomplete: {
+    city: ({ value }) =>
+      cities
+        .filter((city) => city.toLowerCase().startsWith(String(value).toLowerCase()))
+        .map((city) => ({ name: city, value: city })),
+  },
+  run: ({ options }) => `You picked ${JSON.stringify(options[0])}.`,
+});
+```
+
+Harmonia sends the first 25 choices. Guards don't run for autocomplete.
+
+## Use Solid views
+
+A handler can return a [Solid view](../ui/solid#run-views-on-workers). Use `durable()` on Workers, since a live view needs a process that stays running.
+
 ## Check before running
 
 Guards run in order before Harmonia answers Discord. Return `allow()` to continue, optionally with values for `run`, or `deny()` with the reply to send instead. A denial is an immediate reply, even on a deferred command, so `ephemeral()` can keep it private while the transcript stays public.
@@ -94,7 +177,7 @@ const transcribeAudio = messageCommand({
 });
 ```
 
-`guard.message()`, `guard.user()`, and `guard.slash()` define guards that several commands of that kind can share. A guard from `guard()` reads only `env` and `interaction`, so it works on any command. Guards written inline in `guards` get their context from the command. Keep guards fast: they share Discord's three-second limit.
+`guard.message()`, `guard.user()`, `guard.slash()`, and `guard.component()` define guards that several handlers of that kind can share. A guard from `guard()` works on any handler. Put guards in a module's `guards`, or in `createHandler()`, to run them before everything in it. Guards written inline in `guards` get their context from the command. Keep guards fast: they share Discord's three-second limit.
 
 Chain a check onto a guard with `.and()` to read the values it added:
 
@@ -106,7 +189,7 @@ const smallAudio = audioAttachment.and(({ audio }) =>
 
 ## Handle errors
 
-When a guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. If the thrown value isn't an `Error`, `error` wraps it and keeps it as `cause`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set the command's `onError`:
+When a command's guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. If the thrown value isn't an `Error`, `error` wraps it and keeps it as `cause`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set `onError` on the command, control or modal:
 
 ```ts
 messageCommand({

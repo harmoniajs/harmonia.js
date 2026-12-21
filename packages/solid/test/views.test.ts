@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import type { ButtonInteraction } from "discord.js";
-import { send } from "../src/discord.js";
 import { Button, Container, Divider, Message, Text, durable, render } from "../src/index.js";
 import { storeKey } from "../src/record.js";
 import { discord } from "./discord.js";
@@ -15,25 +13,10 @@ import {
   oversized,
   staticCleanup,
   finishable,
+  settling,
 } from "./fixtures.js";
 
 const initial = { count: 0, visible: true };
-
-test("mounting over an existing message clears its old content and embeds", async () => {
-  const updated = Promise.withResolvers<object>();
-  const interaction = {
-    channelId: "1",
-    message: { id: "2" },
-    isMessageComponent: () => true,
-    update: async (payload: Parameters<typeof send>[1]): Promise<any> => updated.resolve(payload),
-  } as ButtonInteraction;
-  const payload = render(() => "Hello");
-  expect(await send({ interaction, update: true }, payload)).toEqual({
-    channelId: "1",
-    messageId: "2",
-  });
-  expect(await updated.promise).toEqual({ ...payload, content: null, embeds: [] });
-});
 
 test("renders a bare container and rejects malformed components from JavaScript", () => {
   expect(
@@ -88,14 +71,14 @@ test("checks ownership, channel and message before invoking a control", async ()
   await using bot = discord([definition]);
   const handle = await bot.mount(definition(initial));
   const stranger = bot.click();
-  stranger.interaction.user.id = "stranger";
+  stranger.event.userId = "stranger";
   await stranger.dispatch();
-  expect(stranger.replies[0]?.content).toContain("belongs to someone else");
+  expect(stranger.replies[0]).toContain("belongs to someone else");
   const wrongChannel = bot.click();
-  wrongChannel.interaction.channelId = "other";
+  wrongChannel.event.channelId = "other";
   await wrongChannel.dispatch();
   const wrongMessage = bot.click();
-  wrongMessage.interaction.message.id = "other";
+  wrongMessage.event.messageId = "other";
   await wrongMessage.dispatch();
   expect(handle.state.count).toBe(0);
   expect(bot.sent).toHaveLength(1);
@@ -106,14 +89,12 @@ test("serializes clicks and keeps memos, conditional controls and state in sync"
   await using bot = discord([definition]);
   const handle = await bot.mount(definition(initial, { shared: true }));
   const first = bot.click();
-  first.interaction.user.id = "another";
+  first.event.userId = "another";
   const second = bot.click();
   await Promise.all([first.dispatch(), second.dispatch()]);
-  expect(first.interaction.deferred).toBe(false);
-  expect(second.replies[0]?.content).toContain("Try again");
+  expect(second.replies[0]).toContain("Try again");
   expect(handle.state.count).toBe(1);
   expect(bot.json()).toContain("**Counter:** 1 / 2");
-  expect(bot.sent).toHaveLength(2);
   await handle.setState((draft) => {
     draft.count = 4;
   });
@@ -178,7 +159,7 @@ test("batches live list and accessory changes and disposes after a failed final 
   expect(await bot.store.get(storeKey(handle.id))).toBeNull();
 });
 
-test("recovers a pending edit after a restart", async () => {
+test("a click repairs a message whose edit failed, even after a restart", async () => {
   const definition = counter();
   await using bot = discord([definition]);
   const handle = await bot.mount(definition(initial));
@@ -191,10 +172,12 @@ test("recovers a pending edit after a restart", async () => {
   expect(handle.state.count).toBe(5);
   await bot.restart();
   bot.failure.edit = false;
-  const restored = await bot.get(definition, handle.id);
+  const repair = bot.click();
+  await repair.dispatch();
+  expect(repair.replies[0]).toContain("Try again");
   expect(bot.json()).toContain("**Counter:** 5 / 10");
   await bot.click().dispatch();
-  expect(restored?.state.count).toBe(6);
+  expect(bot.json()).toContain("**Counter:** 6 / 12");
 });
 
 test("retries a failed live edit without running its handler twice", async () => {
@@ -207,7 +190,7 @@ test("retries a failed live edit without running its handler twice", async () =>
   const retry = bot.click();
   await retry.dispatch();
   expect(bot.json()).toContain("Wait 1");
-  expect(retry.replies[0]?.content).toContain("Try again");
+  expect(retry.replies[0]).toContain("Try again");
   await bot.click().dispatch();
   expect(bot.json()).toContain("Wait 2");
 });
@@ -254,24 +237,6 @@ test("rolls back a render error before persisting invalid state", async () => {
   expect(bot.json()).toContain("Fixed");
 });
 
-test("acknowledges slow and queued clicks before their response deadlines", async () => {
-  await using bot = discord();
-  const gate = Promise.withResolvers<void>();
-  await bot.mount(slowCounter(gate.promise));
-  const first = bot.click();
-  const second = bot.click();
-  first.interaction.createdTimestamp -= 2500;
-  second.interaction.createdTimestamp -= 2500;
-  const tasks = [first.dispatch(), second.dispatch()];
-  await Bun.sleep(10);
-  gate.resolve();
-  expect(first.interaction.deferred).toBe(true);
-  expect(second.interaction.deferred).toBe(true);
-  await Promise.all(tasks);
-  expect(bot.json()).toContain("Wait 1");
-  expect(second.replies[0]?.content).toContain("Try again");
-});
-
 test("checks select type, bounds, choices and disabled controls", async () => {
   await using bot = discord();
   await bot.mount(selects());
@@ -298,7 +263,7 @@ test("a handler can end its own view with the latest state", async () => {
   expect(await bot.store.get(storeKey(handle.id))).toBeNull();
   const stale = bot.click(id);
   await stale.dispatch();
-  expect(stale.replies[0]?.content).toContain("no longer available");
+  expect(stale.replies[0]).toContain("no longer available");
 });
 
 test("rolls state back if storage fails before delivery", async () => {
@@ -318,22 +283,20 @@ test("rolls state back if storage fails before delivery", async () => {
   expect(handle.state.count).toBe(1);
 });
 
-test("disables orphaned controls if the first save fails", async () => {
+test("sends nothing if the first save fails", async () => {
   let cleaned = 0;
   const definition = counter(() => cleaned++);
   await using bot = discord([definition]);
   bot.failure.store = true;
   await expect(bot.mount(definition(initial))).rejects.toThrow("Store unavailable");
-  expect(bot.json()).toContain('"disabled":true');
+  expect(bot.sent).toEqual([]);
   expect(cleaned).toBe(1);
 });
 
-test("ignores foreign IDs and refuses incompatible versions or invalid mounts", async () => {
+test("refuses incompatible versions and unregistered definitions", async () => {
   const definition = counter();
   await using bot = discord([definition]);
-  expect(await bot.click("other:button").dispatch()).toBe(false);
   await expect(bot.mount(counter()(initial))).rejects.toThrow("Register counter");
-  await expect(bot.mount(definition(initial), true)).rejects.toThrow("public message");
   const handle = await bot.mount(definition(initial));
   const newer = durable({ ...definition, version: 2 });
   await bot.restart([newer]);
@@ -349,5 +312,32 @@ test("changed layouts refresh the message before accepting new actions", async (
   await bot.restart([changed]);
   await click.dispatch();
   expect(bot.json()).toContain("Controls removed");
-  expect(click.replies[0]?.content).toContain("Try again");
+  expect(click.replies[0]).toContain("Try again");
+});
+
+test("text that depends on more than state doesn't invalidate a restored view", async () => {
+  let renders = 0;
+  const definition = durable({
+    ...counter(),
+    id: "clock",
+    render(state, setState) {
+      return [`Render ${++renders}`, counter().render(state, setState)];
+    },
+  });
+  await using bot = discord([definition]);
+  const handle = await bot.mount(definition(initial));
+  await bot.restart();
+  await bot.click().dispatch();
+  expect(bot.json()).toContain("**Counter:** 1 / 2");
+  expect((await bot.get(definition, handle.id))?.state.count).toBe(1);
+});
+
+test("a view that settles over several renders keeps its revision when restored", async () => {
+  const definition = settling();
+  await using bot = discord([definition]);
+  await bot.mount(definition({ count: 0 }));
+  expect(bot.json()).toContain("Ready 0");
+  await bot.restart();
+  await bot.click().dispatch();
+  expect(bot.json()).toContain("Ready 1");
 });

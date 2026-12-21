@@ -1,0 +1,190 @@
+import {
+  MessageFlags,
+  type APIApplicationCommandInteraction,
+  type APIMessage,
+  type APIMessageComponentInteraction,
+  type APIModalSubmitInteraction,
+} from "discord-api-types/v10";
+import type { HttpConfig } from "../http.js";
+import type { HttpEnv } from "../http-handlers.js";
+import { ephemeral } from "../http-replies.js";
+import {
+  ownerOf,
+  type Integration,
+  type IntegrationRuntime,
+  type ViewClick,
+  type ViewDefinition,
+  type ViewHandle,
+  type ViewMessage,
+  type ViewMount,
+  type ViewTarget,
+} from "../integrations.js";
+import type { StateStore } from "../store.js";
+import { reportTo, storeFor } from "./http-config.js";
+import { edited, encode, outgoing } from "./discord-request.js";
+import type { ReplyPolicy, Responder } from "./http-responder.js";
+import { isPrimitive } from "./values.js";
+
+type Interaction =
+  | APIApplicationCommandInteraction
+  | APIMessageComponentInteraction
+  | APIModalSubmitInteraction;
+
+interface Scope {
+  env: HttpEnv;
+  state(): StateStore;
+  report(cause: unknown): void;
+}
+
+/** Runs integrations for one request, or for the handler's lifetime when it is resident. */
+export function createHttpViews(
+  config: HttpConfig,
+  definitions: ReadonlyMap<string, ViewDefinition>,
+) {
+  const { resident = false, schedule } = config;
+  if (resident && config.state instanceof Function)
+    throw new Error("A resident handler needs a store, not a function that creates one");
+  const views = [...definitions.values()];
+  const integrations = new Set(views.map((view) => view.integration));
+  const shared = new Map<Integration, IntegrationRuntime>();
+
+  function open({ env, state, report }: Scope) {
+    const runtimes = resident ? shared : new Map<Integration, IntegrationRuntime>();
+
+    function runtime(integration: Integration): IntegrationRuntime {
+      const existing = runtimes.get(integration);
+      if (existing) return existing;
+      const created = integration.create({
+        state: state(),
+        views: views.filter((view) => view.integration === integration),
+        resident,
+        edit: (target, message) => editMessage(config, env, target, message),
+        schedule: schedule && (async (id, deadline) => schedule(id, deadline, env)),
+        report: resident ? (cause) => reportTo(config, cause, integration.name) : report,
+      });
+      runtimes.set(integration, created);
+      return created;
+    }
+
+    return {
+      runtime,
+      find(customId: string) {
+        const integration = ownerOf(customId, [...integrations, ...runtimes.keys()]);
+        return integration && runtime(integration);
+      },
+      async close() {
+        if (!resident) await detach(runtimes);
+      },
+    };
+  }
+
+  function background(env: HttpEnv, name: string) {
+    const report = (cause: unknown) => reportTo(config, cause, name);
+    return open({ env, state: storeFor(config, env), report });
+  }
+
+  return {
+    open,
+    detach: () => detach(shared),
+    async with<Definition extends ViewDefinition>(
+      env: HttpEnv,
+      definition: Definition,
+      id: string,
+      run: (handle: ViewHandle<Definition>) => void | Promise<void>,
+    ) {
+      if (definitions.get(definition.id) !== definition)
+        throw new Error(`Register ${definition.id} in \`views\` before using it`);
+      const scope = background(env, definition.id);
+      try {
+        const handle = await scope.runtime(definition.integration).get(definition, id);
+        if (handle) await run(handle as ViewHandle<Definition>);
+        return handle !== undefined;
+      } finally {
+        await scope.close();
+      }
+    },
+    async wake(env: HttpEnv, id: string) {
+      const scope = background(env, id);
+      try {
+        for (const integration of integrations) await scope.runtime(integration).wake(id);
+      } finally {
+        await scope.close();
+      }
+    },
+  };
+}
+
+export type HttpViews = ReturnType<typeof createHttpViews>;
+
+async function detach(runtimes: Map<Integration, IntegrationRuntime>) {
+  const running = [...runtimes.values()];
+  runtimes.clear();
+  await Promise.all(running.map((runtime) => runtime.detach()));
+}
+
+async function editMessage(
+  config: HttpConfig,
+  env: HttpEnv,
+  target: ViewTarget,
+  message: ViewMessage,
+) {
+  if (!config.token)
+    throw new Error("Set `token` in createHandler to edit messages without an interaction");
+  const token = isPrimitive(config.token, "string") ? config.token : config.token(env);
+  const { data, files } = outgoing(message);
+  const { body, headers } = encode(data, files);
+  const response = await (config.fetch ?? fetch)(
+    `https://discord.com/api/v10/channels/${target.channelId}/messages/${target.messageId}`,
+    { method: "PATCH", body, headers: { ...headers, Authorization: `Bot ${token}` } },
+  );
+  if (!response.ok) throw new Error(`Discord message edit failed (${response.status})`);
+}
+
+export function httpMount(
+  interaction: Interaction,
+  userId: string,
+  responder: Responder,
+  { update, ephemeral }: ReplyPolicy,
+): ViewMount {
+  const source = update ? interaction.message : undefined;
+  return {
+    userId,
+    createdAt: Date.now(),
+    ephemeral: !!ephemeral || isPrivate(source),
+    async send(message) {
+      if (responder.replied) throw new Error("Interaction already replied");
+      await responder.reply(message, { update, ephemeral });
+      return source ? targetOf(source) : responder.original();
+    },
+    async edit(message) {
+      const { data, files } = outgoing(message);
+      await responder.edit(edited(data), files);
+    },
+  };
+}
+
+export function httpClick(
+  interaction: APIMessageComponentInteraction,
+  userId: string,
+  responder: Responder,
+): ViewClick {
+  const { data, message } = interaction;
+  return {
+    ...targetOf(message),
+    interaction,
+    customId: data.custom_id,
+    componentType: data.component_type,
+    userId,
+    values: "values" in data ? data.values : [],
+    update: (next) => responder.reply(next, { update: true }),
+    tell: (content) => responder.reply(ephemeral(content)),
+  };
+}
+
+function targetOf(message: APIMessage): ViewTarget {
+  return { channelId: message.channel_id, messageId: message.id };
+}
+
+function isPrivate(message: APIMessage | undefined) {
+  return ((message?.flags ?? 0) & MessageFlags.Ephemeral) !== 0;
+}

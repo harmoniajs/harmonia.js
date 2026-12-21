@@ -1,16 +1,11 @@
-import type { InteractionReplyOptions } from "discord.js";
-import type { MessageFlags, APIMessageTopLevelComponent } from "discord-api-types/v10";
+import type { ViewMessage } from "harmonia.js/integrations";
 import { message } from "harmonia.js/ui";
 import { createRoot, flush, type Element } from "solid-js";
 import { blocks } from "./element.js";
 import { fail, isMessageChild, RenderError, visible, Node, type Scope } from "./node.js";
 
-export interface MessagePayload {
-  flags: MessageFlags.IsComponentsV2;
-  components: APIMessageTopLevelComponent[];
-  allowedMentions: NonNullable<InteractionReplyOptions["allowedMentions"]>;
-  files?: InteractionReplyOptions["files"];
-}
+/** A rendered Components V2 message. */
+export type MessagePayload = ViewMessage;
 
 export function serialize(root: Node, scope: Scope): MessagePayload {
   const top = visible(root);
@@ -49,7 +44,7 @@ const staticScope: Scope = {
  * Renders a static message and disposes its Solid root.
  *
  * @param factory - Builds the message. Use `view()` for interactive controls.
- * @returns A Components V2 reply with mentions disabled by default.
+ * @returns A Components V2 reply for either transport, with mentions disabled by default.
  * @example
  * ```tsx
  * return render(() => <Text>Hello, <Bold>{name}</Bold>!</Text>);

@@ -31,6 +31,8 @@ interface MemcachedStoreClient {
   ): PromiseLike<boolean>;
 
   delete(key: string): PromiseLike<void>;
+
+  add?(key: string, value: string, lifetimeSeconds: number): PromiseLike<boolean>;
 }
 ```
 
@@ -40,6 +42,7 @@ Your client or wrapper must:
 - Return both the string value and its CAS token when the key exists.
 - Resolve `cas()` to `true` only when the replacement succeeds.
 - Resolve `cas()` to `false` when another write prevents the replacement.
+- Resolve `add()` to `false` when the key already exists.
 - Reject failed requests so Harmonia can detect connection and server errors.
 
 This interface describes the required methods. It does not create a connection to Memcached.
@@ -79,5 +82,7 @@ For lifetimes longer than 30 days, Harmonia sends an absolute Unix timestamp. A 
 Harmonia reads the value and its CAS token, then tries to mark that value as consumed. If another process changes it first, Harmonia reads it again and retries.
 
 After marking the value as consumed, Harmonia deletes it. Other interactions cannot consume the same value.
+
+If your client has `add()`, the store also has `compareAndSet()`. It stops two processes from overwriting each other's changes to a [durable view](../../ui/solid#keep-views-across-restarts), and views over HTTP need it.
 
 If the connection fails after the value is marked, the instance may already be unavailable. See [Choose a state store](../#how-one-use-components-work) for why one-use components do not guarantee successful completion.

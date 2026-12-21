@@ -75,11 +75,13 @@ jobs:
             import("harmonia.js"),
             import("harmonia.js/deployment"),
             import("harmonia.js/http"),
+            import("harmonia.js/integrations"),
             import("harmonia.js/ui"),
             import("harmonia.js/stores/file"),
             import("harmonia.js/stores/memcached"),
             import("harmonia.js/stores/memory"),
             import("harmonia.js/stores/redis"),
+            import("harmonia.js/stores/testing"),
           ])'
       - name: Test file store on Node and Bun
         working-directory: packages/harmonia

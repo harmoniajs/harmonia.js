@@ -90,7 +90,7 @@ export type {
 } from "./options.js";
 export type { ResponseValue, WrappedResponse } from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
-export type { StateStore } from "./store.js";
+export type { StateStore, AtomicStateStore } from "./store.js";
 export { createViewResponse } from "./integrations.js";
 export type {
   Integration,
@@ -99,8 +99,11 @@ export type {
   ViewDefinition,
   ViewInstance,
   ViewResponse,
+  ViewMessage,
+  ViewMount,
   ViewMountOptions,
-  ViewMountContext,
+  ViewClick,
+  ViewTarget,
   BoundMount,
   ViewHandle,
   viewHandle,

@@ -1,5 +1,5 @@
 {
   "title": "Stores",
   "defaultOpen": false,
-  "pages": ["index", "memory", "file", "redis", "memcached"]
+  "pages": ["index", "memory", "file", "redis", "memcached", "durable-objects"]
 }

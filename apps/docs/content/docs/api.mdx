@@ -7,22 +7,40 @@ description: Function arguments, configuration options, return values, and defau
 
 ### `createHandler(config)`
 
-Import `createHandler` from `harmonia.js/http`. It returns `fetch(request, env, ctx)` and `commandData()`. The execution context must provide `waitUntil(promise)` for deferred commands. See [Receive commands over HTTP](../http).
+Import `createHandler` from `harmonia.js/http`. The execution context must provide `waitUntil(promise)`, which keeps deferred work running after the response. See [Receive interactions over HTTP](../http).
 
-| Property    | Required | Description                                                                                       |
-| ----------- | -------- | ------------------------------------------------------------------------------------------------- |
-| `publicKey` | Yes      | Discord's hex public key or a function that reads it from `env`.                                  |
-| `commands`  | Yes      | Commands from `messageCommand()`, `userCommand()`, or `command()`.                                |
-| `install`   | No       | Default `install` for commands that don't set one.                                                |
-| `contexts`  | No       | Default `contexts` for commands that don't set them.                                              |
-| `onError`   | No       | Receives `{ error, command, interactionId }` for errors from guards, handlers, or reply delivery. |
-| `fetch`     | No       | Overrides the global `fetch` used to edit replies and send follow-ups.                            |
+| Property     | Required                  | Description                                                                                                                             |
+| ------------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `publicKey`  | Yes                       | Discord's hex public key or a function that reads it from `env`.                                                                        |
+| `commands`   | No                        | Commands from `messageCommand()`, `userCommand()`, or `command()`.                                                                      |
+| `components` | No                        | Buttons, select menus and modals.                                                                                                       |
+| `views`      | No                        | Durable view definitions.                                                                                                               |
+| `guards`     | No                        | Guards that run before every command and component, including those in modules.                                                         |
+| `modules`    | No                        | Modules from `defineModule()`.                                                                                                          |
+| `state`      | With components and views | A [`StateStore`](#statestore), or a function that creates one from `env`. Views need its `compareAndSet()` unless `resident` is set.    |
+| `token`      | No                        | The bot token, or a function that reads it from `env`. Used to edit views outside an interaction.                                       |
+| `schedule`   | No                        | Receives `(id, deadline, env)` when a view's idle deadline moves. Arrange a call to `views.wake(env, id)` at `deadline`.                |
+| `resident`   | No                        | Keep views in memory between requests. Set it only when one long-running process receives every request. Defaults to `false`.           |
+| `install`    | No                        | Default `install` for commands that don't set one.                                                                                      |
+| `contexts`   | No                        | Default `contexts` for commands that don't set them.                                                                                    |
+| `onError`    | No                        | Receives `{ error, command, interactionId }` for every error. `command` is the name of the command, or the ID of the component or view. |
+| `fetch`      | No                        | Replaces the global `fetch` used to call Discord.                                                                                       |
 
-The handler's and each command's `onError` receive `error` as an `Error`. If something else is thrown, Harmonia wraps it and keeps the original value as `cause`.
+Returns:
 
-## HTTP commands
+| Member                           | Description                                                                                                            |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `fetch(request, env, ctx)`       | Verifies and answers a request from Discord.                                                                           |
+| `commandData()`                  | The commands in Discord's format, for `deployCommands()`.                                                              |
+| `views.with(env, view, id, run)` | Loads a durable view, calls `run` with its handle and closes it. Resolves to `false` if the view has ended or expired. |
+| `views.wake(env, id)`            | Expires a view if its idle deadline has passed.                                                                        |
+| `detach()`                       | Closes the views that a `resident` handler keeps in memory.                                                            |
 
-Import these from `harmonia.js/http`. They mirror the Discord.js command functions, but handlers receive Discord API payloads.
+Every `onError` receives `error` as an `Error`. If something else is thrown, Harmonia wraps it and keeps the original value as `cause`.
+
+## HTTP handlers
+
+Import these from `harmonia.js/http`. They mirror the Discord.js functions, but handlers receive Discord API payloads. Every handler also receives `env`, `make()`, `open()` and `mount()`.
 
 ### `messageCommand(config)`
 
@@ -41,7 +59,7 @@ Defines a message context-menu command. Returns a `MessageCommand`.
 
 The handler's `target` is the selected message as an `APIMessage`. When `install` includes `"user"` and no `contexts` are set, the command is available in every context.
 
-Handlers return text, `{ content, embeds, allowed_mentions }`, or a `ui.message()` reply.
+Handlers return text, `{ content, embeds, components, allowed_mentions, files }`, a `ui.message()` reply, a modal from `open()`, or a view. Wrap a reply in `ephemeral()` to make it private. `files` is an array of `{ name, attachment }`, where `attachment` is a `Uint8Array` or `Blob`.
 
 ### `userCommand(config)`
 
@@ -51,16 +69,41 @@ Defines a user context-menu command. Returns a `UserCommand`. Accepts the same s
 
 Defines a slash command. Returns a `SlashCommand`. Accepts the same settings as `messageCommand()`, plus a required `description` and optional `options` in Discord's JSON format. The handler receives Discord's option payloads as `options`.
 
+`autocomplete` maps option names to functions that suggest choices. Each receives `{ env, interaction, value, options }` and returns Discord's `{ name, value }` choices. Harmonia sends the first 25. Throws at startup for an option that doesn't exist.
+
+### HTTP components
+
+`button()`, `stringSelect()`, `userSelect()`, `roleSelect()`, `channelSelect()`, `mentionableSelect()`, `modal()` and `field` accept the [shared definition settings](#shared-definition-settings) and the settings of their [Gateway versions](#components). Differences:
+
+- Users, roles and channels in `values` are Discord's payloads.
+- `defer` acknowledges the interaction after guards pass, before `run`.
+- A handler can return nothing if the control's message should stay as it is.
+
+### `make(component, options)` and `open(modal, options)` in an HTTP handler
+
+Creates a registered control or modal and returns a promise for its Discord payload. Takes the same instance settings as [`definition.make()`](#definitionmakeoptions).
+
+The control belongs to the user of the interaction. Pass `ownerId` to choose someone else, or `shared: true` to let everyone use it. You can leave `options` out if nothing in it is required.
+
+### `mount(view)` in an HTTP handler
+
+Sends a view and returns a promise for its handle. The handler doesn't need to return a reply after it.
+
+### `defineModule(module)` over HTTP
+
+Groups `commands`, `components`, `views` and `guards` for `createHandler()`. Returns `module` unchanged. Module guards run after the handler's guards and before the command's or component's own.
+
 ### `guard(check)`
 
-Defines a guard that several commands share and returns `check` unchanged. A guard receives the command context and returns `allow()` or `deny()`, or a promise for one.
+Defines a guard that several handlers share and returns `check` unchanged. A guard receives the handler's context and returns `allow()` or `deny()`, or a promise for one.
 
-| Function               | Context                                                     | Use on             |
-| ---------------------- | ----------------------------------------------------------- | ------------------ |
-| `guard(check)`         | `env` and `interaction`                                     | Any command        |
-| `guard.message(check)` | `MessageContext`, with the message as `target`              | `messageCommand()` |
-| `guard.user(check)`    | `UserContext`, with the user as `target`                    | `userCommand()`    |
-| `guard.slash(check)`   | `SlashContext`, with Discord's option payloads as `options` | `command()`        |
+| Function                 | Context                                                     | Use on                    |
+| ------------------------ | ----------------------------------------------------------- | ------------------------- |
+| `guard(check)`           | `env`, `interaction`, `make()`, `open()` and `mount()`      | Any handler or module     |
+| `guard.message(check)`   | `MessageContext`, with the message as `target`              | `messageCommand()`        |
+| `guard.user(check)`      | `UserContext`, with the user as `target`                    | `userCommand()`           |
+| `guard.slash(check)`     | `SlashContext`, with Discord's option payloads as `options` | `command()`               |
+| `guard.component(check)` | `ComponentContext`, with a component or modal `interaction` | Buttons, menus and modals |
 
 Guards run before Harmonia answers Discord, so they share Discord's three-second limit.
 
@@ -80,7 +123,7 @@ Stops the remaining guards and the handler, and sends `reply` as an immediate re
 
 ### `ephemeral(reply)`
 
-Marks a guard's reply as private.
+Makes a reply from a guard, `run` or `onError` private.
 
 ### `Register`
 
@@ -459,7 +502,7 @@ Rejects if the definition is unregistered, ownership is missing, state or lifeti
 
 ### `make(definition, options)` in a handler
 
-The handler's `make` function creates a button or select menu for `interaction.user.id`. Pass the instance settings and state without `ownerId` or `shared`.
+The handler's `make` function creates a button or select menu for `interaction.user.id`. Pass the instance settings and state without `ownerId` or `shared`. You can leave `options` out if nothing in it is required.
 
 Returns the same promise as `definition.make()`. Its type is `BoundMake`.
 
@@ -694,7 +737,7 @@ Replaces Discord's command set in the selected scope with the application's regi
 
 | Property        | Required | Description                                                                     |
 | --------------- | -------- | ------------------------------------------------------------------------------- |
-| `app`           | Yes      | Harmonia application whose commands will be deployed.                           |
+| `app`           | Yes      | `Harmonia` application or HTTP handler whose commands will be deployed.         |
 | `applicationId` | Yes      | Discord application ID.                                                         |
 | `token`         | Yes      | Bot token used by the default REST client.                                      |
 | `scope`         | Yes      | `"global"` or `{ guildId: string }`. This union is `DeploymentScope`.           |
@@ -713,14 +756,23 @@ See [Deploy commands](../deployment) for scripts and scope selection.
 
 Import this interface from `harmonia.js`. Every store implements:
 
-| Method                        | Return type               | Behavior                                                                 |
-| ----------------------------- | ------------------------- | ------------------------------------------------------------------------ |
-| `get(key)`                    | `Promise<string \| null>` | Read the current value, or `null` if missing or expired.                 |
-| `set(key, value, lifetimeMs)` | `Promise<void>`           | Replace the value and expiry.                                            |
-| `delete(key)`                 | `Promise<void>`           | Remove the value.                                                        |
-| `take(key)`                   | `Promise<string \| null>` | Return and remove an unexpired value in one operation, or return `null`. |
+| Method                                           | Return type               | Behavior                                                                                                                             |
+| ------------------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `get(key)`                                       | `Promise<string \| null>` | Read the current value, or `null` if missing or expired.                                                                             |
+| `set(key, value, lifetimeMs)`                    | `Promise<void>`           | Replace the value and expiry.                                                                                                        |
+| `delete(key)`                                    | `Promise<void>`           | Remove the value.                                                                                                                    |
+| `take(key)`                                      | `Promise<string \| null>` | Return and remove an unexpired value in one operation, or return `null`.                                                             |
+| `compareAndSet(key, expected, next, lifetimeMs)` | `Promise<boolean>`        | Optional. Save `next` if the current value is `expected`, in one operation, and return whether it saved. `null` means a missing key. |
+
+`AtomicStateStore` is a `StateStore` with `compareAndSet()`. Both types are also exported from `harmonia.js/http`.
 
 Keys and values are strings. `lifetimeMs` must be a positive safe integer in milliseconds, or `null` for no expiry. Built-in stores reject invalid lifetimes with `RangeError`.
+
+### `verifyStateStore(store, peer?)`
+
+Import from `harmonia.js/stores/testing`.
+
+Checks a store against the rules above and rejects on the first one it breaks. `peer` is a second client for the same data. Defaults to `store`. Skips `compareAndSet()` if the store doesn't have it. See [Test your store](../stores#test-your-store).
 
 ### `createMemoryStore()`
 
@@ -757,15 +809,16 @@ Returns a `StateStore` using the supplied Redis client. Does not connect or clos
 
 The `RedisStoreClient` contract requires:
 
-| Method                              | Return type               |
-| ----------------------------------- | ------------------------- |
-| `get(key)`                          | `Promise<string \| null>` |
-| `set(key, value)`                   | `Promise<string \| null>` |
-| `set(key, value, "PX", lifetimeMs)` | `Promise<string \| null>` |
-| `del(key)`                          | `Promise<number>`         |
-| `getdel(key)`                       | `Promise<string \| null>` |
+| Method                              | Return type                  |
+| ----------------------------------- | ---------------------------- |
+| `get(key)`                          | `Promise<string \| null>`    |
+| `set(key, value)`                   | `Promise<string \| null>`    |
+| `set(key, value, "PX", lifetimeMs)` | `Promise<string \| null>`    |
+| `del(key)`                          | `Promise<number>`            |
+| `getdel(key)`                       | `Promise<string \| null>`    |
+| `eval(script, keyCount, ...args)`   | `Promise<unknown>`, optional |
 
-Keys and values are strings. Expiring entries use `PX` milliseconds. `take()` uses `GETDEL`, requiring Redis 6.2 or a compatible server. Client errors propagate to the caller.
+The store has `compareAndSet()` if the client has `eval()`. Keys and values are strings. Expiring entries use `PX` milliseconds. `take()` uses `GETDEL`, requiring Redis 6.2 or a compatible server. Client errors propagate to the caller.
 
 ### `createMemcachedStore(client)`
 
@@ -781,8 +834,9 @@ The `MemcachedStoreClient` contract requires:
 | `set(key, value, lifetimeSeconds)`      | `PromiseLike<void>`                      |
 | `cas(key, value, cas, lifetimeSeconds)` | `PromiseLike<boolean>`                   |
 | `delete(key)`                           | `PromiseLike<void>`                      |
+| `add(key, value, lifetimeSeconds)`      | `PromiseLike<boolean>`, optional         |
 
-`MemcachedCasEntry` has a string `value` and a `cas` token. `MemcachedCasToken` accepts a string, number, or bigint. `cas()` resolves to `true` only when the conditional write succeeds.
+The store has `compareAndSet()` if the client has `add()`. `MemcachedCasEntry` has a string `value` and a `cas` token. `MemcachedCasToken` accepts a string, number, or bigint. `cas()` resolves to `true` only when the conditional write succeeds.
 
 Harmonia rounds lifetimes up to whole seconds. Values longer than 30 days become absolute Unix timestamps; `null` becomes `0` for no expiry.
 
