@@ -20,6 +20,7 @@
   "devDependencies": {
     "@babel/core": "7",
     "@babel/preset-typescript": "7",
+    "@oxlint/plugins": "1.80.0",
     "@types/babel__core": "7.20.5",
     "@types/bun": "1.2.23",
     "babel-preset-solid": "1.9.15",
