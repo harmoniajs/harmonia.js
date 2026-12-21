@@ -127,12 +127,40 @@ export type GuardResult<Extension extends object> = GuardAllow<Extension> | Guar
 /**
  * A check that runs before the interaction is acknowledged.
  *
+ * @typeParam Context - The context the check reads.
+ * @typeParam Extension - The fields the check adds to `run`'s context.
+ */
+export type GuardCheck<Context, Extension extends object = object> = (
+  context: Context,
+) => GuardResult<Extension> | Promise<GuardResult<Extension>>;
+
+/**
+ * A guard from {@link guard}, which can chain further checks.
+ *
  * @typeParam Context - The context the guard reads.
  * @typeParam Extension - The fields the guard adds to `run`'s context.
  */
-export type HttpGuard<Context, Extension extends object = object> = (
-  context: Context,
-) => GuardResult<Extension> | Promise<GuardResult<Extension>>;
+export interface HttpGuard<Context, Extension extends object = object> extends GuardCheck<
+  Context,
+  Extension
+> {
+  /**
+   * Chains a check that runs after this guard allows the command.
+   *
+   * @param next - The check. Its context includes this guard's fields.
+   * @returns A guard that runs both checks and adds the fields of both.
+   *
+   * @example
+   * ```ts
+   * const smallAudio = audio.and(({ audio }) =>
+   *   audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
+   * );
+   * ```
+   */
+  and<Next extends object>(
+    next: GuardCheck<Context & Extension, Next>,
+  ): HttpGuard<Context, Extension & Next>;
+}
 
 /** Lets the command run. */
 export function allow(): GuardAllow<Record<never, never>>;
@@ -155,22 +183,20 @@ export function deny(reply: HttpReply | EphemeralReply): GuardDeny {
   return { [guardResult]: "deny", reply };
 }
 
-/** Defines guards that several commands can share. */
+/** The type of {@link guard}. */
 export interface GuardFactory {
   /**
    * Defines a guard for any command.
    *
-   * @param check - The guard. Its context has `env` and `interaction`.
-   * @returns `check`, unchanged.
+   * @param check - The check. Its context has `env` and `interaction`.
    */
   <Extension extends object>(
-    check: HttpGuard<CommandContext, Extension>,
+    check: GuardCheck<CommandContext, Extension>,
   ): HttpGuard<CommandContext, Extension>;
   /**
    * Defines a guard for message commands.
    *
-   * @param check - The guard. Its context's `target` is the message.
-   * @returns `check`, unchanged.
+   * @param check - The check. Its context's `target` is the message.
    *
    * @example
    * ```ts
@@ -181,37 +207,47 @@ export interface GuardFactory {
    * ```
    */
   message<Extension extends object>(
-    check: HttpGuard<MessageContext, Extension>,
+    check: GuardCheck<MessageContext, Extension>,
   ): HttpGuard<MessageContext, Extension>;
   /**
    * Defines a guard for user commands.
    *
-   * @param check - The guard. Its context's `target` is the user.
-   * @returns `check`, unchanged.
+   * @param check - The check. Its context's `target` is the user.
    */
   user<Extension extends object>(
-    check: HttpGuard<UserContext, Extension>,
+    check: GuardCheck<UserContext, Extension>,
   ): HttpGuard<UserContext, Extension>;
   /**
    * Defines a guard for slash commands.
    *
-   * @param check - The guard. Its context's `options` are Discord's option payloads.
-   * @returns `check`, unchanged.
+   * @param check - The check. Its context's `options` are Discord's option payloads.
    */
   slash<Extension extends object>(
-    check: HttpGuard<SlashContext, Extension>,
+    check: GuardCheck<SlashContext, Extension>,
   ): HttpGuard<SlashContext, Extension>;
 }
 
-function sameGuard<Check>(check: Check): Check {
-  return check;
+function chainable<Context, Extension extends object>(
+  check: GuardCheck<Context, Extension>,
+): HttpGuard<Context, Extension> {
+  return Object.assign((context: Context) => check(context), {
+    and<Next extends object>(next: GuardCheck<Context & Extension, Next>) {
+      return chainable(async (context: Context): Promise<GuardResult<Extension & Next>> => {
+        const first = await check(context);
+        if (first[guardResult] === "deny") return first;
+        const second = await next({ ...context, ...first.extension });
+        if (second[guardResult] === "deny") return second;
+        return allow({ ...first.extension, ...second.extension });
+      });
+    },
+  });
 }
 
-export const guard: GuardFactory = Object.assign(<Check>(check: Check) => sameGuard(check), {
-  message: sameGuard,
-  user: sameGuard,
-  slash: sameGuard,
-});
+/** Defines guards that several commands can share. */
+export const guard: GuardFactory = Object.assign(
+  <Context, Extension extends object>(check: GuardCheck<Context, Extension>) => chainable(check),
+  { message: chainable, user: chainable, slash: chainable },
+);
 
 type GuardExtension<Guard> = Guard extends (context: never) => infer Result
   ? Extract<Awaited<Result>, GuardAllow<object>> extends GuardAllow<infer Extension>
@@ -274,7 +310,7 @@ interface SlashCommandConfig<Guards> extends CommandConfig<SlashContext, Guards>
   readonly options?: readonly APIApplicationCommandOption[];
 }
 
-type Route<Context> = CommandConfig<Context, readonly HttpGuard<Context>[]>;
+type Route<Context> = CommandConfig<Context, readonly GuardCheck<Context>[]>;
 
 /** A message command. Create one with {@link messageCommand}. */
 export interface MessageCommand extends Route<MessageContext> {
@@ -287,7 +323,7 @@ export interface UserCommand extends Route<UserContext> {
 }
 
 /** A slash command. Create one with {@link command}. */
-export interface SlashCommand extends SlashCommandConfig<readonly HttpGuard<SlashContext>[]> {
+export interface SlashCommand extends SlashCommandConfig<readonly GuardCheck<SlashContext>[]> {
   readonly commandKind: "slash";
 }
 
@@ -300,7 +336,7 @@ export type HttpCommand = MessageCommand | UserCommand | SlashCommand;
  * @param config - The command. Its context's `target` is the message.
  * @returns The command, for {@link createHandler}.
  */
-export function messageCommand<const Guards extends readonly HttpGuard<MessageContext>[]>(
+export function messageCommand<const Guards extends readonly GuardCheck<MessageContext>[]>(
   config: CommandConfig<MessageContext, Guards>,
 ): MessageCommand {
   return { ...config, commandKind: "message" };
@@ -312,7 +348,7 @@ export function messageCommand<const Guards extends readonly HttpGuard<MessageCo
  * @param config - The command. Its context's `target` is the user.
  * @returns The command, for {@link createHandler}.
  */
-export function userCommand<const Guards extends readonly HttpGuard<UserContext>[]>(
+export function userCommand<const Guards extends readonly GuardCheck<UserContext>[]>(
   config: CommandConfig<UserContext, Guards>,
 ): UserCommand {
   return { ...config, commandKind: "user" };
@@ -324,7 +360,7 @@ export function userCommand<const Guards extends readonly HttpGuard<UserContext>
  * @param config - The command. Its context's `options` are Discord's option payloads.
  * @returns The command, for {@link createHandler}.
  */
-export function command<const Guards extends readonly HttpGuard<SlashContext>[]>(
+export function command<const Guards extends readonly GuardCheck<SlashContext>[]>(
   config: SlashCommandConfig<Guards>,
 ): SlashCommand {
   return { ...config, commandKind: "slash" };
@@ -455,7 +491,7 @@ async function completeDeferred(
 }
 
 async function runGuards<Context>(
-  guards: readonly HttpGuard<Context>[] | undefined,
+  guards: readonly GuardCheck<Context>[] | undefined,
   context: Context,
 ): Promise<GuardResult<Record<never, never>>> {
   let allowed = allow();

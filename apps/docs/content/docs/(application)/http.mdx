@@ -96,6 +96,14 @@ const transcribeAudio = messageCommand({
 
 `guard.message()`, `guard.user()`, and `guard.slash()` define guards that several commands of that kind can share. A guard from `guard()` reads only `env` and `interaction`, so it works on any command. Guards written inline in `guards` get their context from the command. Keep guards fast: they share Discord's three-second limit.
 
+Chain a check onto a guard with `.and()` to read the values it added:
+
+```ts
+const smallAudio = audioAttachment.and(({ audio }) =>
+  audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
+);
+```
+
 ## Handle errors
 
 When a guard or `run` throws, Harmonia replies "The command could not be completed." and passes `{ error, command, interactionId }` to the handler's `onError`. Exception details stay out of Discord replies. The reply is private unless the command is deferred and public, because a deferred reply keeps the visibility of its acknowledgement. To send a different reply, set the command's `onError`:

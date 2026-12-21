@@ -286,6 +286,39 @@ test("passes every guard's extension to run", async () => {
   expect(await response.json()).toMatchObject({ type: 4, data: { content: "audio/ogg of 1" } });
 });
 
+test("runs chained guards in order and merges their values", async () => {
+  const audio = guard.message(({ target }) => {
+    const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
+    return file ? allow({ file }) : deny("Pick a voice message.");
+  });
+  const smallAudio = audio.and(({ file }) =>
+    file.size < 10 ? allow({ small: true }) : deny(ephemeral("Too large.")),
+  );
+  const app = createHandler({
+    publicKey,
+    commands: [
+      messageCommand({
+        name: "Transcribe",
+        guards: [smallAudio],
+        run: ({ file, small }) => `${file.filename} ${small}`,
+      }),
+    ],
+  });
+  const send = async (attachment: { content_type: string; size: number }) => {
+    const resolved = { messages: { "789": { attachments: [{ filename: "a", ...attachment }] } } };
+    return (await app.fetch(await command({ ...message, resolved }), env, sync)).json();
+  };
+  expect(await send({ content_type: "audio/ogg", size: 5 })).toMatchObject({
+    data: { content: "a true" },
+  });
+  expect(await send({ content_type: "audio/ogg", size: 50 })).toMatchObject({
+    data: { content: "Too large.", flags: 64 },
+  });
+  expect(await send({ content_type: "image/png", size: 5 })).toMatchObject({
+    data: { content: "Pick a voice message." },
+  });
+});
+
 test("replies with the command's onError and still reports the error", async () => {
   const errors: string[] = [];
   const tasks: Promise<void>[] = [];
@@ -518,4 +551,14 @@ test("types guard extensions, targets and the registered env", () => {
   });
   // @ts-expect-error a guard for any command has no target
   guard(({ target }: MessageContext) => allow({ id: target.id }));
+  const chained = audio.and(({ file, target }) =>
+    allow({ label: `${file.filename}:${target.id}` }),
+  );
+  messageCommand({
+    name: "Chained",
+    guards: [chained],
+    run: ({ file, label }) => `${file.url} ${label}`,
+  });
+  // @ts-expect-error a chained check only sees fields added before it
+  audio.and(({ later }) => allow({ later }));
 });

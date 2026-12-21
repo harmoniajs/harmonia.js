@@ -45,8 +45,9 @@ definitions accept Discord's JSON options. `install: "user"` makes commands avai
 context; set `install` and `contexts` per command to narrow that.
 
 Guards run before Harmonia answers Discord. `allow()` adds values to the handler; `deny()` sends an
-immediate reply instead, private when wrapped in `ephemeral()`. Components, modals, autocomplete and
-reactive views remain on the Discord.js entry point.
+immediate reply instead, private when wrapped in `ephemeral()`. `.and()` chains a check that reads
+another guard's values. Components, modals, autocomplete and reactive views remain on the
+Discord.js entry point.
 
 Return a string, `{ content, embeds, allowed_mentions }` or `ui.message()`. Mentions are disabled by
 default. For slow operations set `defer: true`: Harmonia acknowledges immediately, runs the handler

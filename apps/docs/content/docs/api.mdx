@@ -60,7 +60,13 @@ Defines a guard that several commands share and returns `check` unchanged. A gua
 | `guard.user(check)`    | `UserContext`, with the user as `target`                    | `userCommand()`    |
 | `guard.slash(check)`   | `SlashContext`, with Discord's option payloads as `options` | `command()`        |
 
-Guards run before Harmonia answers Discord, so they share Discord's three-second limit. Values from earlier guards are available at runtime but not in later guards' types.
+Guards run before Harmonia answers Discord, so they share Discord's three-second limit.
+
+### `httpGuard.and(next)`
+
+Returns a guard that runs `next` after the original guard allows the command. `next` receives the values the original guard added, and the returned guard adds the values of both.
+
+Later guards in a `guards` array also receive earlier values, but only at runtime. Chain a check with `.and()` when it reads another guard's values.
 
 ### `allow(values?)`
 
