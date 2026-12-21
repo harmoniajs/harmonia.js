@@ -45,7 +45,7 @@
     },
     "packages/harmonia": {
       "name": "harmonia.js",
-      "version": "0.1.0-alpha.2",
+      "version": "0.1.0-alpha.3",
       "dependencies": {
         "@standard-schema/spec": "1.1.0",
         "discord-api-types": "0.38.54",

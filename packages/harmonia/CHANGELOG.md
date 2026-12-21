@@ -1,3 +1,13 @@
+## 0.1.0-alpha.3 (2026-12-21)
+
+### Breaking Changes
+
+- define commands with factories and guards ([#17](https://github.com/harmoniajs/harmonia.js/pull/17)) ([`88a4742`](https://github.com/harmoniajs/harmonia.js/commit/88a4742cc59725a76354df790b7ca31d200dc1ff))
+
+### Features
+
+- make container options optional and add media helpers ([#18](https://github.com/harmoniajs/harmonia.js/pull/18)) ([`4798db9`](https://github.com/harmoniajs/harmonia.js/commit/4798db9dc2ea42c5766f9641cfbf9e1ed090b730))
+
 ## 0.1.0-alpha.2 (2026-12-21)
 
 ### Features
