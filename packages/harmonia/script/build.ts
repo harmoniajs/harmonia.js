@@ -33,7 +33,6 @@ for (const entrypoint of entrypoints) {
     process.exit(1);
   }
   await $`bun --check ${result.outputs[0]!.path}`;
-  // Workers bundle the HTTP entry, so it must not pull in discord.js.
   if (entrypoint === "src/http.ts") {
     const imports = new Bun.Transpiler().scanImports(await result.outputs[0]!.text());
     const discordJs = imports.filter(({ path }) => path.split("/")[0] === "discord.js");

@@ -146,7 +146,6 @@ test("retries a raced edit and keeps long transcript follow-ups private", async 
 test("sends Components V2 replies as one message with the flag set", async () => {
   const tasks: Promise<void>[] = [];
   const requests: Request[] = [];
-  // Longer than a content chunk, so a V2 reply must not be split.
   const reply = ui.message(
     ui.container({ accentColor: "#5865f2" }, "A".repeat(2500), ui.divider()),
   );

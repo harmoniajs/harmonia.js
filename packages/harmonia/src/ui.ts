@@ -1,4 +1,3 @@
-// discord-api-types rather than discord.js, so the HTTP entry can export these helpers to Workers.
 import { ButtonStyle, ComponentType, MessageFlags } from "discord-api-types/v10";
 import type {
   APIActionRowComponent,
