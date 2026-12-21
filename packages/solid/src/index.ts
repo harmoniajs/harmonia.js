@@ -70,16 +70,18 @@ export {
 export type * from "./format.js";
 
 /**
- * Creates a live message. Its signals and handlers live in memory until the view ends.
+ * Creates a message that updates when its signals change. It lives in memory for up to 15 minutes,
+ * so it needs a process that keeps running. Use {@link durable} for anything longer.
  *
- * @param render - Creates a fresh Solid tree for each message.
- * @param options - Who can use the controls and when they expire.
- * @returns A response to return from a handler or pass to `mount()`.
+ * @param render - Renders the message.
+ * @param options - Who can use the controls, and when to end an unused view.
+ * @returns The view, for a handler to return or pass to `mount()`.
+ *
  * @example
  * ```tsx
  * return view(() => {
  *   const [count, setCount] = createSignal(0);
- *   return <Button onClick={() => setCount(n => n + 1)}>Count: {count()}</Button>;
+ *   return <Button onClick={() => setCount((n) => n + 1)}>Count: {count()}</Button>;
  * });
  * ```
  */
@@ -90,21 +92,26 @@ export function view(render: () => Element, options: ViewOptions = {}): ViewResp
 }
 
 /**
- * Defines a view that can be restored after a restart. Register it in the module's `views`.
+ * Defines a view that keeps working after a restart, for up to 24 hours. Register it in a module's
+ * `views`.
  *
- * @typeParam State - The JSON object saved for each instance, inferred from the schema.
- * @param options - The stable ID, state schema and component to render.
- * @returns A function that creates a response from initial state and optional sharing settings.
+ * @typeParam State - The saved state, inferred from the schema.
+ * @param options - The view's ID, state schema and component.
+ * @returns The definition. Call it with the first state to create a view.
+ * @throws TypeError or RangeError if the ID, `version` or `idle` is invalid.
+ *
  * @example
  * ```tsx
  * const counter = durable({
  *   id: "counter",
  *   state: z.object({ count: z.number() }),
  *   render(state, setState) {
- *     const add = () => setState(draft => { draft.count++; });
+ *     const add = () => setState((draft) => { draft.count++; });
  *     return <Button onClick={add}>Count: {state.count}</Button>;
  *   },
  * });
+ *
+ * // In a handler:
  * return counter({ count: 0 });
  * ```
  */

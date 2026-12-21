@@ -1,9 +1,9 @@
 ---
 title: Durable Objects
-description: Save components and views on Cloudflare Workers.
+description: Save buttons and views on Cloudflare Workers.
 ---
 
-A [Durable Object](https://developers.cloudflare.com/durable-objects/) handles its storage calls in order, so it can do the conditional writes that Harmonia needs without a database. Copy this file into your Worker:
+Workers don't keep anything between requests, so [HTTP bots](../../http) need somewhere to save buttons and views. [Durable Objects](https://developers.cloudflare.com/durable-objects/) do that without a separate database. Copy this file into your Worker:
 
 ```ts title="src/state.ts"
 import { DurableObject, exports } from "cloudflare:workers";
@@ -68,9 +68,9 @@ export const state: AtomicStateStore = {
 };
 ```
 
-Each key gets its own object, so its alarm can delete everything when the value expires.
+Every button or view gets its own object, which deletes itself when it expires.
 
-Export the class from your Worker and pass `state` to the handler:
+Pass `state` to the handler and export the class:
 
 ```ts title="src/index.ts"
 import { createHandler } from "harmonia.js/http";
@@ -86,7 +86,7 @@ export default createHandler({
 });
 ```
 
-Then declare it in your configuration:
+Then add the class to your configuration:
 
 ```ts title="cloudflare.config.ts"
 import { bindings, defineConfig, exports } from "cf/config";
@@ -105,7 +105,7 @@ export default defineConfig({
 
 ## Expire idle views
 
-A durable view with `idle` needs something to wake it up. Without that, it expires on the next click instead of on time. An alarm does the job:
+A [durable view](../../ui/durable) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
 
 ```ts title="src/timer.ts"
 import { DurableObject } from "cloudflare:workers";
@@ -125,7 +125,7 @@ export class ViewTimer extends DurableObject<Env> {
 }
 ```
 
-Move the handler to `src/app.ts` so the timer can import it. Harmonia calls `schedule` again each time the deadline moves, and edits the message with the bot token when the view expires:
+The timer needs to import the handler, so move that to its own file. `token` lets Harmonia edit the message when nobody clicked anything:
 
 ```ts title="src/app.ts"
 import { exports } from "cloudflare:workers";
@@ -148,4 +148,6 @@ export { ViewTimer } from "./timer";
 export { default } from "./app";
 ```
 
-Declare `ViewTimer` next to `State` in the configuration, and store the token as a secret.
+Add `ViewTimer` to `exports` in your configuration, next to `State`. Set `DISCORD_TOKEN` as a secret.
+
+Without the alarm, an idle view ends the next time someone clicks it.

@@ -1,104 +1,40 @@
 ---
 title: File
-description: Save component instances in a local SQLite database.
+description: Keep buttons working after a restart with a local SQLite file.
 ---
-
-Use the file store when your bot needs component instances to survive restarts on the same machine.
-
-Harmonia creates the database tables for you. It uses `node:sqlite` on both Bun and Node.js. Node.js requires version 24.15 or later.
-
-## Open the database
-
-Create `modules/greetings.ts` from [Define components](../../components#create-a-command-with-a-button), then create the application:
 
 ```ts title="app.ts"
 import { Harmonia } from "harmonia.js";
 import { createFileStore } from "harmonia.js/stores/file";
-
 import greetings from "./modules/greetings";
 
-const state = createFileStore({
-  file: "./data/harmonia.sqlite",
-});
+export const state = createFileStore({ file: "./data/harmonia.sqlite" });
 
-export const app = new Harmonia({
-  modules: [greetings],
-  state,
-});
-
-export function closeState() {
-  state.close();
-}
+export const app = new Harmonia({ modules: [greetings], state });
 ```
 
-The path is relative to the process's working directory. Harmonia creates the parent directory if it does not exist.
+It creates the folder and tables for you, and needs Bun or Node.js 24.15 or later.
 
-Use the same database path after a restart to load existing component instances.
-
-## Start and stop the bot
-
-Detach Harmonia before closing the database:
-
-```ts title="bot.ts"
-import { Client, GatewayIntentBits } from "discord.js";
-
-import { app, closeState } from "./app";
-
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds],
-});
-
-const detach = await app.attach(client);
-
-process.once("SIGTERM", async () => {
-  try {
-    await detach();
-  } finally {
-    client.destroy();
-    closeState();
-  }
-});
-
-await client.login(process.env.DISCORD_TOKEN!);
-```
-
-Use the [deployment script](../../deployment#create-a-deployment-script) to publish `/hello`, then start the bot.
-
-To check that state survives:
-
-1. Run `/hello` and click **Say hello**.
-2. Restart the bot with the same database file.
-3. Click the original button again.
-
-The button keeps working until it expires, provided the application still registers the same component definition and its state passes validation.
-
-## Choose a file location
-
-Keep the database on a local filesystem that supports SQLite's write-ahead log (WAL). SQLite creates additional files beside the database while it is open.
-
-Do not place the database on a network filesystem. Use [Redis](../redis) when bot processes on different machines need shared state.
-
-The file store rejects an empty path and `":memory:"`. Use the [Memory store](../memory) for in-process storage.
-
-## Wait for a database lock
-
-By default, a write fails immediately if another connection holds the database lock.
-
-To wait up to two seconds, replace the `state` declaration in `app.ts` with:
+When the bot [shuts down](../../application#shut-down), close it last:
 
 ```ts
-const state = createFileStore({
-  file: "./data/harmonia.sqlite",
-  busyTimeoutMs: 2_000,
+process.once("SIGTERM", async () => {
+  await detach();
+  await client.destroy();
+  state.close();
 });
 ```
 
-SQLite waits synchronously. The JavaScript thread cannot do other work during that wait, so keep the timeout short.
+## Where to put the file
 
-## Expiry and one-use components
+On a local disk that survives deploys. In a container, that means a volume. Network drives don't work, because SQLite's write-ahead log needs a real disk.
 
-Expired instances are excluded from reads. Writes remove expired rows.
+## Locked database
 
-For one-use components, the store reads and deletes the row with a single SQLite statement. Two interactions cannot consume the same instance.
+If another process is writing to the file, a write fails right away. Set `busyTimeoutMs` to wait for it:
 
-See [component state](../../component-state) to configure lifetime and reuse.
+```ts
+createFileStore({ file: "./data/harmonia.sqlite", busyTimeoutMs: 2000 });
+```
+
+Keep it short. The whole bot stops while it waits.

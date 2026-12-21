@@ -1,48 +1,25 @@
 # Harmonia
 
-A typed Discord.js framework for slash commands, buttons, select menus, modals and guards.
-Component state lives in a memory, file, Redis or Memcached store. Application commands can also
-run over HTTP on Cloudflare Workers without a Gateway connection.
+Write Discord slash commands, buttons and modals as typed functions. What a function returns is the reply.
 
 ```ts
-import { Client, GatewayIntentBits } from "discord.js";
-import { Harmonia, command, defineModule } from "harmonia.js";
-import { createMemoryStore } from "harmonia.js/stores/memory";
+import { command, option } from "harmonia.js";
 
-const ping = command({
-  name: "ping",
-  description: "Measure round-trip latency",
-  run: ({ interaction }) => `Pong: ${interaction.client.ws.ping}ms`,
+const greet = command({
+  name: "greet",
+  description: "Greet someone",
+  options: { user: option.user("Who to greet") },
+  run: ({ options }) => `Hello, ${options.user.displayName}!`,
 });
-
-const app = new Harmonia({
-  modules: [defineModule({ name: "core", commands: [ping] })],
-  state: createMemoryStore(),
-});
-
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-await app.attach(client);
-await client.login(process.env.DISCORD_TOKEN);
 ```
 
-## Packages
+It works with your existing Discord.js client, or over HTTP on Cloudflare Workers. Harmonia is in alpha, so APIs can change between releases.
 
-- [`harmonia.js`](packages/harmonia): the framework, state stores and HTTP handler.
-- [`@harmonia.js/solid`](packages/solid): Solid JSX for reactive Discord views. See the
-  [counter example](packages/solid/examples/counter.tsx).
+**[Get started](apps/docs/content/docs/quickstart.mdx)** or read the [guides](apps/docs/content/docs).
 
-## Install
+| Package                                | What it is                                        |
+| -------------------------------------- | ------------------------------------------------- |
+| [`harmonia.js`](packages/harmonia)     | Commands, components, stores and the HTTP handler |
+| [`@harmonia.js/solid`](packages/solid) | Messages that update themselves, written in JSX   |
 
-Harmonia is in alpha, so APIs can change between releases. It needs Node.js 24.15 or later and
-Discord.js 14.22 or later.
-
-```sh
-npm install harmonia.js@alpha discord.js
-```
-
-## Guides
-
-Start with the [quickstart](apps/docs/content/docs/quickstart.mdx), which also deploys the command
-to Discord. Each package includes its [guides](apps/docs/content/docs) as MDX in `docs/`.
-
-[Development and releases](CONTRIBUTING.md)
+To work on Harmonia itself, see [CONTRIBUTING.md](CONTRIBUTING.md).

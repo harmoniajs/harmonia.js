@@ -1,12 +1,14 @@
 import { createContext, useContext, type Element } from "solid-js";
 
-/** What `useView()` returns. */
+/** What {@link useView} returns. */
 export interface ViewControls {
-  /** The view's instance ID. */
+  /** Identifies the view. */
   readonly id: string;
   /**
-   * Finishes the view. Its message keeps the current content with the controls disabled, or shows
-   * `replacement` instead. Inside a control's handler, this happens once the handler returns.
+   * Ends the view and disables its controls. In a click handler, this happens after the handler
+   * returns.
+   *
+   * @param replacement - Renders a message to show instead.
    */
   end(replacement?: () => Element): void;
 }
@@ -14,8 +16,9 @@ export interface ViewControls {
 export const ViewContext = /* @__PURE__ */ createContext<ViewControls | null>(null);
 
 /**
- * Gives any component inside a view access to it.
+ * Gets the view that a component is in, such as to end it.
  *
+ * @returns The view's ID and `end()`.
  * @throws Error outside a view.
  *
  * @example

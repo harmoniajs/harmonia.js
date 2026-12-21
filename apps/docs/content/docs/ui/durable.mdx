@@ -1,0 +1,137 @@
+---
+title: Durable views
+description: Keep a view working after a restart, across processes and on Workers.
+---
+
+`durable()` saves a view's state in your [store](../../stores), so its buttons still work after a restart. They last up to 24 hours.
+
+```tsx title="src/modules/counter.tsx"
+import { Button, durable } from "@harmonia.js/solid";
+import { command, defineModule } from "harmonia.js";
+import { z } from "zod";
+
+export const counter = durable({
+  id: "counter",
+  state: z.object({ count: z.number() }),
+  render(state, setState) {
+    const add = () =>
+      setState((draft) => {
+        draft.count++;
+      });
+    return <Button onClick={add}>Count: {state.count}</Button>;
+  },
+});
+
+const count = command({
+  name: "count",
+  description: "Start a counter",
+  run: () => counter({ count: 0 }),
+});
+
+export default defineModule({ name: "counter", commands: [count], views: [counter] });
+```
+
+- List it in the module's `views`.
+- Give it a unique `id` and keep it. Renaming it breaks the messages you've already sent.
+- Use a [store](../../stores) that survives a restart, so not the memory one.
+
+`state` takes a schema from any [Standard Schema](https://standardschema.dev) library. It has to return the same JSON object it was given, so leave out defaults and transforms.
+
+Call it with `{ shared: true }` to let everyone click: `counter({ count: 0 }, { shared: true })`.
+
+## What gets saved
+
+Only `state`. Signals start over whenever the view is loaded again, so don't use them for anything the message has to remember.
+
+If something fails before the state is saved, the view goes back to how it was. If it's saved but Discord rejects the edit, the next click sends it again.
+
+`idle` and `onIdle` work like they do [for live views](../solid#how-long-it-lasts), but the message has to be public. Discord doesn't let a bot edit a private one after 15 minutes.
+
+## Update it from other code
+
+`mount()` sends a view and gives you a handle. Save its `id`:
+
+```ts
+async run({ mount }) {
+  const view = await mount(order({ status: "packing" }));
+  await db.orders.update(orderId, { viewId: view.id });
+}
+```
+
+Later, look it up from anywhere:
+
+```ts
+const view = await app.views.get(order, viewId);
+
+await view?.setState((draft) => {
+  draft.status = "shipped";
+});
+```
+
+`get()` returns `undefined` if the view has ended. A handle also has `state`, and `end()` to finish it.
+
+## Several processes
+
+This works if your store has [`compareAndSet()`](../../stores#write-your-own). All the built-in ones do, as long as your Redis or Memcached client has the method it needs.
+
+When two people click at the same moment, both click handlers run, but only the first change is saved. The other person is told to try again. So if a click does something that must happen once, such as charging a card, make sure of that in your own database.
+
+## On Workers
+
+Import `command` and `defineModule` from `harmonia.js/http`, and use a store with `compareAndSet()`, such as the [Durable Objects one](../../stores/durable-objects):
+
+```ts title="src/index.ts"
+import { createHandler } from "harmonia.js/http";
+import counter from "./modules/counter";
+import { state } from "./state";
+
+export { State } from "./state";
+
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  token: (env) => env.DISCORD_TOKEN,
+  state,
+  modules: [counter],
+});
+```
+
+The view is loaded for each click and closed again afterwards.
+
+To update it from a queue or webhook, use `app.views.with()`. It returns `false` if the view has ended. This is what `token` is for:
+
+```ts
+await app.views.with(env, order, viewId, (view) =>
+  view.setState((draft) => {
+    draft.status = "shipped";
+  }),
+);
+```
+
+For `idle` to end a view on time, [set an alarm](../../stores/durable-objects#expire-idle-views).
+
+### Live views over HTTP
+
+`view()` needs a process that keeps running, so it doesn't work on Workers. On your own server, set `resident: true`:
+
+```ts
+const app = createHandler({
+  publicKey: process.env.DISCORD_PUBLIC_KEY!,
+  state: createMemoryStore(),
+  resident: true,
+  modules: [counter],
+});
+
+Bun.serve({ fetch: (request) => app.fetch(request, {}, { waitUntil() {} }) });
+```
+
+Every request has to reach the same process.
+
+## Change the schema
+
+Old messages still have the old state. Raise `version` when the new code can't use it, and those messages stop working instead of breaking:
+
+```ts
+durable({ id: "counter", version: 2, state, render });
+```
+
+It starts at 1.

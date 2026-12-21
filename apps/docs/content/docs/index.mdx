@@ -1,31 +1,55 @@
 ---
 title: Introduction
-description: Add typed commands and stateful components to a Discord.js application.
+description: Write Discord commands, buttons and forms as typed functions.
 ---
 
-Harmonia helps you build Discord interactions with Discord.js and TypeScript. You define commands and components, group them into modules, and attach one `Harmonia` application to your Discord.js client.
+With Harmonia, a slash command is a function that returns a reply:
 
-You keep direct access to Discord.js. Harmonia does not create your client, log it in, or decide how the rest of your bot works. It routes interactions to your handlers and manages the response details around them.
+```ts
+import { command, option } from "harmonia.js";
 
-## What you can build
+const greet = command({
+  name: "greet",
+  description: "Greet someone",
+  options: { user: option.user("Who to greet") },
+  run: ({ options }) => `Hello, ${options.user.displayName}!`,
+});
+```
+
+Buttons, select menus and modals work the same way. TypeScript knows the type of every option, saved value and submitted field.
+
+Harmonia only handles interactions. The Discord.js client is still yours, along with its events and everything else in your bot.
+
+## What you get
+
+- Buttons that keep working after a restart, with their data saved in a store you choose.
+- Buttons that only work for the person who ran the command, unless you share them.
+- One place for permission checks, and one for errors.
+- Replies, edits, follow-ups and deferrals sent the right way for each interaction.
+
+## Where to go
+
+Start with the [quickstart](./quickstart), which gets a command running in your server.
 
 <Cards>
   <Card title="Commands" href="./commands">
-    Define slash commands, context-menu commands, subcommands, and typed options.
+    Slash commands, subcommands and the Apps menu.
   </Card>
-  <Card title="Components" href="./components">
-    Create buttons, select menus, and modals with persisted state, ownership, and expiry.
+  <Card title="Buttons" href="./components">
+    Buttons that remember data. Then select menus and modals.
   </Card>
   <Card title="Guards" href="./guards">
-    Check access and load typed values before commands and components run.
+    Checks that run before your handlers.
   </Card>
-  <Card title="Responses" href="./responses">
-    Return strings or Discord.js payloads while Harmonia handles replies, updates, and deferral.
+  <Card title="State stores" href="./stores">
+    Memory, SQLite, Redis or your own database.
+  </Card>
+  <Card title="Solid views" href="./ui/solid">
+    Messages that update themselves, written in JSX.
+  </Card>
+  <Card title="HTTP and Workers" href="./http">
+    Run without a Gateway connection.
   </Card>
 </Cards>
 
-## How Harmonia fits into your application
-
-You own the Discord.js client, deployment environment, database, and process lifecycle. Modules receive your client during setup, so you can register ordinary Discord.js event listeners alongside Harmonia handlers.
-
-Follow the [quickstart](./quickstart) to create and deploy your first command.
+Harmonia is in alpha, so APIs can change between releases.

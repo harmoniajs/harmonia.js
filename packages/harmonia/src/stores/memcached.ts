@@ -1,23 +1,38 @@
 import { assertLifetime, type StateStore } from "../store.js";
 
+/** A value and the token that `cas()` needs to replace it. */
 export interface MemcachedCasEntry {
+  /** The saved text. */
   readonly value: string;
+  /** Changes every time the value does. */
   readonly cas: MemcachedCasToken;
 }
 
+/** A CAS token in whichever type the client uses. */
 export type MemcachedCasToken = string | number | bigint;
 
+/**
+ * The Memcached methods the store calls. Most clients need a small wrapper. Failed requests must
+ * reject.
+ */
 export interface MemcachedStoreClient {
+  /** Reads a value and its CAS token. Resolves to `null` if the key is missing. */
   gets(key: string): PromiseLike<MemcachedCasEntry | null>;
+  /** Saves a value. A lifetime of `0` never expires. */
   set(key: string, value: string, lifetimeSeconds: number): PromiseLike<void>;
-  /** Enables `compareAndSet`. Resolves to `false` if the key exists. */
+  /**
+   * Saves a value only if the key is missing, and resolves to whether it saved. The store only has
+   * `compareAndSet()` if the client has this.
+   */
   add?(key: string, value: string, lifetimeSeconds: number): PromiseLike<boolean>;
+  /** Replaces a value only if its token still matches, and resolves to whether it saved. */
   cas(
     key: string,
     value: string,
     cas: MemcachedCasToken,
     lifetimeSeconds: number,
   ): PromiseLike<boolean>;
+  /** Deletes a value. */
   delete(key: string): PromiseLike<void>;
 }
 
@@ -47,6 +62,12 @@ function decode(value: string): string | null {
   return value.slice(valuePrefix.length);
 }
 
+/**
+ * Creates a store in Memcached, which can drop components before they expire.
+ *
+ * @param client - A client that you connect and close yourself.
+ * @returns A store. It has `compareAndSet()` if the client has `add()`.
+ */
 export function createMemcachedStore(client: MemcachedStoreClient): StateStore {
   const add = client.add?.bind(client);
   return {

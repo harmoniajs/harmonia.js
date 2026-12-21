@@ -1,45 +1,23 @@
 ---
-title: Choose a state store
-description: Choose where Harmonia saves components and views.
+title: State stores
+description: Choose where buttons, menus, modals and views are saved.
 ---
 
-A state store saves the data Harmonia needs when someone uses a button, select menu, modal or [durable view](../ui/solid#keep-views-across-restarts). This includes the component definition ID, ownership settings, and state you provide.
+Harmonia saves the data behind every button, select menu, modal and [durable view](../ui/durable). A store decides where.
 
-Every `Harmonia` application needs a state store, even if it currently contains only commands. An [HTTP handler](../http) needs one when it has components or views.
+| Store                                | Use it for                                        | After a restart                        |
+| ------------------------------------ | ------------------------------------------------- | -------------------------------------- |
+| [Memory](./memory)                   | Development and tests                             | Everything is gone                     |
+| [File](./file)                       | One bot on one machine                            | Still there                            |
+| [Redis](./redis)                     | Several processes                                 | Still there, if Redis saves to disk    |
+| [Memcached](./memcached)             | Several processes, if losing some buttons is fine | Still there, if Memcached kept running |
+| [Durable Objects](./durable-objects) | [Cloudflare Workers](../http)                     | Still there                            |
 
-## Choose a store
+When a component's data is gone, the message stays in Discord but clicking does nothing useful: the user sees "This interaction is no longer available."
 
-| Store                                | When to use it                                                   | What happens to the data                                         |
-| ------------------------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------- |
-| [Memory](./memory)                   | Development, tests, or a single bot process                      | Lost when the process exits                                      |
-| [File](./file)                       | A bot that needs local storage across restarts                   | Saved in a SQLite database                                       |
-| [Redis](./redis)                     | Multiple bot processes that need the same component data         | Stored in Redis; persistence depends on your Redis configuration |
-| [Memcached](./memcached)             | Multiple bot processes where losing component data is acceptable | Stored in memory and may be evicted before expiry                |
-| [Durable Objects](./durable-objects) | HTTP handlers on Cloudflare Workers                              | Saved in each object's storage                                   |
+## Write your own
 
-Start with Memory during development. Use File when you need buttons to keep working after a restart on the same machine. Use Redis when multiple machines or processes need access to the same instances.
-
-The store pages use the greeting-button module from [Define components](../components#create-a-command-with-a-button). This lets you test what happens to an existing button when you restart the bot.
-
-## Set component expiry
-
-Set `lifetime` on the component definition. Harmonia passes that lifetime to the store when it creates an instance.
-
-Changing stores does not change your component definitions. See [component state](../component-state) for expiry, validation, and one-use instances.
-
-## How one-use components work
-
-For a component with `consume: "once"`, Harmonia calls the store's `take()` method before running the handler.
-
-`take()` returns the stored value and removes it in one operation. If two interactions try to consume the same instance, only one receives the value.
-
-This does not guarantee that the handler finishes its work. The handler can fail after the instance has been removed. With a remote store, the connection can also fail after removal but before Harmonia receives the result.
-
-Use a queue or database transaction for work that must be retried until it succeeds.
-
-## Write a custom store
-
-Implement `StateStore` to use another storage system. The exported interface is:
+Any object with these methods is a store:
 
 ```ts
 interface StateStore {
@@ -56,29 +34,25 @@ interface StateStore {
 }
 ```
 
-Your implementation must follow these rules:
+- `get` returns the value, or `null` if it's missing or expired.
+- `set` replaces the value and its expiry. A `null` lifetime never expires.
+- `take` returns the value and deletes it. If two callers ask at once, only one gets it.
+- `compareAndSet` saves `next` only if the value is still `expected`, and returns whether it did. `null` means the key is missing: as `expected` it creates, and as `next` it deletes.
 
-- `get()` returns the stored value, or `null` if it is missing or expired.
-- `set()` replaces both the value and its expiry. `lifetimeMs` is a positive safe integer in milliseconds, or `null` for no expiry.
-- `delete()` removes the value.
-- `take()` returns and removes an unexpired value in one operation. It returns `null` if the value is missing or expired.
-- `compareAndSet()` saves `next` only if the current value is `expected`, in one operation. It returns whether it saved. `null` as `expected` means the key is missing or expired. `null` as `next` deletes the key.
+`take` and `compareAndSet` have to be atomic in the database itself. A lock in your code can't stop another process.
 
-If multiple processes share the store, enforce `take()` and `compareAndSet()` in the storage system. A JavaScript lock in one bot process cannot coordinate the others.
+You only need `compareAndSet` for durable views, where it stops two processes from overwriting each other. In SQL it's an `UPDATE … WHERE key = ? AND value = ?` and a look at how many rows changed. Workers KV can't do it.
 
-`compareAndSet()` is optional. Durable views use it to notice that another process changed the view first, so they require it over HTTP. In SQL it's one `UPDATE ... WHERE value = ?` and a check of the affected row count. Workers KV can't do it, because it has no conditional writes and other locations can read an old value for a minute or more.
+## Test it
 
-Harmonia passes string values to the store and handles JSON conversion itself.
+`verifyStateStore()` checks those rules and tells you which one your store breaks:
 
-### Test your store
-
-`verifyStateStore()` checks every rule above and throws on the first one your store breaks. Pass a second client for the same database to test them together:
-
-```ts
+```ts title="store.test.ts"
 import { test } from "bun:test";
 import { verifyStateStore } from "harmonia.js/stores/testing";
+import { MyStore } from "./store";
 
-test("store", () => verifyStateStore(new MyStore(connect()), new MyStore(connect())));
+test("follows the store rules", () => verifyStateStore(new MyStore()));
 ```
 
-It uses one temporary key and takes about a second, because it waits for a value to expire.
+Pass a second connection as well to check that two processes work together. It takes about a second, because it waits for a value to expire.

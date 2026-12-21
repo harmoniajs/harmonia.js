@@ -5,15 +5,17 @@ import type { EphemeralReply, HttpReply } from "./http-replies.js";
 
 const guardResult = Symbol("harmonia.http.guard-result");
 
-/** A guard result that lets the command run. Create one with {@link allow}. */
+/** A result that lets the handler run. Create one with {@link allow}. */
 export interface GuardAllow<Extension extends object> {
   readonly [guardResult]: "allow";
+  /** The values added to the handler's context. */
   readonly extension: Extension;
 }
 
-/** A guard result that stops the command. Create one with {@link deny}. */
+/** A result that stops the handler. Create one with {@link deny}. */
 export interface GuardDeny {
   readonly [guardResult]: "deny";
+  /** The reply to send. */
   readonly reply: HttpReply | EphemeralReply;
 }
 
@@ -21,30 +23,30 @@ export interface GuardDeny {
 export type GuardResult<Extension extends object> = GuardAllow<Extension> | GuardDeny;
 
 /**
- * A check that runs before the interaction is acknowledged.
+ * A check that runs before a handler. Any function of this shape works as a guard.
  *
- * @typeParam Context - The context the check reads.
- * @typeParam Extension - The fields the check adds to `run`'s context.
+ * @typeParam Context - What the check receives.
+ * @typeParam Extension - The values it adds to the handler's context.
  */
 export type GuardCheck<Context, Extension extends object = object> = (
   context: Context,
 ) => GuardResult<Extension> | Promise<GuardResult<Extension>>;
 
 /**
- * A guard from {@link guard}, which can chain further checks.
+ * A guard that more checks can be added to. Create one with {@link guard}.
  *
- * @typeParam Context - The context the guard reads.
- * @typeParam Extension - The fields the guard adds to `run`'s context.
+ * @typeParam Context - What the guard receives.
+ * @typeParam Extension - The values it adds to the handler's context.
  */
 export interface HttpGuard<Context, Extension extends object = object> extends GuardCheck<
   Context,
   Extension
 > {
   /**
-   * Chains a check that runs after this guard allows the command.
+   * Adds a check that can read this guard's values.
    *
-   * @param next - The check. Its context includes this guard's fields.
-   * @returns A guard that runs both checks and adds the fields of both.
+   * @param next - The next check. It only runs if this guard allows the interaction.
+   * @returns A guard that runs both checks and adds the values of both.
    *
    * @example
    * ```ts
@@ -58,12 +60,17 @@ export interface HttpGuard<Context, Extension extends object = object> extends G
   ): HttpGuard<Context, Extension & Next>;
 }
 
-/** Lets the command run. */
+/**
+ * Lets the handler run.
+ *
+ * @returns The result, for a guard to return.
+ */
 export function allow(): GuardAllow<Record<never, never>>;
 /**
- * Lets the command run and adds fields to `run`'s context.
+ * Lets the handler run and adds values to its context.
  *
- * @param extension - The fields to add.
+ * @param extension - The values to add.
+ * @returns The result, for a guard to return.
  */
 export function allow<Extension extends object>(extension: Extension): GuardAllow<Extension>;
 export function allow(extension: Record<never, never> = {}): GuardAllow<Record<never, never>> {
@@ -71,9 +78,10 @@ export function allow(extension: Record<never, never> = {}): GuardAllow<Record<n
 }
 
 /**
- * Stops the command and sends a reply instead.
+ * Stops the handler and replies right away, even if the handler sets `defer`.
  *
- * @param reply - The reply to send. Wrap it in {@link ephemeral} to send it privately.
+ * @param reply - The reply. Wrap it in `ephemeral()` to send it privately.
+ * @returns The result, for a guard to return.
  */
 export function deny(reply: HttpReply | EphemeralReply): GuardDeny {
   return { [guardResult]: "deny", reply };
@@ -82,9 +90,10 @@ export function deny(reply: HttpReply | EphemeralReply): GuardDeny {
 /** The type of {@link guard}. */
 export interface GuardFactory {
   /**
-   * Defines a guard for any handler or module.
+   * Defines a guard for any command, component or module.
    *
-   * @param check - The check. Its context has `env` and `interaction`.
+   * @param check - Returns `allow()` to run the handler or `deny()` to stop it.
+   * @returns The guard.
    */
   <Extension extends object>(
     check: GuardCheck<HandlerContext, Extension>,
@@ -92,7 +101,8 @@ export interface GuardFactory {
   /**
    * Defines a guard for message commands.
    *
-   * @param check - The check. Its context's `target` is the message.
+   * @param check - The check. `target` is the selected message.
+   * @returns The guard.
    *
    * @example
    * ```ts
@@ -108,7 +118,8 @@ export interface GuardFactory {
   /**
    * Defines a guard for user commands.
    *
-   * @param check - The check. Its context's `target` is the user.
+   * @param check - The check. `target` is the selected user.
+   * @returns The guard.
    */
   user<Extension extends object>(
     check: GuardCheck<UserContext, Extension>,
@@ -116,7 +127,8 @@ export interface GuardFactory {
   /**
    * Defines a guard for slash commands.
    *
-   * @param check - The check. Its context's `options` are Discord's option payloads.
+   * @param check - The check. `options` are Discord's option payloads.
+   * @returns The guard.
    */
   slash<Extension extends object>(
     check: GuardCheck<SlashContext, Extension>,
@@ -124,7 +136,8 @@ export interface GuardFactory {
   /**
    * Defines a guard for buttons, select menus and modals.
    *
-   * @param check - The check. Its context has `env` and `interaction`.
+   * @param check - The check.
+   * @returns The guard.
    */
   component<Extension extends object>(
     check: GuardCheck<ComponentContext, Extension>,
@@ -147,7 +160,7 @@ function chainable<Context, Extension extends object>(
   });
 }
 
-/** Defines guards that several commands or components can share. */
+/** Defines a check to share between commands, components or modules. */
 export const guard: GuardFactory = Object.assign(
   <Context, Extension extends object>(check: GuardCheck<Context, Extension>) => chainable(check),
   { message: chainable, user: chainable, slash: chainable, component: chainable },
@@ -165,7 +178,7 @@ type UnionToIntersection<Union> = (Union extends unknown ? (value: Union) => voi
   ? Intersection
   : never;
 
-/** The fields that `Guards` add to `run`'s context. */
+/** The values a list of guards adds to the handler's context. */
 export type GuardExtensions<Guards> = Guards extends readonly unknown[]
   ? UnionToIntersection<GuardExtension<Guards[number]>>
   : object;

@@ -1,76 +1,9 @@
 ---
 title: Solid views
-description: Return JSX from a Discord command, respond to clicks and restore saved messages.
+description: Write Discord messages in JSX that update when their state changes.
 ---
 
-`@harmonia.js/solid` renders Solid 2 components into Discord Components V2 messages. A signal update edits the message. Each invocation gets its own Solid root and controls.
-
-Views work in a Discord.js bot and in an [HTTP handler](../../http). These examples use the bot. Start with the [quickstart](../../quickstart) if you need an application.
-
-## Set up JSX
-
-```package-install
-harmonia.js @harmonia.js/solid discord.js solid-js
-```
-
-Put JSX in `.tsx` files and add these TypeScript options:
-
-```json title="tsconfig.json"
-{
-  "compilerOptions": {
-    "jsx": "preserve",
-    "jsxImportSource": "@harmonia.js/solid"
-  }
-}
-```
-
-### Bun
-
-Load the compiler before Bun imports your bot. Bun reads a separate preload list for tests.
-
-```toml title="bunfig.toml"
-preload = ["@harmonia.js/solid/preload"]
-
-[test]
-preload = ["@harmonia.js/solid/preload"]
-```
-
-Run `bun src/bot.tsx`. If you bundle your bot, pass the plugin to `Bun.build()`:
-
-```ts title="build.ts"
-import { solid } from "@harmonia.js/solid/bun";
-
-await Bun.build({
-  entrypoints: ["src/bot.tsx"],
-  outdir: "dist",
-  target: "bun",
-  plugins: [solid()],
-});
-```
-
-### Node.js
-
-Use Node.js 24.15 or later, set `"type": "module"` in `package.json` and include the `.ts` or `.tsx` extension in relative imports. Load the hook in every process that imports JSX, including command deployment scripts.
-
-```sh
-node --import @harmonia.js/solid/register src/bot.tsx
-```
-
-Both hooks compile JSX and load Solid's reactive runtime. Use the same setup for `.jsx` files.
-
-### Vite and Cloudflare Workers
-
-Put `solid()` before the Cloudflare plugin. `wrangler dev` can't compile Solid's JSX without Vite.
-
-```ts title="vite.config.ts"
-import { cloudflare } from "@cloudflare/vite-plugin";
-import { solid } from "@harmonia.js/solid/vite";
-import { defineConfig } from "vite";
-
-export default defineConfig({ plugins: [solid(), cloudflare()] });
-```
-
-## Define the counter module
+A view is a message made with [Solid](https://www.solidjs.com). When a signal changes, Harmonia edits the message:
 
 ```tsx title="src/modules/count.tsx"
 import { Button, view } from "@harmonia.js/solid";
@@ -88,196 +21,105 @@ const count = command({
   run: () => view(() => <Counter />),
 });
 
-export default defineModule({ commands: [count] });
+export default defineModule({ name: "count", commands: [count] });
 ```
 
-Add the module to your application's `modules` and deploy `/count`. Click the button to edit its label. Harmonia generates the control IDs and acknowledges clicks, including clicks waiting for a slow handler.
+There are no custom IDs, and nothing to register. Everything else about Solid works as usual, including `<Show>`, `<For>`, memos and effects.
 
-A live view lasts up to 15 minutes from the original interaction. Detaching the application or restarting the process ends it. Use Solid's `onCleanup` to cancel timers and subscriptions.
+## Set up
 
-## Choose who can use the view
-
-Only the person who opened the view can use its controls by default. To share a counter:
-
-```tsx
-return view(() => <Counter />, { shared: true });
+```package-install
+harmonia.js@alpha @harmonia.js/solid@alpha discord.js solid-js
 ```
 
-Command guards run when the command opens the view. Check permissions that can change inside the control's handler. It receives `{ interaction, userId, values }`. `values` contains the selected strings or IDs and is empty for buttons. Let Harmonia acknowledge the interaction.
+You need Solid 2. Write JSX in `.tsx` files and add this to your TypeScript config:
 
-## Compose a message
-
-Text and formatting become a Discord text display. A standalone control gets its own row. Use `Row` to group buttons and `Text` to separate blocks.
-
-```tsx
-import { Bold, Button, Container, Divider, Option, Select, Text } from "@harmonia.js/solid";
-import { createSignal } from "solid-js";
-
-function Plans() {
-  const [plan, setPlan] = createSignal("free");
-  return (
-    <Container accentColor="#5865f2">
-      <Text>
-        <Bold>Plan:</Bold> {plan()}
-      </Text>
-      <Divider />
-      <Select onChange={({ values }) => setPlan(values[0]!)}>
-        <Option value="free">Free</Option>
-        <Option value="pro">Pro</Option>
-      </Select>
-      <Button href="https://example.com/plans">Compare plans</Button>
-    </Container>
-  );
+```json title="tsconfig.json"
+{
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@harmonia.js/solid"
+  }
 }
 ```
 
-| Purpose            | Components                                                                                                                         |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Layout             | `Container`, `Text`, `Divider`, `Section` with a `Thumbnail` or `Button` in `accessory`                                            |
-| Controls           | `Row`, `Button` with `onClick` or `href`, `Select` with `Option`, `UserSelect`, `RoleSelect`, `ChannelSelect`, `MentionableSelect` |
-| Files and images   | `File`, `Gallery` with `Media` children                                                                                            |
-| Inline formatting  | `Bold`, `Italic`, `Underline`, `Strikethrough`, `Spoiler`, `Code`, `Link`, `Literal`, `Br`                                         |
-| Blocks             | `Heading`, `Subtext`, `Quote`, `List` with `ListItem`, `CodeBlock`                                                                 |
-| Discord formatting | `Mention`, `Emoji`, `Timestamp`                                                                                                    |
+Then pick how you run it.
 
-Wrap the whole message in `Message` to supply `files` or `allowedMentions`. Mentions are silent by default. `Literal` escapes Markdown in user input.
+### Bun
+
+```toml title="bunfig.toml"
+preload = ["@harmonia.js/solid/preload"]
+
+[test]
+preload = ["@harmonia.js/solid/preload"]
+```
+
+If you use `Bun.build`, add `solid()` from `@harmonia.js/solid/bun` to its `plugins`.
+
+### Node.js
+
+```sh
+node --import @harmonia.js/solid/register src/bot.tsx
+```
+
+This needs Node.js 24.15 or later, `"type": "module"` in `package.json`, and file extensions in your imports. Use the flag for your deployment script too, since it imports the same commands.
+
+### Vite and Cloudflare Workers
+
+```ts title="vite.config.ts"
+import { cloudflare } from "@cloudflare/vite-plugin";
+import { solid } from "@harmonia.js/solid/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [solid(), cloudflare()] });
+```
+
+`wrangler dev` can't compile the JSX by itself, so use Vite to run the Worker. Workers also need [durable views](../durable#on-workers).
+
+## Who can use it
+
+Only the person who opened it. To let everyone click:
 
 ```tsx
-<Message files={[{ attachment: report, name: "report.txt" }]}>
-  <Section accessory={<Thumbnail url={avatarUrl} />}>Report for {name}</Section>
-  <File url="attachment://report.txt" />
-</Message>
+view(() => <Counter />, { shared: true });
 ```
 
-## Keep views across restarts
+Click handlers get `{ interaction, userId, values }`, so you can check who it was. Don't reply through `interaction`. Harmonia answers it for you.
 
-Use `durable()` for a message that should keep working after a restart. Give the definition a stable ID, register it in the module's `views` and configure a [persistent state store](../../stores). The memory store loses its contents on exit.
+A command's guards only run when the view opens, not on each click.
 
-`state` takes a Standard Schema validator. This example uses Zod (`bun add zod`); the package doesn't depend on it. Use a schema that accepts and returns the same JSON object without coercion, defaults or transforms.
+## How long it lasts
+
+A view from `view()` lives in memory. It stops after 15 minutes, or when the bot restarts. For anything longer, use a [durable view](../durable).
+
+To end it early, call `end()` from `useView()`. The controls are disabled, or you can show something else:
 
 ```tsx
-import { Button, durable } from "@harmonia.js/solid";
-import { command, defineModule } from "harmonia.js";
-import { z } from "zod";
+import { Button, Text, useView } from "@harmonia.js/solid";
 
-export const counter = durable({
-  id: "counter",
-  state: z.object({ count: z.number().int().nonnegative() }),
-  render(state, setState) {
-    function increment() {
-      setState((draft) => {
-        draft.count++;
-      });
-    }
-
-    return <Button onClick={increment}>Count: {state.count}</Button>;
-  },
-});
-
-const count = command({
-  name: "count",
-  description: "Start a shared counter",
-  run: () => counter({ count: 0 }, { shared: true }),
-});
-
-export default defineModule({ commands: [count], views: [counter] });
-```
-
-Durable messages last up to 24 hours. Only the schema state survives a restart. Harmonia recreates local signals, subscriptions and handlers on the next click or lookup.
-
-If a render, validation or save fails, the view rolls back to the last saved state. If Discord rejects an edit after a save, the next click sends it again. If a deployment changed the controls, the next click updates the message and asks the user to try again.
-
-Several processes can serve the same view if the store has [`compareAndSet()`](../../stores#write-a-custom-store). When two of them handle clicks at once, both handlers run but only the first save counts. The other user is told to try again. Do work that must happen once, such as a payment, behind a check in your own database.
-
-Increase `version` from its default of `1` when the state schema or meaning of a control changes incompatibly. Old versions become unavailable.
-
-## Update a view from other code
-
-In a handler, pass the response to `mount()` to get a handle. This sends the message, so you can finish the handler without returning a response.
-
-```ts
-const handle = await mount(counter({ count: 0 }));
-await handle.setState((draft) => {
-  draft.count++;
-});
-```
-
-Keep `handle.id` to look up a durable view later. `get()` returns `undefined` if the instance is unavailable.
-
-```ts
-const existing = await app.views.get(counter, id);
-if (existing) console.log(existing.state.count);
-```
-
-The setter inside `render` updates Solid's store synchronously. `handle.setState()` queues an update and waits for storage and delivery.
-
-## Run views on Workers
-
-An HTTP handler loads a durable view for each click and closes it afterwards. In the module above, import `command` and `defineModule` from `harmonia.js/http` instead of `harmonia.js`. Then give the handler a [store with `compareAndSet()`](../../stores/durable-objects):
-
-```ts title="src/index.ts"
-import { createHandler } from "harmonia.js/http";
-import counter from "./counter";
-import { state } from "./state";
-
-export default createHandler({
-  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
-  token: (env) => env.DISCORD_TOKEN,
-  state,
-  modules: [counter],
-});
-```
-
-Signals reset between clicks, so keep everything the message shows in `state`. That includes button labels: a view whose controls come out different on each load asks for another click every time.
-
-To change a message from a queue, a webhook or an alarm, use `app.views.with()`. It returns `false` if the view has ended. Edits outside an interaction use `token`.
-
-```ts
-await app.views.with(env, counter, id, (view) =>
-  view.setState((draft) => {
-    draft.count++;
-  }),
-);
-```
-
-An idle view expires on the next click unless you [set an alarm](../../stores/durable-objects#expire-idle-views).
-
-`view()` needs a process that keeps running. On your own server, set `resident: true` to use it over HTTP. Every request has to reach that process.
-
-```ts
-const app = createHandler({ publicKey, state: createMemoryStore(), resident: true, modules });
-
-Bun.serve({ fetch: (request) => app.fetch(request, {}, { waitUntil() {} }) });
-```
-
-## End a view
-
-`await handle.end()` disables the controls and releases the root. Pass a static replacement to change the message. Inside a component, capture `useView()` while rendering:
-
-```tsx
 function Finish() {
   const { end } = useView();
   return <Button onClick={() => end(() => <Text>Done.</Text>)}>Finish</Button>;
 }
 ```
 
-Set `idle` to milliseconds or a duration such as `"30s"` or `"10m"`. Accepted actions reset this timer. The overall lifetime stays fixed. By default, idle expiry disables controls and preserves the message's attachments. Use `onIdle` to replace the message instead:
+`idle` ends a view that nobody has clicked for a while:
 
 ```tsx
-return view(() => <Counter />, {
-  idle: "10m",
-  onIdle: () => <Text>Counter closed.</Text>,
+view(() => <Counter />, {
+  idle: "5m",
+  onIdle: () => <Text>Timed out.</Text>,
 });
 ```
 
-For durable views, set `idle` and `onIdle` on the definition. They need a public message, because Discord won't let a bot edit a private one after 15 minutes. After a restart, Harmonia checks idle expiry when it next loads the view.
+Without `onIdle`, the message stays and its controls are disabled.
 
-## Render a static message
+Clear timers and subscriptions with Solid's `onCleanup()`. It runs when the view ends.
 
-Use `render()` to produce a reply for either transport and dispose the Solid root immediately. Link buttons work here. Interactive controls need a view.
+## Messages that don't change
+
+`render()` turns JSX into a normal reply. It can have link buttons, but no other controls:
 
 ```tsx
-import { Bold, render } from "@harmonia.js/solid";
-
-return render(() => <Bold>Saved.</Bold>);
+run: () => render(() => <Bold>Saved.</Bold>),
 ```

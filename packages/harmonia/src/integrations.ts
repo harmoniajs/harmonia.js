@@ -8,55 +8,66 @@ import type {
 import { hasProperty } from "./internal/values.js";
 import type { StateStore } from "./store.js";
 
+/** Holds a view's handle type. It doesn't exist at runtime. */
 export declare const viewHandle: unique symbol;
 
-/** A mounted view. */
+/** A view that was sent. */
 export interface ViewInstance {
+  /** Identifies the view. Save it to find a durable view later. */
   readonly id: string;
 }
 
 /**
- * A view that can be restored after a restart. Register it in a module's `views` so Harmonia can
- * find its saved instances.
+ * A view that keeps working after a restart. Register it in `views`.
  *
- * @typeParam Handle - What `mount()` and `app.views` return for this view.
+ * @typeParam Handle - What `mount()` returns for this view.
  */
 export interface ViewDefinition<Handle extends ViewInstance = ViewInstance> {
+  /** A unique ID, saved with every instance. */
   readonly id: string;
+  /** The integration that renders the view. */
   readonly integration: Integration;
   readonly [viewHandle]?: Handle;
 }
 
+/** Options for one view. */
 export interface ViewMountOptions {
-  /** Let anyone use the view's controls, not only the user who opened it. */
+  /**
+   * Lets anyone use the view's controls, not only the user who opened it.
+   *
+   * @defaultValue false
+   */
   shared?: boolean;
 }
 
 const responseMarker = Symbol.for("harmonia.view");
 
 /**
- * A view to mount, returned from a handler or passed to `mount()`. Integrations create these.
+ * A view to send. Return it from a handler or pass it to `mount()`.
  *
- * @typeParam Handle - What mounting this view returns.
+ * @typeParam Handle - What `mount()` returns for this view.
  */
 export interface ViewResponse<Handle extends ViewInstance = ViewInstance> {
   readonly [responseMarker]: true;
+  /** The integration that renders the view. */
   readonly integration: Integration;
+  /** Who can use the view. */
   readonly options: ViewMountOptions;
   readonly [viewHandle]?: Handle;
 }
 
-/** The handle that mounting a view, or restoring a definition's instance, returns. */
+/** The handle type of a view or definition. */
 export type ViewHandle<View extends ViewResponse | ViewDefinition> = NonNullable<
   View[typeof viewHandle]
 >;
 
 /**
- * Creates a view response for an integration.
+ * Creates a view for a handler to return. For integration authors.
  *
- * @param integration - The integration that mounts the view.
- * @param options - Who may use the view.
- * @param data - Whatever the integration needs to mount it.
+ * @param integration - The integration that renders the view.
+ * @param options - Who can use the view.
+ * @param data - Anything the integration needs to render it.
+ * @returns The view.
  */
 export function createViewResponse<Data extends object, Handle extends ViewInstance>(
   integration: Integration,
@@ -66,86 +77,124 @@ export function createViewResponse<Data extends object, Handle extends ViewInsta
   return { ...data, [responseMarker]: true, integration, options };
 }
 
+/**
+ * Checks whether a value is a view.
+ *
+ * @param value - Anything a handler returned.
+ * @returns Whether it came from {@link createViewResponse}.
+ */
 export function isViewResponse<Value>(value: Value): value is Value & ViewResponse {
   return hasProperty(value, responseMarker, (marker): marker is true => marker === true);
 }
 
+/** Sends a view as the reply. */
 export interface BoundMount {
+  /**
+   * Sends a view as the reply. The handler doesn't need to return anything else.
+   *
+   * @param view - The view, such as Solid's `view()`.
+   * @returns The view's handle, to update or end it.
+   */
   <View extends ViewResponse>(view: View): Promise<ViewHandle<View>>;
 }
 
-/** Where a view's message is. */
+/** The message that shows a view. */
 export interface ViewTarget {
+  /** The channel's ID. */
   channelId: string;
+  /** The message's ID. */
   messageId: string;
 }
 
-/** A Components V2 message for either transport. */
+/** A Components V2 message that works on the Gateway and over HTTP. */
 export interface ViewMessage {
+  /** Marks the message as Components V2. */
   flags: MessageFlags.IsComponentsV2;
+  /** The message's top-level components. */
   components: APIMessageTopLevelComponent[];
+  /** Who the message can notify. */
   allowedMentions: NonNullable<InteractionReplyOptions["allowedMentions"]>;
+  /** Files to upload. */
   files?: InteractionReplyOptions["files"];
 }
 
 /** The interaction that opens a view. */
 export interface ViewMount {
+  /** The user who opened the view. */
   userId: string;
   /** When the interaction was created, in Unix milliseconds. */
   createdAt: number;
+  /** Whether only that user can see the message. */
   ephemeral: boolean;
+  /** Sends the message and returns where it is. */
   send(message: ViewMessage): Promise<ViewTarget>;
-  /** Edits the sent message. Discord allows this for 15 minutes after `createdAt`. */
+  /** Edits the message. Discord allows this for 15 minutes after `createdAt`. */
   edit(message: ViewMessage): Promise<void>;
 }
 
-/** Someone using one of a view's controls. */
+/** A click on one of a view's controls. */
 export interface ViewClick extends ViewTarget {
   /** The Discord.js interaction, or Discord's payload over HTTP. */
   interaction: MessageComponentInteraction | APIMessageComponentInteraction;
+  /** The control's custom ID. */
   customId: string;
+  /** The kind of control. */
   componentType: ComponentType;
+  /** The user who clicked. */
   userId: string;
-  /** What a select menu submitted. Empty for buttons. */
+  /** What the user picked in a select menu. Empty for buttons. */
   values: readonly string[];
   /** Edits the view's message. */
   update(message: ViewMessage): Promise<void>;
-  /** Replies only to the user who clicked. */
+  /** Replies privately to the user who clicked. */
   tell(content: string): Promise<void>;
 }
 
-/** What Harmonia gives an integration, on the Gateway and over HTTP. */
+/** What Harmonia gives an integration. */
 export interface IntegrationContext {
+  /** Where to save views. */
   state: StateStore;
-  /** The registered definitions that belong to this integration. */
+  /** The registered definitions that belong to the integration. */
   views: readonly ViewDefinition[];
-  /** Whether views can stay in memory. When `false`, each interaction gets its own runtime. */
+  /** Whether views can stay in memory. If not, every request gets a new runtime. */
   resident: boolean;
   /** Edits a message without an interaction. */
   edit(target: ViewTarget, message: ViewMessage): Promise<void>;
-  /** Asks the host to call `wake(id)` at `deadline`, in Unix milliseconds. */
+  /** Asks for `wake(id)` to be called at `deadline`, in Unix milliseconds. */
   schedule?(id: string, deadline: number): Promise<void>;
-  /** Reports a failure that no caller can catch. */
+  /** Reports an error that nothing else can catch. */
   report(cause: unknown): void;
 }
 
+/** An integration's views while the app runs. */
 export interface IntegrationRuntime {
+  /** Sends a view. */
   mount(view: ViewResponse, context: ViewMount): Promise<ViewInstance>;
+  /** Handles a click. */
   dispatch(click: ViewClick): Promise<void>;
+  /** Finds a saved view. Resolves to `undefined` if it has ended or expired. */
   get(definition: ViewDefinition, id: string): Promise<ViewInstance | undefined>;
-  /** Expires the view if its idle deadline has passed. */
+  /** Ends the view if its idle time is up. */
   wake(id: string): Promise<void>;
+  /** Closes every view that's still in memory. */
   detach(): Promise<void>;
 }
 
-/** Renders views for a UI framework. Harmonia starts it the first time one of its views is used. */
+/** Renders views for a UI framework. */
 export interface Integration {
-  /** Unique. Harmonia routes clicks whose custom ID starts with `name:` to this integration. */
+  /** A unique name. Clicks go to the integration whose name starts the custom ID, as in `name:`. */
   readonly name: string;
+  /** Starts the integration, the first time one of its views is used. */
   create(context: IntegrationContext): IntegrationRuntime;
 }
 
-/** Finds the integration that rendered a control. */
+/**
+ * Finds the integration that rendered a control.
+ *
+ * @param customId - The control's custom ID.
+ * @param integrations - The integrations to search.
+ * @returns The integration, or `undefined` if none of them did.
+ */
 export function ownerOf(customId: string, integrations: Iterable<Integration>) {
   for (const integration of integrations)
     if (customId.startsWith(`${integration.name}:`)) return integration;

@@ -1,5 +1,5 @@
 {
-  "title": "Reactive UI",
+  "title": "Solid views",
   "defaultOpen": false,
-  "pages": ["solid"]
+  "pages": ["solid", "jsx", "durable"]
 }

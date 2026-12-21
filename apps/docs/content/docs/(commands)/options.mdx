@@ -1,126 +1,94 @@
 ---
-title: Options and autocomplete
-description: Configure slash-command inputs, default values, choices, and autocomplete.
+title: Options
+description: Add typed inputs, defaults, choices and autocomplete to a slash command.
 ---
 
-Add slash-command options to the `options` object in a command definition. The object key identifies the option in your handler. Harmonia uses the same key as the Discord option name unless you set `name`.
-
-## Set required, optional, and default values
-
-Options are required by default:
-
 ```ts
-option.string("Search query"); // string
+const search = command({
+  name: "search",
+  description: "Search the docs",
+  options: {
+    query: option.string("What to search for", { maxLength: 100 }),
+    limit: option.integer("How many results", { minValue: 1, maxValue: 20 }).default(5),
+    author: option.user("Only from this person").optional(),
+  },
+  run({ options }) {
+    // options.query: string
+    // options.limit: number
+    // options.author: User | undefined
+  },
+});
 ```
 
-To let users skip an option, call `.optional()`. If they skip it, your handler receives `undefined`:
+Options are required unless you call `.optional()` or `.default()`. Discord doesn't show the default, so mention it in the description if it matters.
+
+## Types
+
+| Option                 | Value in `run`                  | Settings                            |
+| ---------------------- | ------------------------------- | ----------------------------------- |
+| `option.string()`      | `string`                        | `choices`, `minLength`, `maxLength` |
+| `option.integer()`     | `number`                        | `choices`, `minValue`, `maxValue`   |
+| `option.number()`      | `number`, with decimals         | `choices`, `minValue`, `maxValue`   |
+| `option.boolean()`     | `boolean`                       |                                     |
+| `option.user()`        | Discord.js user                 |                                     |
+| `option.role()`        | Discord.js role                 |                                     |
+| `option.channel()`     | Discord.js channel              | `channelTypes`                      |
+| `option.mentionable()` | Discord.js member, user or role |                                     |
+| `option.attachment()`  | Discord.js attachment           |                                     |
+
+## Choices
 
 ```ts
-option.string("Search query").optional(); // string | undefined
+option.string("Who can see it", {
+  choices: [
+    { name: "Only me", value: "private" },
+    { name: "Everyone", value: "public" },
+  ],
+});
 ```
 
-To provide a default value, call `.default()`:
+The user picks a name and `run` gets its value. The type stays `string`.
 
-```ts
-option.integer("Result count").default(10); // number
-```
+## Rename an option
 
-If the user skips this option, your handler receives `10`. Discord does not show the default value.
-
-## Choose an option type
-
-| Function               | Handler value                    |
-| ---------------------- | -------------------------------- |
-| `option.string()`      | `string`                         |
-| `option.integer()`     | `number`                         |
-| `option.number()`      | `number`                         |
-| `option.boolean()`     | `boolean`                        |
-| `option.user()`        | Discord.js user                  |
-| `option.role()`        | Discord.js role                  |
-| `option.channel()`     | Discord.js channel               |
-| `option.mentionable()` | Discord.js member, role, or user |
-| `option.attachment()`  | Discord.js attachment            |
-
-## Add choices and limits
-
-Use `choices` to give users a fixed list of values:
-
-```ts
-const visibility = option
-  .string("Who can see the reminder", {
-    choices: [
-      { name: "Only me", value: "private" },
-      { name: "Everyone", value: "public" },
-    ],
-  })
-  .default("private");
-```
-
-The user can select "Only me" or "Everyone". Your handler receives `"private"` or `"public"`. TypeScript still types the value as `string`.
-
-| Option type       | Available settings                  |
-| ----------------- | ----------------------------------- |
-| String            | `choices`, `minLength`, `maxLength` |
-| Integer or number | `choices`, `minValue`, `maxValue`   |
-| Channel           | `channelTypes`                      |
-
-## Use a different Discord name
-
-To use a different name in Discord, set `name`. For example, use this `options` object in a command definition:
+The key is also the name in Discord. Set `name` when Discord's name can't be a nice key:
 
 ```ts
 options: {
-  caseNumber: option.integer("Moderation case number", {
-    name: "case-number",
-  }),
+  caseNumber: option.integer("The case to look up", { name: "case-number" }),
 }
 ```
 
-Users see `case-number` in Discord. Your handler reads `options.caseNumber`.
+## Autocomplete
 
-## Add autocomplete
-
-Add a function to the command's `autocomplete` object. Use the same key as the option. Harmonia enables autocomplete for that option automatically.
+Add a function with the same key as the option:
 
 ```ts title="modules/timezones.ts"
 import { command, defineModule, option } from "harmonia.js";
 
-const timezones = ["America/New_York", "Asia/Tokyo", "Europe/London"];
+const zones = Intl.supportedValuesOf("timeZone");
 
-const timezone = command({
-  name: "timezone",
-  description: "Look up a timezone",
-  options: {
-    zone: option.string("Timezone name"),
-  },
+const time = command({
+  name: "time",
+  description: "Show the time somewhere",
+  options: { zone: option.string("Time zone") },
   autocomplete: {
-    zone({ value }) {
-      return timezones
+    zone: ({ value }) =>
+      zones
         .filter((zone) => zone.toLowerCase().includes(value.toLowerCase()))
-        .map((zone) => ({ name: zone, value: zone }));
-    },
+        .map((zone) => ({ name: zone, value: zone })),
   },
   run({ options }) {
-    return `You entered ${options.zone}.`;
+    if (!zones.includes(options.zone)) return "Pick a time zone from the list.";
+    return new Date().toLocaleTimeString("en", { timeZone: options.zone });
   },
 });
 
-export default defineModule({
-  name: "timezones",
-  commands: [timezone],
-});
+export default defineModule({ name: "timezones", commands: [time] });
 ```
 
-Add this module to your [Harmonia application](../application) and [deploy its command](../deployment). Type `/timezone` and start entering a zone to see suggestions.
+Harmonia sends Discord the first 25 suggestions. Users can still submit anything they like, so check the value in `run`.
 
-The autocomplete function receives:
+The function gets `value`, what the user has typed, along with `interaction` and the other `options` filled in so far.
 
-- `value`: What the user has entered in the option they are editing.
-- `options`: The option values Discord has sent so far. Some values might be missing.
-- `interaction`: The Discord.js autocomplete interaction.
-
-Return an array of choices. Harmonia sends the first 25 choices to Discord.
-
-Module and command guards do not run during autocomplete. If suggestions contain private data, check access in the autocomplete function.
-
-If the function throws, Harmonia logs the error and sends an empty list of suggestions.
+[Guards](../guards) don't run for autocomplete. If the suggestions are private, check who's asking in the function.

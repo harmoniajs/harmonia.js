@@ -4,7 +4,7 @@ import { createRoot, flush, type Element } from "solid-js";
 import { blocks } from "./element.js";
 import { fail, isMessageChild, RenderError, visible, Node, type Scope } from "./node.js";
 
-/** A rendered Components V2 message. */
+/** A rendered message, ready to send. */
 export type MessagePayload = ViewMessage;
 
 export function serialize(root: Node, scope: Scope): MessagePayload {
@@ -41,10 +41,12 @@ const staticScope: Scope = {
 };
 
 /**
- * Renders a static message and disposes its Solid root.
+ * Renders a message once. It can't have interactive controls, only link buttons.
  *
- * @param factory - Builds the message. Use `view()` for interactive controls.
- * @returns A Components V2 reply for either transport, with mentions disabled by default.
+ * @param factory - Renders the message.
+ * @returns The message, for a handler to return.
+ * @throws Error if the message breaks one of Discord's limits.
+ *
  * @example
  * ```tsx
  * return render(() => <Text>Hello, <Bold>{name}</Bold>!</Text>);

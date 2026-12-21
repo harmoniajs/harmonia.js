@@ -13,10 +13,10 @@ interface PluginContext {
 }
 
 /**
- * Compiles Discord JSX and selects Solid's reactive runtime in Vite, including Cloudflare Workers.
- * It also works as a Rollup or Rolldown plugin.
+ * Compiles JSX for Vite, including Cloudflare Workers. It also works in Rollup and Rolldown.
  *
- * @returns A plugin for `plugins`.
+ * @returns The plugin.
+ *
  * @example
  * ```ts
  * import { cloudflare } from "@cloudflare/vite-plugin";

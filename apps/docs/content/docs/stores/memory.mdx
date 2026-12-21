@@ -1,20 +1,11 @@
 ---
 title: Memory
-description: Keep component instances in one bot process.
+description: Keep everything in the bot's memory while you develop.
 ---
-
-Use the memory store for development, tests, or a bot that can discard its component instances when it restarts.
-
-The store needs no connection or configuration.
-
-## Create the store
-
-Create `modules/greetings.ts` from [Define components](../../components#create-a-command-with-a-button), then use it in this application:
 
 ```ts title="app.ts"
 import { Harmonia } from "harmonia.js";
 import { createMemoryStore } from "harmonia.js/stores/memory";
-
 import greetings from "./modules/greetings";
 
 export const app = new Harmonia({
@@ -23,32 +14,8 @@ export const app = new Harmonia({
 });
 ```
 
-Follow the [quickstart](../../quickstart) to attach the application to Discord.js, deploy its command, and start the bot.
+There's nothing to set up or close.
 
-Run `/hello`, then click **Say hello** to try the button.
+Every button stops working when the process restarts. If that's a problem, use the [file store](../file).
 
-## What happens after a restart
-
-All instances disappear when the process exits. Messages and buttons remain in Discord, but Harmonia can no longer find their stored data.
-
-To see this behavior:
-
-1. Run `/hello` to create a button.
-2. Restart the bot.
-3. Click the button from before the restart.
-
-Harmonia responds with `This interaction is no longer available.` Run `/hello` again to create a new button.
-
-Use the [File store](../file) if existing buttons need to work after a restart.
-
-## Use one process
-
-Each call to `createMemoryStore()` creates a separate store. Other processes cannot read its data.
-
-If one bot process creates a button and another receives the click, the second process cannot handle it. Use [Redis](../redis) when your bot processes need shared state.
-
-## Expired instances
-
-The store removes an expired instance when it is read. Writes also clear expired entries when a cleanup is due.
-
-The memory store has no connection to close during shutdown.
+The data belongs to one process. If you run several, a button made by one won't work when another gets the click, so use [Redis](../redis).

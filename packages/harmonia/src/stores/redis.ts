@@ -1,12 +1,18 @@
 import { assertLifetime, type StateStore } from "../store.js";
 
+/** The Redis methods the store calls. ioredis and Bun's `RedisClient` have them. */
 export interface RedisStoreClient {
+  /** Runs `GET`. */
   get(key: string): Promise<string | null>;
+  /** Runs `SET` without an expiry. */
   set(key: string, value: string): Promise<string | null>;
+  /** Runs `SET` with an expiry in milliseconds. */
   set(key: string, value: string, expiration: "PX", lifetimeMs: number): Promise<string | null>;
+  /** Runs `DEL`. */
   del(key: string): Promise<number>;
+  /** Runs `GETDEL`, which needs Redis 6.2 or later. */
   getdel(key: string): Promise<string | null>;
-  /** Enables `compareAndSet`. Redis clients can't type a script's result. */
+  /** Runs `EVAL`. The store only has `compareAndSet()` if the client has this. */
   // oxlint-disable-next-line anti-slop/no-unknown-returns
   eval?(script: string, keyCount: number, ...args: string[]): Promise<unknown>;
 }
@@ -22,6 +28,17 @@ const compare = `
   return 1
 `;
 
+/**
+ * Creates a store in Redis, for bots that run as several processes.
+ *
+ * @param redis - A client that you connect and close yourself.
+ * @returns A store. It has `compareAndSet()` if the client has `eval()`.
+ *
+ * @example
+ * ```ts
+ * const state = createRedisStore(new Redis(process.env.REDIS_URL!));
+ * ```
+ */
 export function createRedisStore(redis: RedisStoreClient): StateStore {
   const evaluate = redis.eval?.bind(redis);
   return {

@@ -63,76 +63,81 @@ export {
 } from "./http-replies.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 
-/** What a command's guards, `run` and `onError` receive. */
+/** What every command handler receives. */
 export interface CommandContext extends HandlerContext {
+  /** Discord's interaction payload. */
   interaction: APIApplicationCommandInteraction;
 }
 
-/** The context of a message command. */
+/** What a message command receives. */
 export interface MessageContext extends CommandContext {
-  /** The message the command was used on. */
+  /** The selected message. */
   target: APIMessage;
 }
 
-/** The context of a user command. */
+/** What a user command receives. */
 export interface UserContext extends CommandContext {
-  /** The user the command was used on. */
+  /** The selected user. */
   target: APIUser;
 }
 
-/** The context of a slash command. */
+/** What a slash command receives. */
 export interface SlashContext extends CommandContext {
   /** The options as Discord sent them. */
   options: NonNullable<APIChatInputApplicationCommandInteractionData["options"]>;
 }
 
-/** Where an app can be installed: Discord's installation contexts. */
+/** Where an app is installed: in a server or on a user's account. */
 export type InstallationContext = "guild" | "user";
 
-/** Where a command can be used: Discord's interaction contexts. */
+/** Where a command runs: in a server, in a DM with the bot, or in another DM. */
 export type InteractionContext = "guild" | "botDM" | "privateChannel";
 
-/** Where a command is available. */
+/** Who can see a command, and where. */
 export interface Availability {
   /**
    * Where the app must be installed for the command to appear.
    *
-   * @defaultValue The installation contexts set for the app in the developer portal.
+   * @defaultValue The app's installation settings in the developer portal.
    */
   readonly install?: InstallationContext | readonly InstallationContext[];
   /**
    * Where the command can be used.
    *
-   * @defaultValue Every context when `install` includes `"user"`, otherwise Discord's default.
+   * @defaultValue Everywhere if `install` includes `"user"`, otherwise Discord's default.
    */
   readonly contexts?: readonly InteractionContext[];
 }
 
 interface CommandConfig<Context, Guards> extends Availability, Handler<Context, Guards> {
-  /** The name shown in Discord. */
+  /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
 }
 
-/** The options a user has filled in so far, as Discord sent them. */
+/** The options filled in so far, as Discord sent them. */
 export type AutocompleteOptions = APIApplicationCommandAutocompleteInteraction["data"]["options"];
 
-/** What an autocomplete handler receives. */
+/** What an autocomplete function receives. */
 export interface AutocompleteContext {
+  /** The `env` passed to `fetch`. */
   env: HttpEnv;
+  /** Discord's interaction payload. */
   interaction: APIApplicationCommandAutocompleteInteraction;
   /** What the user has typed. */
   value: string | number;
+  /** The options filled in so far. */
   options: AutocompleteOptions;
 }
 
+/** Suggestions in Discord's format: a `name` to show and a `value` to submit. */
 export type AutocompleteChoices = readonly APIApplicationCommandOptionChoice[];
 
 interface SlashCommandConfig<Guards> extends CommandConfig<SlashContext, Guards> {
-  /** The description shown in Discord, 1 to 100 characters. */
+  /** The description shown in Discord, up to 100 characters. */
   readonly description: string;
-  /** Discord's option definitions. */
+  /** The command's options in Discord's format. */
   readonly options?: readonly APIApplicationCommandOption[];
-  /** Suggests up to 25 choices while the user types, by option name. */
+  /** Suggests up to 25 choices while the user types, by option name. Guards don't run first. */
   readonly autocomplete?: Readonly<
     Record<
       string,
@@ -164,8 +169,16 @@ export type HttpCommand = MessageCommand | UserCommand | SlashCommand;
 /**
  * Defines a command in a message's **Apps** menu.
  *
- * @param config - The command. Its context's `target` is the message.
- * @returns The command, for {@link createHandler}.
+ * @param config - The command's name and handler. The handler's `target` is the message.
+ * @returns The command, for `commands`.
+ *
+ * @example
+ * ```ts
+ * const quote = messageCommand({
+ *   name: "Quote",
+ *   run: ({ target }) => `> ${target.content}`,
+ * });
+ * ```
  */
 export function messageCommand<const Guards extends readonly GuardCheck<MessageContext>[]>(
   config: CommandConfig<MessageContext, Guards>,
@@ -176,8 +189,8 @@ export function messageCommand<const Guards extends readonly GuardCheck<MessageC
 /**
  * Defines a command in a user's **Apps** menu.
  *
- * @param config - The command. Its context's `target` is the user.
- * @returns The command, for {@link createHandler}.
+ * @param config - The command's name and handler. The handler's `target` is the user.
+ * @returns The command, for `commands`.
  */
 export function userCommand<const Guards extends readonly GuardCheck<UserContext>[]>(
   config: CommandConfig<UserContext, Guards>,
@@ -188,8 +201,17 @@ export function userCommand<const Guards extends readonly GuardCheck<UserContext
 /**
  * Defines a slash command.
  *
- * @param config - The command. Its context's `options` are Discord's option payloads.
- * @returns The command, for {@link createHandler}.
+ * @param config - The command's name, description, options and handler.
+ * @returns The command, for `commands`.
+ *
+ * @example
+ * ```ts
+ * const roll = command({
+ *   name: "roll",
+ *   description: "Roll a die",
+ *   run: () => `You rolled ${1 + Math.floor(Math.random() * 6)}.`,
+ * });
+ * ```
  */
 export function command<const Guards extends readonly GuardCheck<SlashContext>[]>(
   config: SlashCommandConfig<Guards>,
@@ -197,86 +219,89 @@ export function command<const Guards extends readonly GuardCheck<SlashContext>[]
   return { ...config, commandKind: "slash" };
 }
 
-/** Commands, components and views to register together. */
+/** Commands, components and views that belong together. */
 export interface HttpModule {
+  /** Commands to register. */
   readonly commands?: readonly HttpCommand[];
-  /** Buttons, select menus and modals. */
+  /** Buttons, select menus and modals to register. */
   readonly components?: readonly HttpComponent[];
-  /** Views that can be restored, such as Solid's `durable()`. */
+  /** Durable views to register. */
   readonly views?: readonly ViewDefinition[];
-  /** Checks that run before the guards of each command and component. */
+  /** Checks that run before the guards of every command and component in the module. */
   readonly guards?: readonly GuardCheck<HandlerContext>[];
 }
 
 /**
- * Groups related commands, components and views.
+ * Groups commands, components and views.
  *
- * @param module - The definitions, and guards that apply to all of them.
- * @returns The module, for `modules`.
+ * @param module - The definitions, plus guards that apply to all of them.
+ * @returns The module, for the handler's `modules`.
  */
 export function defineModule<const Module extends HttpModule>(module: Module): Module {
   return module;
 }
 
 /**
- * Options for {@link createHandler}. `install` and `contexts` apply to commands that don't set
- * them. `guards` also apply to every module.
+ * Options for {@link createHandler}. `install` and `contexts` are defaults for every command, and
+ * `guards` run before everything.
  */
 export interface HttpConfig extends Availability, HttpModule {
-  /** Discord's hex public key, or a function that reads it from `env`. */
+  /** The app's public key from the developer portal, or a function that reads it from `env`. */
   readonly publicKey: string | ((env: HttpEnv) => string);
+  /** Groups of commands, components and views. */
   readonly modules?: readonly HttpModule[];
   /**
-   * Stores components and views, or a function that creates the store from `env`. Required to use
-   * them. Durable views also need the store's `compareAndSet`.
+   * Where components and views are saved, or a function that creates the store from `env`. Required
+   * if you use either. Durable views need a store with `compareAndSet()`.
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
-   * The bot token, or a function that reads it from `env`. Only needed to edit views without an
+   * The bot token, or a function that reads it from `env`. Only needed to edit views outside an
    * interaction.
    */
   readonly token?: string | ((env: HttpEnv) => string);
   /**
-   * Keeps views in memory between requests, which live views need. Use it only when one
-   * long-running process receives every request.
+   * Keeps views in memory between requests, which live views need. Only use it if one long-running
+   * process gets every request.
    *
    * @defaultValue false
    */
   readonly resident?: boolean;
   /**
-   * Called when a durable view's idle deadline moves. Arrange for `views.wake(env, id)` to run at
-   * `deadline`, in Unix milliseconds. Without it, idle views expire on their next click.
+   * Called when a view with `idle` is sent or used. Arrange for `views.wake(env, id)` to run at
+   * `deadline`, in Unix milliseconds. Without this, idle views end on their next click.
    */
   readonly schedule?: (id: string, deadline: number, env: HttpEnv) => void | Promise<void>;
   /**
-   * Receives every error from guards, `run`, `onError` and reply delivery. `error` is the thrown
-   * value, or an `Error` with it as `cause` if it isn't one. `command` is the command's name or
-   * the component's or view's ID. `interactionId` is missing when a view fails outside an
-   * interaction.
+   * Receives every error, such as to log it. It can't change the reply.
+   *
+   * @param event - The `error`, the `command` name or component ID, and the `interactionId` if
+   * there was one.
    */
   readonly onError?: (event: { error: Error; interactionId?: string; command: string }) => void;
-  /** Replaces the global `fetch` used to call Discord. */
+  /** Replaces the global `fetch` for calls to Discord. */
   readonly fetch?: Send;
 }
 
-/** The part of a Worker's execution context that a handler uses. */
+/** The part of a Worker's `ctx` that the handler uses. */
 export interface HttpExecutionContext {
+  /** Keeps the process running until the promise settles. */
   waitUntil(task: Promise<void>): void;
 }
 
 /** What {@link createHandler} returns. */
 export interface HttpHandler {
-  /** Verifies and answers a request from Discord. */
+  /** Checks a request's signature and answers it. */
   fetch(request: Request, env: HttpEnv, ctx: HttpExecutionContext): Promise<Response>;
-  /** The command definitions, for `deployCommands`. */
+  /** Converts the commands to Discord's format. `deployCommands()` calls this. */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[];
-  /** Reaches durable views outside an interaction, such as from a queue or an alarm. */
+  /** Reaches durable views outside an interaction, such as from a queue. */
   readonly views: {
     /**
      * Loads a durable view and closes it after `run`.
      *
-     * @param env - The `env` for `state` and `token`.
-     * @param definition - The registered definition.
+     * @param env - The `env` that `state` and `token` read from.
+     * @param definition - The view's definition, registered in `views`.
      * @param id - The `id` of the handle that `mount()` returned.
      * @param run - Reads or updates the view.
      * @returns `false` if the view has ended or expired.
@@ -296,10 +321,15 @@ export interface HttpHandler {
       id: string,
       run: (handle: ViewHandle<Definition>) => void | Promise<void>,
     ): Promise<boolean>;
-    /** Expires a view that `schedule` asked to wake, unless it was used in the meantime. */
+    /**
+     * Ends a view if its idle time is up. Call it when `schedule` asked you to.
+     *
+     * @param env - The `env` that `state` and `token` read from.
+     * @param id - The view's ID.
+     */
     wake(env: HttpEnv, id: string): Promise<void>;
   };
-  /** Closes the views a resident handler keeps in memory. */
+  /** Closes the views that a `resident` handler keeps in memory. */
   detach(): Promise<void>;
 }
 
@@ -399,11 +429,11 @@ function both(first: Checks = [], second: Checks = []) {
 }
 
 /**
- * Creates a Fetch handler for Discord interactions.
+ * Creates a Fetch handler that answers Discord's interactions.
  *
- * @param config - The commands, components, views and handler options.
- * @returns `fetch(request, env, ctx)` to answer interactions, `commandData()` for `deployCommands`,
- * and `views` to update durable views from other code.
+ * @param config - The public key, and the commands, components and views to serve.
+ * @returns A handler to export from a Worker, or to call from any Fetch server.
+ * @throws Error if there are components or views but no `state`.
  *
  * @example
  * ```ts

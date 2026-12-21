@@ -4,14 +4,24 @@ import { hasProperty, isPrimitive } from "./internal/values.js";
 
 const responseMarker = Symbol("harmonia.response");
 
+/** A reply: text, Discord.js reply options, or nothing if the handler already replied. */
 export type ResponseValue = string | InteractionReplyOptions | void;
 
+/** A private reply. Create one with {@link ephemeral}. */
 export interface WrappedResponse {
   readonly [responseMarker]: true;
+  /** The reply. */
   readonly data: string | InteractionReplyOptions;
+  /** Whether only the user can see the reply. */
   readonly ephemeral: boolean;
 }
 
+/**
+ * Makes a reply visible only to the user.
+ *
+ * @param data - Text or Discord.js reply options.
+ * @returns The reply, for a handler or guard to return.
+ */
 export function ephemeral(data: string | InteractionReplyOptions): WrappedResponse {
   return { [responseMarker]: true, data, ephemeral: true };
 }

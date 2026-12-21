@@ -2,7 +2,9 @@ import type { Element } from "solid-js";
 import { element, markdown } from "./element.js";
 import { fail, plain, url, visible, type Node } from "./node.js";
 
+/** Props for components that only take children. */
 export interface ChildrenProps {
+  /** What goes inside. */
   children?: Element;
 }
 
@@ -24,12 +26,12 @@ function snowflake(node: Node, id: string): string {
   return id;
 }
 
-/** Bold text. */
+/** **Bold** text. */
 export function Bold(props: ChildrenProps): Element {
   return element("Bold", props, { markdown: wrap("**") });
 }
 
-/** Italic text. */
+/** *Italic* text. */
 export function Italic(props: ChildrenProps): Element {
   return element("Italic", props, { markdown: wrap("*") });
 }
@@ -44,12 +46,12 @@ export function Strikethrough(props: ChildrenProps): Element {
   return element("Strikethrough", props, { markdown: wrap("~~") });
 }
 
-/** Text hidden until someone clicks it. */
+/** Text that's hidden until someone clicks it. */
 export function Spoiler(props: ChildrenProps): Element {
   return element("Spoiler", props, { markdown: wrap("||") });
 }
 
-/** Inline code. Takes plain text. */
+/** Inline `code`. Only takes plain text. */
 export function Code(props: ChildrenProps): Element {
   return element("Code", props, {
     markdown(node) {
@@ -62,12 +64,13 @@ export function Code(props: ChildrenProps): Element {
   });
 }
 
+/** Props for {@link CodeBlock}. */
 export interface CodeBlockProps extends ChildrenProps {
   /** The language to highlight, such as `"ts"`. */
   language?: string;
 }
 
-/** A fenced code block. Takes plain text. */
+/** A code block. Only takes plain text. */
 export function CodeBlock(props: CodeBlockProps): Element {
   return element("CodeBlock", props, {
     block: true,
@@ -81,18 +84,20 @@ export function CodeBlock(props: CodeBlockProps): Element {
   });
 }
 
-/** Plain text with Markdown characters escaped, for text you don't control. */
+/** Text with its Markdown escaped. Use it for anything a user typed. */
 export function Literal(props: ChildrenProps): Element {
   return element("Literal", props, {
     markdown: (node) => plain(node).replace(/([\\`*_{}[\]()<>#+\-.!|~])/g, "\\$1"),
   });
 }
 
+/** Props for {@link Link}. */
 export interface LinkProps extends ChildrenProps {
+  /** The page to open. */
   href: string;
 }
 
-/** A Markdown link. */
+/** A link in text. */
 export function Link(props: LinkProps): Element {
   return element("Link", props, {
     markdown(node) {
@@ -103,12 +108,17 @@ export function Link(props: LinkProps): Element {
   });
 }
 
+/** Props for {@link Heading}. */
 export interface HeadingProps extends ChildrenProps {
-  /** @defaultValue 1 */
+  /**
+   * The heading's size, from 1 (largest) to 3.
+   *
+   * @defaultValue 1
+   */
   level?: 1 | 2 | 3;
 }
 
-/** A heading on its own line. */
+/** A heading, on its own line. */
 export function Heading(props: HeadingProps): Element {
   return element("Heading", props, {
     block: true,
@@ -116,7 +126,7 @@ export function Heading(props: HeadingProps): Element {
   });
 }
 
-/** Small, muted text on its own line. */
+/** Small grey text, on its own line. */
 export function Subtext(props: ChildrenProps): Element {
   return element("Subtext", props, { block: true, markdown: (node) => `-# ${markdown(node)}` });
 }
@@ -133,12 +143,17 @@ export function Quote(props: ChildrenProps): Element {
   });
 }
 
+/** Props for {@link List}. */
 export interface ListProps extends ChildrenProps {
-  /** Number the items instead of bulleting them. */
+  /**
+   * Numbers the items.
+   *
+   * @defaultValue false
+   */
   ordered?: boolean;
 }
 
-/** A list of `ListItem`s. */
+/** A list of {@link ListItem}s. */
 export function List(props: ListProps): Element {
   return element("List", props, {
     block: true,
@@ -153,7 +168,7 @@ export function List(props: ListProps): Element {
   });
 }
 
-/** An item in a `List`. */
+/** An item in a {@link List}. */
 export function ListItem(props: ChildrenProps): Element {
   return element("ListItem", props);
 }
@@ -163,11 +178,11 @@ export function Br(): Element {
   return element("Br", {}, { markdown: () => "\n" });
 }
 
+/** The ID of the user, role or channel to mention. */
 export type MentionProps = { user: string } | { role: string } | { channel: string };
 
 /**
- * Mentions a user, role or channel by ID. Mentions don't notify anyone unless the message's
- * `allowedMentions` allows it.
+ * Mentions a user, role or channel. Nobody is notified unless `Message` sets `allowedMentions`.
  *
  * @example
  * ```tsx
@@ -184,11 +199,17 @@ export function Mention(props: MentionProps): Element {
   });
 }
 
+/** Props for {@link Emoji}. */
 export interface EmojiProps {
   /** A Unicode emoji, or a custom emoji's name. */
   name: string;
   /** A custom emoji's ID. */
   id?: string;
+  /**
+   * Whether a custom emoji is animated.
+   *
+   * @defaultValue false
+   */
   animated?: boolean;
 }
 
@@ -213,14 +234,19 @@ const formats = {
   relative: "R",
 };
 
+/** Props for {@link Timestamp}. */
 export interface TimestampProps {
   /** A date, or Unix seconds. */
   value: Date | number;
-  /** @defaultValue "shortDateTime" */
+  /**
+   * How to show the date. `"relative"` counts, as in "5 minutes ago".
+   *
+   * @defaultValue "shortDateTime"
+   */
   format?: keyof typeof formats;
 }
 
-/** A time that each reader sees in their own time zone. */
+/** A date and time in each reader's own time zone. */
 export function Timestamp(props: TimestampProps): Element {
   return element("Timestamp", props, {
     markdown(node) {

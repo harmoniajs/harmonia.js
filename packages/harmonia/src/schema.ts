@@ -2,7 +2,9 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import { isObject, isPrimitive } from "./internal/values.js";
 
+/** What a schema accepts. */
 export type SchemaInput<Schema extends StandardSchemaV1> = StandardSchemaV1.InferInput<Schema>;
+/** What a schema returns after validation. */
 export type SchemaOutput<Schema extends StandardSchemaV1> = StandardSchemaV1.InferOutput<Schema>;
 export type JsonValue =
   | string

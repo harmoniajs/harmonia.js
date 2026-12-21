@@ -2,9 +2,11 @@ import type { BunPlugin } from "bun";
 import { compile } from "./compiler.js";
 
 /**
- * Compiles Discord JSX and selects Solid's reactive runtime for a Bun build.
+ * Compiles JSX for `Bun.build`. To run files directly, preload `@harmonia.js/solid/preload`
+ * instead.
  *
- * @returns A plugin for `Bun.build`.
+ * @returns The plugin.
+ *
  * @example
  * ```ts
  * import { solid } from "@harmonia.js/solid/bun";

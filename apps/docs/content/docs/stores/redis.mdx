@@ -1,96 +1,51 @@
 ---
 title: Redis
-description: Share component instances between bot processes.
+description: Share buttons between several bot processes.
 ---
 
-Use Redis when multiple bot processes need access to the same component instances.
-
-Instances can survive bot restarts. Whether they survive a Redis restart depends on your Redis persistence settings.
-
-## Before you begin
-
-You need:
-
-- Redis 6.2 or later, or a compatible server that supports `GETDEL`.
-- Access to the `GET`, `SET`, `DEL`, and `GETDEL` commands. Conditional writes also use `EVAL`.
-- A Redis connection URL in `REDIS_URL`.
-
-This example uses ioredis. Install it with your package manager:
+Works with Redis 6.2 or later, and with compatible servers such as Valkey. This example uses [ioredis](https://github.com/redis/ioredis):
 
 ```package-install
 ioredis
 ```
 
-Create `modules/greetings.ts` from [Define components](../../components#create-a-command-with-a-button).
-
-## Create the application
-
 ```ts title="app.ts"
 import { Harmonia } from "harmonia.js";
 import { createRedisStore } from "harmonia.js/stores/redis";
 import { Redis } from "ioredis";
-
 import greetings from "./modules/greetings";
 
-const url = process.env.REDIS_URL;
-if (!url) throw new Error("Set REDIS_URL to your Redis connection URL.");
-
-const redis = new Redis(url, { lazyConnect: true });
-redis.on("error", (error) => {
-  console.error("Redis connection failed", error);
-});
+export const redis = new Redis(process.env.REDIS_URL!, { lazyConnect: true });
 
 export const app = new Harmonia({
   modules: [greetings],
   state: createRedisStore(redis),
 });
-
-export async function connectState() {
-  await redis.connect();
-}
-
-export async function closeState() {
-  await redis.quit();
-}
 ```
 
-`lazyConnect: true` delays the connection until `connectState()` runs. Your deployment script can import `app` without connecting to Redis.
+With `lazyConnect`, your deployment script can import `app` without connecting. The first command connects.
 
-## Connect before starting the bot
+When the bot [shuts down](../../application#shut-down), close the connection last:
 
-Connect Redis before attaching Harmonia. Detach Harmonia before closing Redis:
-
-```ts title="bot.ts"
-import { Client, GatewayIntentBits } from "discord.js";
-
-import { app, closeState, connectState } from "./app";
-
-const client = new Client({
-  intents: [GatewayIntentBits.Guilds],
-});
-
-await connectState();
-const detach = await app.attach(client);
-
+```ts
 process.once("SIGTERM", async () => {
-  try {
-    await detach();
-  } finally {
-    client.destroy();
-    await closeState();
-  }
+  await detach();
+  await client.destroy();
+  await redis.quit();
 });
-
-await client.login(process.env.DISCORD_TOKEN!);
 ```
 
-[Deploy the command](../../deployment) and run `/hello`. Restart the bot, then click the original button. It keeps working while Redis retains the instance and the component definition still accepts it.
+## Other clients
 
-For shared state, connect every bot process to the same Redis database and register the same component definitions.
+Bun's built-in client works as it is:
 
-## Use another Redis client
+```ts
+import { RedisClient } from "bun";
 
-`createRedisStore()` accepts clients with these methods:
+const state = createRedisStore(new RedisClient(process.env.REDIS_URL));
+```
+
+node-redis and Upstash name things differently, so wrap them in an object with these methods:
 
 ```ts
 interface RedisStoreClient {
@@ -103,16 +58,6 @@ interface RedisStoreClient {
 }
 ```
 
-`eval()` is optional. With it, the store has `compareAndSet()`, which lets several processes update the same [durable view](../../ui/solid#keep-views-across-restarts) and is required for views over HTTP.
+`eval` is only needed for [durable views](../../ui/durable) that several processes share, or that run [over HTTP](../../http).
 
-The method names and arguments matter. Harmonia calls lowercase `getdel()` and passes expiry as `set(key, value, "PX", lifetimeMs)`.
-
-ioredis matches this interface. For clients with different method names or arguments, write a wrapper that implements `RedisStoreClient`.
-
-## Expiry and one-use components
-
-Harmonia uses Redis expiry for component lifetimes. An instance with no expiry is written without an expiry option.
-
-For one-use components, `GETDEL` returns and deletes the value in one operation.
-
-See [Choose a state store](../#how-one-use-components-work) for what happens if an operation fails after the instance is consumed.
+If your Redis user has limited permissions, allow `GET`, `SET`, `DEL`, `GETDEL` and `EVAL`.

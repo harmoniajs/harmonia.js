@@ -3,16 +3,13 @@ import Link from "next/link";
 
 const features = [
   [
-    "Typed end to end",
-    "Command options, component state, and guard extensions arrive at handlers without manual casts.",
+    "Types all the way through",
+    "Options, saved data and submitted fields reach your code with the right types.",
   ],
+  ["Buttons that survive restarts", "Their data is saved in SQLite, Redis or your own database."],
   [
-    "State that survives",
-    "Persist component state with ownership, expiry, validation, and atomic consumption.",
-  ],
-  [
-    "Your client, your stack",
-    "Keep control of the Discord.js client, storage, deployment, and application structure.",
+    "Your bot stays yours",
+    "Harmonia only handles interactions. Keep your Discord.js client and everything around it.",
   ],
 ] as const;
 
@@ -24,11 +21,11 @@ export default function HomePage() {
           harmonia.js / v{packageVersion}
         </p>
         <h1 className="max-w-4xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl md:text-6xl">
-          Typed interaction composition for Discord.js.
+          Write Discord bots as typed functions.
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-8 text-fd-muted-foreground">
-          Commands, components, guards, persisted state, and plain-object responses in one small
-          runtime.
+          Slash commands, buttons and modals for Discord.js and Cloudflare Workers. What a function
+          returns is the reply.
         </p>
         <div className="mt-9 flex flex-wrap gap-3">
           <Link
