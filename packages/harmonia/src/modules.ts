@@ -21,7 +21,7 @@ export interface InteractionErrorContext {
   error: Error;
   /** The Discord.js interaction. */
   interaction: Interaction;
-  /** The module that has the command or component. */
+  /** The module that has the command or component. Missing if its saved data couldn't be loaded. */
   module?: HarmoniaModule;
 }
 
