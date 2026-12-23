@@ -59,13 +59,13 @@
   },
   "dependencies": {
     "@solidjs/compiler": "2.0.5",
-    "discord-api-types": "0.38.54"
+    "discord-api-types": "0.38.64"
   },
   "devDependencies": {
     "harmonia.js": "workspace:*"
   },
   "peerDependencies": {
-    "discord.js": "^14.22.1",
+    "discord.js": "^14.26.0",
     "harmonia.js": "~0.1.0-alpha.4",
     "solid-js": "^2.0.6"
   },
