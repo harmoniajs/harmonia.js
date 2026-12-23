@@ -87,15 +87,24 @@ export function isViewResponse<Value>(value: Value): value is Value & ViewRespon
   return hasProperty(value, responseMarker, (marker): marker is true => marker === true);
 }
 
+/** Marks a view that `mount()` sent. It doesn't exist at runtime. */
+declare const mounted: unique symbol;
+
+/** A view that `mount()` sent. */
+export type MountedView<Handle extends ViewInstance = ViewInstance> = Handle & {
+  readonly [mounted]: true;
+};
+
 /** Sends a view as the reply. */
 export interface BoundMount {
   /**
-   * Sends a view as the reply. The handler doesn't need to return anything else.
+   * Sends a view as the reply.
    *
    * @param view - The view, such as Solid's `view()`.
-   * @returns The view's handle, to update or end it.
+   * @returns The view's handle, to update or end it. Return it from the handler as well, since it's
+   * the reply.
    */
-  <View extends ViewResponse>(view: View): Promise<ViewHandle<View>>;
+  <View extends ViewResponse>(view: View): Promise<MountedView<ViewHandle<View>>>;
 }
 
 /** The message that shows a view. */

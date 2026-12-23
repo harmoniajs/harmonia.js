@@ -1,11 +1,14 @@
-import type {
-  APIModalInteractionResponseCallbackData,
-  AutocompleteInteraction,
-  CommandInteraction,
-  Interaction,
-  MessageComponentInteraction,
-  ModalSubmitInteraction,
-  RepliableInteraction,
+import {
+  InteractionCallbackResponse,
+  InteractionResponse,
+  Message,
+  type APIModalInteractionResponseCallbackData,
+  type AutocompleteInteraction,
+  type CommandInteraction,
+  type Interaction,
+  type MessageComponentInteraction,
+  type ModalSubmitInteraction,
+  type RepliableInteraction,
 } from "discord.js";
 import type {
   AnyCommandDefinition,
@@ -19,15 +22,19 @@ import type {
   BoundOpen,
   ComponentMaker,
   ComponentOpener,
-  ComponentResponse,
   OptionalArguments,
 } from "../components.js";
 import { allow, deny, isGuardDenied, type AnyGuard, type GuardBaseContext } from "../guards.js";
-import { isViewResponse, type BoundMount } from "../integrations.js";
+import { isViewResponse, type BoundMount, type ViewInstance } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
 import { readOptions } from "../option-descriptor.js";
-import { ephemeral } from "../responses.js";
+import {
+  ephemeral,
+  type CommandResponse,
+  type ComponentResponse,
+  type SentResponse,
+} from "../responses.js";
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
@@ -38,7 +45,7 @@ import {
   type ComponentInstance,
 } from "./component-state.js";
 import { readerFor } from "./gateway-components.js";
-import { defer, reply, type ReplyPolicy } from "./gateway-responder.js";
+import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
 import { findRoute } from "./slash-route.js";
 import { isObject, toError } from "./values.js";
@@ -201,6 +208,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   const log = app.logger(module.name ?? name);
   log.debug({ interactionId: interaction.id, route: name }, "dispatching interaction");
 
+  let mounted: ViewInstance | undefined;
   let response: ComponentResponse;
   try {
     response = await run();
@@ -236,9 +244,10 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     const { deferred, replied } = interaction;
     try {
       const response = await onError();
+      if (response === undefined)
+        return interaction.deferred !== deferred || interaction.replied !== replied;
       await send(response, { ephemeral: handler.ephemeral, update: false });
-      if (response !== undefined) return true;
-      return interaction.deferred !== deferred || interaction.replied !== replied;
+      return true;
     } catch (cause) {
       log.error({ error: cause, originalError: error }, "error boundary failed");
       return false;
@@ -253,12 +262,21 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   }
 
   async function send(response: ComponentResponse, policy: ReplyPolicy) {
-    if (response === undefined) return;
-    if (isViewResponse(response))
+    if (response === undefined || isSent(response)) await finish(interaction);
+    else if (isViewResponse(response))
       await app.views.mount(response, gatewayMount(interaction, policy));
     else if (!isModal(response)) await reply(interaction, response, policy);
     else if (!("showModal" in interaction)) throw new Error("This interaction cannot open a modal");
     else await interaction.showModal(response);
+  }
+
+  function isSent(response: CommandResponse): response is SentResponse {
+    return (
+      response === mounted ||
+      response instanceof InteractionResponse ||
+      response instanceof InteractionCallbackResponse ||
+      response instanceof Message
+    );
   }
 
   function actions() {
@@ -271,7 +289,11 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
       definition: ComponentOpener<Options, Result>,
       ...[options]: OptionalArguments<NoInfer<Options>>
     ) => definition.open({ ...(options as Options), ownerId });
-    const mount: BoundMount = (view) => app.views.mount(view, gatewayMount(interaction, handler));
+    const mount: BoundMount = async (view) => {
+      const handle = await app.views.mount(view, gatewayMount(interaction, handler));
+      mounted = handle;
+      return handle;
+    };
     return { make, open, mount };
   }
 }
@@ -286,8 +308,6 @@ async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext)
   return allow(extension);
 }
 
-function isModal(
-  response: Exclude<ComponentResponse, void>,
-): response is APIModalInteractionResponseCallbackData {
+function isModal(response: CommandResponse): response is APIModalInteractionResponseCallbackData {
   return isObject(response) && "custom_id" in response;
 }

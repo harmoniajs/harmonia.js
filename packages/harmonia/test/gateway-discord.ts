@@ -1,4 +1,4 @@
-import { Client, ComponentType } from "discord.js";
+import { ChannelType, Client, ComponentType, SnowflakeUtil } from "discord.js";
 import {
   Harmonia,
   button,
@@ -32,6 +32,8 @@ interface CommandData extends Sender {
 }
 
 interface ComponentData extends Sender {
+  /** The message that the component is on. Replies are `50`. */
+  on?: string;
   type?: ComponentType;
   values?: string[];
   resolved?: object;
@@ -79,9 +81,12 @@ export async function gatewayDiscord(
         const body = init.body ? JSON.parse(String(init.body)) : undefined;
         const flags = (path === "/callback" ? body.data?.flags : body.flags) ?? 0;
         calls.push({ method: String(init.method), path, body, private: (flags & 64) !== 0 });
-        return path === "/callback"
-          ? new Response(null, { status: 204 })
-          : Response.json(message("50"));
+        if (path !== "/callback") return Response.json(message("50"));
+        if (!url.includes("with_response=true")) return new Response(null, { status: 204 });
+        return Response.json({
+          interaction: { id: "1", type: 2 },
+          resource: { type: body.type, message: message("50") },
+        });
       },
     },
   });
@@ -92,7 +97,6 @@ export async function gatewayDiscord(
   };
   guilds._add({ id: "10", name: "Guild", channels: [], roles: [], members: [] });
   await app.attach(client);
-  let interactions = 0;
 
   /**
    * Returns the requests made by the time the app goes idle. The store and the requests are in
@@ -106,13 +110,16 @@ export async function gatewayDiscord(
   ) {
     const start = calls.length;
     actions.InteractionCreate.handle({
-      id: String(++interactions),
+      id: String(SnowflakeUtil.generate()),
       application_id: "1",
       token: "tok",
       version: 1,
       type,
       data,
       channel_id: "3",
+      channel: guild
+        ? { id: "3", type: ChannelType.GuildText, guild_id: "10", recipients: [] }
+        : { id: "3", type: ChannelType.DM, recipients: [] },
       locale: "en-US",
       entitlements: [],
       authorizing_integration_owners: {},
@@ -127,6 +134,7 @@ export async function gatewayDiscord(
     send(2, { id: "100", ...data }, sender);
 
   return {
+    app,
     calls,
     logged,
     command: (name: string, { options, resolved, ...sender }: CommandData = {}) =>
@@ -147,12 +155,16 @@ export async function gatewayDiscord(
       }),
     click: (
       customId: string,
-      { type = ComponentType.Button, values, resolved, ...sender }: ComponentData = {},
+      { type = ComponentType.Button, on = "40", values, resolved, ...sender }: ComponentData = {},
     ) =>
       send(3, { custom_id: customId, component_type: type, values, resolved }, sender, {
-        message: message("40"),
+        message: message(on),
       }),
-    submit: (customId: string, fields: Record<string, string>, sender: Sender = {}) =>
+    submit: (
+      customId: string,
+      fields: Record<string, string>,
+      { fromMessage = false, ...sender }: Sender & { fromMessage?: boolean } = {},
+    ) =>
       send(
         5,
         {
@@ -163,6 +175,7 @@ export async function gatewayDiscord(
           })),
         },
         sender,
+        fromMessage ? { message: message("40") } : {},
       ),
   };
 }

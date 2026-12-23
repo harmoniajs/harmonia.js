@@ -380,6 +380,9 @@ test("types state, values, fields and optional arguments", () => {
       return name + note;
     },
   });
+  // @ts-expect-error a command has to return a reply
+  command({ name: "silent", description: "Silent", run() {} });
+  button({ id: "silent", run() {} });
   reply(async ({ make }) => {
     await make(plain);
     await make(typed, { label: "Go", state: { id: 1 }, shared: true });

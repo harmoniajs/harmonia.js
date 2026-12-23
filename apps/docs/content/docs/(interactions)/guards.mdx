@@ -23,14 +23,9 @@ const serverInfo = command({
 export default defineModule({ name: "server-info", commands: [serverInfo] });
 ```
 
-What you pass to `allow()` shows up in `run`, with its type. What you pass to `deny()` is the reply.
+What you pass to `allow()` shows up in `run`, with its type. `deny()` needs a reply, so the user always knows why nothing happened.
 
 Guards work the same on buttons, select menus and modals. If one throws, the error goes to [`onError`](../responses#errors).
-
-<Callout type="warn">
-  Always give `deny()` a reply when the command sets `defer: true`. Without one, the user is stuck
-  on "thinking…".
-</Callout>
 
 ## Use another guard's values
 

@@ -8,6 +8,7 @@ import {
   ownerOf,
   type Integration,
   type IntegrationRuntime,
+  type MountedView,
   type ViewClick,
   type ViewDefinition,
   type ViewHandle,
@@ -70,7 +71,8 @@ export function createGatewayViews(
       return integration && runtimes.get(integration);
     },
     async mount<View extends ViewResponse>(view: View, context: ViewMount) {
-      return (await runtime(view.integration).mount(view, context)) as ViewHandle<View>;
+      const handle = await runtime(view.integration).mount(view, context);
+      return handle as MountedView<ViewHandle<View>>;
     },
     async get<Definition extends ViewDefinition>(definition: Definition, id: string) {
       if (definitions.get(viewKey(definition)) !== definition)

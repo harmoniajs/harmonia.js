@@ -1,127 +1,58 @@
 import { expect, test } from "bun:test";
-import { EventEmitter } from "node:events";
-import { type Client, Events, type InteractionReplyOptions } from "discord.js";
-import { command, defineModule, Harmonia } from "harmonia.js";
+import { command } from "harmonia.js";
 import { createMemoryStore } from "harmonia.js/stores/memory";
-import { counter, slowCounter } from "./fixtures.js";
+import { gatewayDiscord } from "../../harmonia/test/gateway-discord.js";
 import { storeKey } from "../src/record.js";
+import { counter, slowCounter } from "./fixtures.js";
 
-test("a live response starts the runtime and routes clicks without registration", async () => {
+test("a live view answers a command, and clicks on it edit the message", async () => {
   const live = command({
     name: "live",
     description: "Live counter",
     run: () => slowCounter(Promise.resolve()),
   });
-  const client = new EventEmitter();
-  const app = new Harmonia({
-    state: createMemoryStore(),
-    modules: [defineModule({ commands: [live] })],
-  });
-  const detach = await app.attach(client as Client);
-  const sent = Promise.withResolvers<string>();
-  const edited = Promise.withResolvers<string>();
-  const user = { id: "owner" };
-  const message = { id: "message", channelId: "channel" };
-  client.emit(Events.InteractionCreate, {
-    user,
-    commandName: "live",
-    createdTimestamp: Date.now(),
-    isAutocomplete: () => false,
-    isModalSubmit: () => false,
-    isCommand: () => true,
-    isChatInputCommand: () => true,
-    isRepliable: () => true,
-    isMessageComponent: () => false,
-    options: { data: [] },
-    async reply(payload: InteractionReplyOptions) {
-      sent.resolve(JSON.stringify(payload));
-      return { resource: { message } };
-    },
-  });
-  const customId = (await sent.promise).match(/solid:[a-f0-9]{32}:\d+:\d+/)?.[0];
-  expect(customId).toBeDefined();
-  client.emit(Events.InteractionCreate, {
-    user,
-    message,
-    channelId: "channel",
-    componentType: 2,
-    customId,
-    createdTimestamp: Date.now(),
-    isAutocomplete: () => false,
-    isMessageComponent: () => true,
-    isAnySelectMenu: () => false,
-    async update(payload: InteractionReplyOptions) {
-      edited.resolve(JSON.stringify(payload));
-    },
-  });
-  expect(await edited.promise).toContain("Wait 1");
-  await detach();
+  const bot = await gatewayDiscord({ modules: [{ commands: [live] }] });
+
+  const [sent, ...others] = await bot.command("live");
+  expect(others).toEqual([]);
+  const control = JSON.stringify(sent).match(/solid:[a-f0-9]{32}:\d+:\d+/)?.[0];
+  const clicked = await bot.click(control!, { on: "50" });
+  expect(clicked).toMatchObject([{ path: "/callback", body: { type: 7 } }]);
+  expect(JSON.stringify(clicked)).toContain("Wait 1");
 });
 
-test("returns a callable view from a command and gets a typed handle through the app", async () => {
+test("a handler can mount a durable view, save its ID and return it", async () => {
   const definition = counter();
-  const sent = Promise.withResolvers<InteractionReplyOptions>();
+  const state = createMemoryStore();
   const mounted = Promise.withResolvers<string>();
-  const memory = createMemoryStore();
-  const store = {
-    ...memory,
-    async compareAndSet(...args: Parameters<typeof memory.compareAndSet>) {
-      const saved = await memory.compareAndSet(...args);
-      mounted.resolve(args[0].slice(storeKey("").length));
-      return saved;
+  const count = command({
+    name: "count",
+    description: "Counter",
+    async run({ mount }) {
+      const view = await mount(definition({ count: 3, visible: true }));
+      mounted.resolve(view.id);
+      return view;
     },
-  };
-  const app = new Harmonia({
-    state: store,
-    modules: [
-      defineModule({
-        views: [definition],
-        commands: [
-          command({
-            name: "count",
-            description: "Counter",
-            run: () => definition({ count: 3, visible: true }),
-          }),
-        ],
-      }),
-    ],
   });
-  const emitter = new EventEmitter();
-  const client = emitter as Client;
-  const detach = await app.attach(client);
-  const fixture = {
-    id: "interaction",
-    createdTimestamp: Date.now() - 60_000,
-    commandName: "count",
-    user: { id: "owner" },
-    replied: false,
-    deferred: false,
-    isMessageComponent: () => false,
-    isAutocomplete: () => false,
-    isModalSubmit: () => false,
-    isCommand: () => true,
-    isChatInputCommand: () => true,
-    isRepliable: () => true,
-    options: { data: [] },
-    async reply(payload: InteractionReplyOptions): Promise<any> {
-      fixture.replied = true;
-      sent.resolve(payload);
-    },
-    async fetchReply(): Promise<any> {
-      return { channelId: "channel", id: "message" };
-    },
-    async editReply(): Promise<any> {},
-  };
-  emitter.emit(Events.InteractionCreate, fixture);
-  expect(JSON.stringify(await sent.promise)).toContain("**Counter:** 3 / 6");
+  const bot = await gatewayDiscord({
+    state,
+    modules: [{ commands: [count], views: [definition] }],
+  });
+
+  await bot.command("count");
   const id = await mounted.promise;
-  const saved = await memory.get(storeKey(id));
-  expect(JSON.parse(saved!).expiresAt).toBeGreaterThan(Date.now() + 23 * 3_600_000);
-  const handle = await app.views.get(definition, id);
-  expect(handle?.state.count).toBe(3);
-  await handle?.setState((draft) => {
+  await new Promise(setImmediate);
+  expect(bot.calls).toHaveLength(1);
+  expect(JSON.stringify(bot.calls)).toContain("**Counter:** 3 / 6");
+  expect(bot.logged).toEqual([]);
+
+  const saved = JSON.parse((await state.get(storeKey(id)))!);
+  expect(saved.expiresAt).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+
+  const view = await bot.app.views.get(definition, id);
+  expect(view?.state.count).toBe(3);
+  await view?.setState((draft) => {
     draft.count = 4;
   });
-  expect(handle?.state.count).toBe(4);
-  await detach();
+  expect(view?.state.count).toBe(4);
 });

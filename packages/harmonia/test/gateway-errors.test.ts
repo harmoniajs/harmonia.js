@@ -222,6 +222,25 @@ test("with ephemeral: true, the reply to a rejected pick is private", async () =
   expect(picked).toMatchObject([repliedPrivately("Pick again.")]);
 });
 
+test.each(everyWay)("an onError can return the reply it edited itself (%s)", async (way) => {
+  let asked = 0;
+  const { refund } = await refundBot(
+    way,
+    {
+      defer: true,
+      async run({ interaction }) {
+        await interaction.editReply("Refunding…");
+        throw outage;
+      },
+      onError: ({ interaction }) => interaction.editReply("Refund failed."),
+    },
+    { onError: () => void asked++ },
+  );
+
+  expect(await refund()).toMatchObject([deferred, edited("Refunding…"), edited("Refund failed.")]);
+  expect(asked).toBe(0);
+});
+
 test.each(everyWay)("after deferring, a silent onError passes the error on (%s)", async (way) => {
   const { refund } = await refundBot(
     way,

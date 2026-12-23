@@ -1,9 +1,10 @@
 import type { Client, Interaction } from "discord.js";
 
 import type { AnyCommandDefinition } from "./commands.js";
-import type { AnyComponentDefinition, ComponentResponse } from "./components.js";
+import type { AnyComponentDefinition } from "./components.js";
 import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition } from "./integrations.js";
+import type { ComponentResponse } from "./responses.js";
 
 /** What a module's `setup` receives. */
 export interface ModuleSetupContext {

@@ -101,7 +101,7 @@ describe("interaction routing", () => {
           }));
         },
       },
-      run: () => undefined,
+      run: () => "unused",
     });
     const app = new Harmonia({
       state: createMemoryStore(),

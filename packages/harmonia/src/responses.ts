@@ -1,20 +1,48 @@
-import { MessageFlags, type InteractionReplyOptions } from "discord.js";
-
+import {
+  MessageFlags,
+  type APIModalInteractionResponseCallbackData,
+  type InteractionCallbackResponse,
+  type InteractionReplyOptions,
+  type InteractionResponse,
+  type Message,
+} from "discord.js";
+import type { MountedView, ViewResponse } from "./integrations.js";
 import { hasProperty, isPrimitive } from "./internal/values.js";
 
 const responseMarker = Symbol("harmonia.response");
 
-/** A reply: text, Discord.js reply options, or nothing if the handler already replied. */
-export type ResponseValue = string | InteractionReplyOptions | void;
+/** A reply: text or Discord.js reply options. */
+export type ResponseValue = string | InteractionReplyOptions;
 
 /** A private reply. Create one with {@link ephemeral}. */
 export interface WrappedResponse {
   readonly [responseMarker]: true;
   /** The reply. */
-  readonly data: string | InteractionReplyOptions;
+  readonly data: ResponseValue;
   /** Whether only the user can see the reply. */
   readonly ephemeral: boolean;
 }
+
+/** A reply that a handler sent through `interaction` or `mount()`. */
+export type SentResponse =
+  | InteractionResponse
+  | InteractionCallbackResponse
+  | Message
+  | MountedView;
+
+/** What a command returns: a reply, a modal from `open()`, a view, or the reply it already sent. */
+export type CommandResponse =
+  | ResponseValue
+  | WrappedResponse
+  | APIModalInteractionResponseCallbackData
+  | ViewResponse
+  | SentResponse;
+
+/**
+ * What a component or an `onError` returns. Nothing leaves a component's message as it is, or passes
+ * the error on.
+ */
+export type ComponentResponse = CommandResponse | void;
 
 /**
  * Makes a reply visible only to the user.
@@ -22,7 +50,7 @@ export interface WrappedResponse {
  * @param data - Text or Discord.js reply options.
  * @returns The reply, for a handler or guard to return.
  */
-export function ephemeral(data: string | InteractionReplyOptions): WrappedResponse {
+export function ephemeral(data: ResponseValue): WrappedResponse {
   return { [responseMarker]: true, data, ephemeral: true };
 }
 
@@ -31,7 +59,7 @@ export function isWrappedResponse(cause: unknown): cause is WrappedResponse {
 }
 
 export function responseData(
-  value: Exclude<ResponseValue, void> | WrappedResponse,
+  value: ResponseValue | WrappedResponse,
   forceEphemeral = false,
 ): InteractionReplyOptions {
   const wrapped = isWrappedResponse(value);

@@ -19,8 +19,10 @@ import { readOptions } from "../option-descriptor.js";
 import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
 import {
   isViewResponse,
+  type MountedView,
   type ViewDefinition,
   type ViewHandle,
+  type ViewInstance,
   type ViewResponse,
 } from "../integrations.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
@@ -86,6 +88,7 @@ export async function dispatch(
 
   const report = (cause: unknown) => reportTo(config, cause, name, interaction.id);
   const scope = views.open({ env, state, report });
+  let mounted: ViewInstance | undefined;
 
   try {
     switch (interaction.type) {
@@ -125,7 +128,8 @@ export async function dispatch(
         throw new Error("This interaction cannot mount a view");
       const runtime = scope.runtime(view.integration);
       const context = httpMount(interaction, userId, responder, policy);
-      return (await runtime.mount(view, context)) as ViewHandle<View>;
+      mounted = await runtime.mount(view, context);
+      return mounted as MountedView<ViewHandle<View>>;
     }
     return { env, make: create, open: create, mount };
   }
@@ -235,7 +239,7 @@ export async function dispatch(
   ) {
     const { ephemeral } = handler;
     const update = !!handler.update && !!interaction.message;
-    let result: HttpResult;
+    let result: HttpResult | void;
     try {
       const guarded = await runGuards([...guards, ...(handler.guards ?? [])], context);
       if (isDenied(guarded)) result = guarded.reply;
@@ -253,12 +257,16 @@ export async function dispatch(
       return reply === undefined ? fail() : responder.reply(reply, { ephemeral });
     }
 
-    if (isViewResponse(result)) await context.mount(result);
-    else if (result === undefined) finish(update);
+    if (result === undefined || isMounted(result)) finish(update);
+    else if (isViewResponse(result)) await context.mount(result);
     else if (!isModal(result)) await responder.reply(result, { update, ephemeral });
     else if (responder.deferral || responder.replied)
       throw new Error("Open a modal as the first response, without `defer`");
     else responder.respond({ type: InteractionResponseType.Modal, data: result });
+  }
+
+  function isMounted(result: HttpResult): result is MountedView {
+    return result === mounted;
   }
 
   /** A handler can finish without a reply if its message can stay as it is. */
