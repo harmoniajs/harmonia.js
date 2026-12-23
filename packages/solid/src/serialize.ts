@@ -36,7 +36,7 @@ export function serialize(root: Node, scope: Scope): MessagePayload {
 /** A scope for messages without controls. */
 const staticScope: Scope = {
   action(node) {
-    return fail(node, "controls need a view: return view(() => …) instead");
+    return fail(node, "controls need a view: return view(() => ...) instead");
   },
 };
 

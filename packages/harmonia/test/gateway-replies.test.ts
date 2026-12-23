@@ -58,12 +58,12 @@ test.each(everyWay)(
 test.each(everyWay)("a value returned after replying by hand follows up (%s)", async (way) => {
   const { refund } = await refundBot(way, {
     async run({ interaction }) {
-      await interaction.reply("Refunding…");
+      await interaction.reply("Refunding...");
       return "Refunded";
     },
   });
 
-  expect(await refund()).toMatchObject([replied("Refunding…"), followedUp("Refunded")]);
+  expect(await refund()).toMatchObject([replied("Refunding..."), followedUp("Refunded")]);
 });
 
 test("an update button that already replied follows up instead of updating", async () => {
@@ -71,7 +71,7 @@ test("an update button that already replied follows up instead of updating", asy
     id: "confirm",
     update: true,
     async run({ interaction }) {
-      await interaction.reply("Confirming…");
+      await interaction.reply("Confirming...");
       return "Confirmed";
     },
   });
@@ -79,7 +79,7 @@ test("an update button that already replied follows up instead of updating", asy
   const { custom_id } = await confirm.make({ label: "Confirm", shared: true });
 
   expect(await bot.click(custom_id)).toMatchObject([
-    replied("Confirming…"),
+    replied("Confirming..."),
     followedUp("Confirmed"),
   ]);
 });
