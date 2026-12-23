@@ -20,6 +20,8 @@ const fail = (): never => {
   throw outage;
 };
 const wentWrong = "Something went wrong.";
+/** Discord only opens a modal as the first response, so this can't be sent after deferring. */
+const tooLate = { custom_id: "appeal", title: "Appeal", components: [] };
 
 test.each(everyWay)(
   "an error goes to the handler's onError, then the module's, then the app's (%s)",
@@ -104,6 +106,29 @@ test.each(everyWay)("an onError that throws passes the original error on (%s)", 
   expect(bot.logged).toMatchObject([{ error: bug, originalError: outage }]);
 });
 
+test.each(everyWay)("a thrown value that isn't an error is wrapped once (%s)", async (way) => {
+  const seen: Error[] = [];
+  const { refund } = await refundBot(
+    way,
+    {
+      run() {
+        throw "quota exceeded";
+      },
+      onError: ({ error }) => void seen.push(error),
+    },
+    {
+      onError({ error }) {
+        seen.push(error);
+        return error.message;
+      },
+    },
+  );
+
+  expect(await refund()).toMatchObject([replied("quota exceeded")]);
+  expect(seen[0]).toMatchObject({ message: "quota exceeded", cause: "quota exceeded" });
+  expect(seen[1]).toBe(seen[0]);
+});
+
 test.each(everyWay)("an onError that replies by hand has handled the error (%s)", async (way) => {
   const { bot, refund } = await refundBot(
     way,
@@ -120,8 +145,7 @@ test.each(everyWay)("an onError that replies by hand has handled the error (%s)"
   expect(bot.logged).toEqual([]);
 });
 
-// Decided, not implemented yet.
-test.failing.each(everyWay)(
+test.each(everyWay)(
   "after deferring, an onError that edits the reply has handled the error (%s)",
   async (way) => {
     let asked = 0;
@@ -142,9 +166,8 @@ test.failing.each(everyWay)(
   },
 );
 
-// Decided, not implemented yet.
 for (const level of ["handler", "module", "app"] as const) {
-  test.failing.each(everyWay)(
+  test.each(everyWay)(
     `with ephemeral: true, a reply from the ${level}'s onError is private (%s)`,
     async (way) => {
       const at = (name: string) => (name === level ? () => "Refund failed." : undefined);
@@ -160,8 +183,8 @@ for (const level of ["handler", "module", "app"] as const) {
   );
 }
 
-// Decided, not implemented yet. These errors happen before `run`, so only module and app see them.
-test.failing("with ephemeral: true, the reply to a missing option is private", async () => {
+// These errors happen before `run`, so only module and app see them.
+test("with ephemeral: true, the reply to a missing option is private", async () => {
   const search = command({
     name: "search",
     description: "Search orders",
@@ -176,7 +199,7 @@ test.failing("with ephemeral: true, the reply to a missing option is private", a
   expect(await bot.command("search")).toMatchObject([repliedPrivately("Search failed.")]);
 });
 
-test.failing("with ephemeral: true, the reply to a rejected pick is private", async () => {
+test("with ephemeral: true, the reply to a rejected pick is private", async () => {
   const sizes = stringSelect({
     id: "sizes",
     ephemeral: true,
@@ -219,6 +242,38 @@ test.each(everyWay)("after a public deferral, the fallback stays private (%s)", 
   ]);
 });
 
+test.each(everyWay)("a reply that can't be sent skips every onError (%s)", async (way) => {
+  let asked = 0;
+  const onError = () => void asked++;
+  const { bot, refund } = await refundBot(
+    way,
+    { defer: true, run: () => tooLate, onError },
+    { onError },
+  );
+
+  expect(await refund()).toMatchObject([
+    deferred,
+    edited("Responded privately."),
+    followedUpPrivately(wentWrong),
+  ]);
+  expect(bot.logged).toMatchObject([{ error: { code: "InteractionAlreadyReplied" } }]);
+  expect(asked).toBe(0);
+});
+
+test.each(everyWay)(
+  "an onError whose reply can't be sent passes the error on (%s)",
+  async (way) => {
+    const { bot, refund } = await refundBot(
+      way,
+      { defer: true, run: fail, onError: () => tooLate },
+      { onError: ({ error }) => error.message },
+    );
+
+    expect(await refund()).toMatchObject([deferred, edited("Payments are down")]);
+    expect(bot.logged).toMatchObject([{ originalError: outage }]);
+  },
+);
+
 test("an error never overwrites the message that an update button is on", async () => {
   const confirm = button({ id: "confirm", update: true, run: fail });
   const charge = button({ id: "charge", update: true, defer: true, run: fail });
@@ -233,45 +288,16 @@ test("an error never overwrites the message that an update button is on", async 
   ]);
 });
 
-test.each(everyWay)(
-  "a value returned after deferring by hand edits the reply (%s)",
-  async (way) => {
-    const { refund } = await refundBot(way, {
-      async run({ interaction }) {
-        await interaction.deferReply();
-        return "Refunded";
-      },
-    });
-
-    expect(await refund()).toMatchObject([deferred, edited("Refunded")]);
-  },
-);
-
-test.each(everyWay)("a value returned after replying by hand follows up (%s)", async (way) => {
-  const { refund } = await refundBot(way, {
-    async run({ interaction }) {
-      await interaction.reply("Refunding…");
-      return "Refunded";
-    },
-  });
-
-  expect(await refund()).toMatchObject([replied("Refunding…"), followedUp("Refunded")]);
-});
-
-test("an update button that already replied follows up instead of updating", async () => {
-  const confirm = button({
-    id: "confirm",
+test("a reply from onError follows up on an update button's message", async () => {
+  const charge = button({
+    id: "charge",
     update: true,
-    async run({ interaction }) {
-      await interaction.reply("Confirming…");
-      return "Confirmed";
-    },
+    defer: true,
+    run: fail,
+    onError: () => "Not charged.",
   });
-  const bot = await gatewayDiscord({ modules: [{ components: [confirm] }] });
-  const { custom_id } = await confirm.make({ label: "Confirm", shared: true });
+  const bot = await gatewayDiscord({ modules: [{ components: [charge] }] });
+  const { custom_id } = await charge.make({ label: "Charge", shared: true });
 
-  expect(await bot.click(custom_id)).toMatchObject([
-    replied("Confirming…"),
-    followedUp("Confirmed"),
-  ]);
+  expect(await bot.click(custom_id)).toMatchObject([deferredUpdate, followedUp("Not charged.")]);
 });

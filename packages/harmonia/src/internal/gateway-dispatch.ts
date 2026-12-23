@@ -1,0 +1,293 @@
+import type {
+  APIModalInteractionResponseCallbackData,
+  AutocompleteInteraction,
+  CommandInteraction,
+  Interaction,
+  MessageComponentInteraction,
+  ModalSubmitInteraction,
+  RepliableInteraction,
+} from "discord.js";
+import type {
+  AnyCommandDefinition,
+  AutocompleteChoice,
+  AutocompleteContext,
+  OptionMap,
+} from "../commands.js";
+import type {
+  AnyComponentDefinition,
+  BoundMake,
+  BoundOpen,
+  ComponentMaker,
+  ComponentOpener,
+  ComponentResponse,
+  OptionalArguments,
+} from "../components.js";
+import { allow, deny, isGuardDenied, type AnyGuard, type GuardBaseContext } from "../guards.js";
+import { isViewResponse, type BoundMount } from "../integrations.js";
+import type { LoggerFactory } from "../logger.js";
+import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
+import { readOptions } from "../option-descriptor.js";
+import { ephemeral } from "../responses.js";
+import type { StateStore } from "../store.js";
+import { findSuggester, readPartialOptions } from "./autocomplete.js";
+import type { CommandRegistry } from "./command-registry.js";
+import {
+  componentKey,
+  parseComponentState,
+  parseInstance,
+  type ComponentInstance,
+} from "./component-state.js";
+import { readerFor } from "./gateway-components.js";
+import { defer, reply, type ReplyPolicy } from "./gateway-responder.js";
+import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
+import { findRoute } from "./slash-route.js";
+import { isObject, toError } from "./values.js";
+
+export interface RegisteredCommand {
+  readonly definition: AnyCommandDefinition;
+  readonly module: HarmoniaModule;
+}
+
+export interface RegisteredComponent {
+  readonly definition: AnyComponentDefinition;
+  readonly module: HarmoniaModule;
+}
+
+export interface GatewayApp {
+  readonly commands: CommandRegistry<RegisteredCommand>;
+  readonly components: ReadonlyMap<string, RegisteredComponent>;
+  readonly views: GatewayViews;
+  readonly state: StateStore;
+  readonly logger: LoggerFactory;
+  readonly onError?: InteractionErrorHandler;
+}
+
+type Response = ComponentResponse | Promise<ComponentResponse>;
+
+/** A command or component, once its types no longer matter. */
+interface Handler extends ReplyPolicy {
+  readonly defer?: boolean;
+  readonly guards?: readonly AnyGuard[];
+  readonly onError?: (context: any) => Response;
+  run(context: any): Response;
+}
+
+type Suggest = (
+  context: AutocompleteContext<OptionMap>,
+) => readonly AutocompleteChoice[] | Promise<readonly AutocompleteChoice[]>;
+
+/** The handler that an interaction is for. */
+interface Route {
+  readonly name: string;
+  readonly module: HarmoniaModule;
+  readonly handler: Handler;
+  /** Reads what only this kind of handler receives, such as `options` or `values`. */
+  read(): object | Promise<object>;
+  /** Uses up a component that works once. Returns whether it was still there. */
+  claim?(): Promise<boolean>;
+}
+
+const unavailable = ephemeral("This interaction is no longer available.");
+
+/** Runs the handler that an interaction is for, if it's one of the app's. */
+export async function dispatch(app: GatewayApp, interaction: Interaction): Promise<void> {
+  if (interaction.isAutocomplete()) return suggest(app, interaction);
+  if (interaction.isMessageComponent()) {
+    const runtime = app.views.runtimeFor(interaction.customId);
+    if (runtime) return runtime.dispatch(gatewayClick(interaction));
+  }
+  if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
+    const key = componentKey(interaction.customId);
+    if (!key) return;
+    const route = await componentRoute(app, interaction, key);
+    if (route) await answer(app, interaction, route);
+    else await reply(interaction, unavailable);
+  } else if (interaction.isCommand()) {
+    const route = commandRoute(app, interaction);
+    if (route) await answer(app, interaction, route);
+  }
+}
+
+function commandRoute(
+  { commands }: GatewayApp,
+  interaction: CommandInteraction,
+): Route | undefined {
+  const { commandName: name } = interaction;
+  if (interaction.isChatInputCommand()) {
+    const found = commands.get("slash", name);
+    const route = found && findRoute(found.definition, interaction.options.data);
+    if (!route) return undefined;
+    const { path, command } = route;
+    const read = () => ({ options: readOptions(command.options, interaction) });
+    return { name: path, module: found.module, handler: command, read };
+  }
+  if (interaction.isUserContextMenuCommand()) {
+    const found = commands.get("user", name);
+    const read = () => ({ target: interaction.targetUser });
+    return found && { name, module: found.module, handler: found.definition, read };
+  }
+  if (interaction.isMessageContextMenuCommand()) {
+    const found = commands.get("message", name);
+    const read = () => ({ target: interaction.targetMessage });
+    return found && { name, module: found.module, handler: found.definition, read };
+  }
+  return undefined;
+}
+
+async function componentRoute(
+  { components, state, logger }: GatewayApp,
+  interaction: MessageComponentInteraction | ModalSubmitInteraction,
+  key: string,
+): Promise<Route | undefined> {
+  const saved = await state.get(key);
+  if (!saved) return undefined;
+  let instance: ComponentInstance;
+  try {
+    instance = parseInstance(saved);
+  } catch (error) {
+    await state.delete(key);
+    logger("harmonia").error({ error, customId: interaction.customId }, "invalid component state");
+    return undefined;
+  }
+
+  const found = components.get(instance.definitionId);
+  const readInput = found && readerFor(found.definition, interaction);
+  const allowed = instance.shared || instance.ownerId === interaction.user.id;
+  if (!readInput || !allowed) return undefined;
+  const { definition, module } = found;
+  return {
+    name: definition.id,
+    module,
+    handler: definition,
+    async read() {
+      const input = await readInput();
+      try {
+        return { ...input, state: await parseComponentState(definition, instance.state) };
+      } catch (error) {
+        await state.delete(key);
+        throw error;
+      }
+    },
+    claim: async () => definition.consume !== "once" || (await state.take(key)) !== null,
+  };
+}
+
+async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
+  const found = app.commands.get("slash", interaction.commandName);
+  if (!found) return;
+  const route = findRoute(found.definition, interaction.options.data);
+  const focused = route?.options.find((option) => option.focused);
+  const { options, autocomplete } = route?.command ?? {};
+  const suggester = focused && findSuggester<Suggest>(focused.name, options, autocomplete);
+  if (!route || !suggester) return interaction.respond([]);
+
+  try {
+    const choices = await suggester({
+      interaction,
+      options: readPartialOptions(options, route.options),
+      value: String(focused.value),
+    });
+    await interaction.respond(choices.slice(0, 25));
+  } catch (error) {
+    const log = app.logger(found.module.name ?? route.path);
+    log.error({ error, interactionId: interaction.id }, "autocomplete failed");
+    if (!interaction.responded) await interaction.respond([]);
+  }
+}
+
+/** Runs a handler and sends its reply, or the reply of the first `onError` that has one. */
+async function answer(app: GatewayApp, interaction: RepliableInteraction, route: Route) {
+  const { name, module, handler } = route;
+  const log = app.logger(module.name ?? name);
+  log.debug({ interactionId: interaction.id, route: name }, "dispatching interaction");
+
+  let response: ComponentResponse;
+  try {
+    response = await run();
+  } catch (cause) {
+    const error = toError(cause);
+    for (const { onError } of [module, app])
+      if (onError && (await handles(error, () => onError({ error, interaction, module })))) return;
+    return fail(error, "unhandled interaction error");
+  }
+  await send(response, handler).catch((cause: unknown) =>
+    fail(toError(cause), "failed to send reply"),
+  );
+
+  async function run() {
+    if (handler.defer) await defer(interaction, handler);
+    const context = { ...actions(), ...(await route.read()), interaction };
+    try {
+      const guards = [...(module.guards ?? []), ...(handler.guards ?? [])];
+      const guarded = await runGuards(guards, context);
+      if (isGuardDenied(guarded)) return guarded.response;
+      if (route.claim && !(await route.claim())) return unavailable;
+      return await handler.run({ ...context, ...guarded.extension });
+    } catch (cause) {
+      const error = toError(cause);
+      const { onError } = handler;
+      if (onError && (await handles(error, () => onError({ ...context, error })))) return;
+      throw error;
+    }
+  }
+
+  /** Runs an `onError`. Returns whether it replied, by returning something or by itself. */
+  async function handles(error: Error, onError: () => Response) {
+    const { deferred, replied } = interaction;
+    try {
+      const response = await onError();
+      await send(response, { ephemeral: handler.ephemeral, update: false });
+      if (response !== undefined) return true;
+      return interaction.deferred !== deferred || interaction.replied !== replied;
+    } catch (cause) {
+      log.error({ error: cause, originalError: error }, "error boundary failed");
+      return false;
+    }
+  }
+
+  async function fail(error: Error, message: string) {
+    log.error({ error, interactionId: interaction.id }, message);
+    await reply(interaction, ephemeral("Something went wrong.")).catch((cause: unknown) => {
+      log.error({ error: cause, originalError: error }, "failed to send error response");
+    });
+  }
+
+  async function send(response: ComponentResponse, policy: ReplyPolicy) {
+    if (response === undefined) return;
+    if (isViewResponse(response))
+      await app.views.mount(response, gatewayMount(interaction, policy));
+    else if (!isModal(response)) await reply(interaction, response, policy);
+    else if (!("showModal" in interaction)) throw new Error("This interaction cannot open a modal");
+    else await interaction.showModal(response);
+  }
+
+  function actions() {
+    const ownerId = interaction.user.id;
+    const make: BoundMake = <Options extends object, Result>(
+      definition: ComponentMaker<Options, Result>,
+      ...[options]: OptionalArguments<NoInfer<Options>>
+    ) => definition.make({ ...(options as Options), ownerId });
+    const open: BoundOpen = <Options extends object, Result>(
+      definition: ComponentOpener<Options, Result>,
+      ...[options]: OptionalArguments<NoInfer<Options>>
+    ) => definition.open({ ...(options as Options), ownerId });
+    const mount: BoundMount = (view) => app.views.mount(view, gatewayMount(interaction, handler));
+    return { make, open, mount };
+  }
+}
+
+async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext) {
+  let extension = {};
+  for (const { callback } of guards) {
+    const result = await callback({ ...context, ...extension, allow, deny });
+    if (isGuardDenied(result)) return result;
+    extension = { ...extension, ...result.extension };
+  }
+  return allow(extension);
+}
+
+function isModal(
+  response: Exclude<ComponentResponse, void>,
+): response is APIModalInteractionResponseCallbackData {
+  return isObject(response) && "custom_id" in response;
+}

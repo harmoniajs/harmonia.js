@@ -25,6 +25,11 @@ interface Route extends CommandAvailability {
   readonly name: string;
 }
 
+/** An entry whose definition is for one kind of command. */
+type Of<Entry extends { definition: Route }, Kind> = Omit<Entry, "definition"> & {
+  definition: Entry["definition"] & { commandKind: Kind };
+};
+
 export class CommandRegistry<Entry extends { definition: Route }> {
   private readonly routes = new Map<string, Entry>();
 
@@ -36,8 +41,8 @@ export class CommandRegistry<Entry extends { definition: Route }> {
     this.routes.set(key, entry);
   }
 
-  get(kind: Route["commandKind"], name: string): Entry | undefined {
-    return this.routes.get(`${kind}:${name}`);
+  get<Kind extends Route["commandKind"]>(kind: Kind, name: string): Of<Entry, Kind> | undefined {
+    return this.routes.get(`${kind}:${name}`) as Of<Entry, Kind> | undefined;
   }
 
   serialize(

@@ -1,12 +1,9 @@
-import {
-  ApplicationCommandOptionType,
-  type APIApplicationCommandAutocompleteInteraction,
-  type APIApplicationCommandInteraction,
-  type APIApplicationCommandInteractionDataBasicOption,
-  type APIApplicationCommandInteractionDataOption,
-  type APIApplicationCommandOptionChoice,
-  type APIMessage,
-  type APIUser,
+import type {
+  APIApplicationCommandAutocompleteInteraction,
+  APIApplicationCommandInteraction,
+  APIApplicationCommandOptionChoice,
+  APIMessage,
+  APIUser,
 } from "discord-api-types/v10";
 import type { GuardCheck } from "./http-guards.js";
 import type { Handler, HandlerContext, HttpEnv } from "./http-handlers.js";
@@ -132,19 +129,10 @@ export interface UserCommand extends CommandDefinition<UserContext> {
 }
 
 /** A slash command or subcommand. Create one with {@link command}. */
-export interface SlashCommand extends Availability {
+export interface SlashCommand extends Partial<CommandDefinition<SlashContext>> {
   readonly commandKind: "slash";
   readonly name: string;
   readonly description: string;
-  readonly options?: HttpOptionMap;
-  readonly commands?: readonly SlashCommand[];
-  readonly groups?: readonly CommandGroup[];
-  /** Handles the command, unless it only holds subcommands. */
-  readonly run?: SlashHandler["run"];
-}
-
-/** A slash command or subcommand that can run. */
-interface SlashHandler extends CommandDefinition<SlashContext> {
   readonly options?: HttpOptionMap;
   readonly autocomplete?: Readonly<
     Record<
@@ -152,6 +140,8 @@ interface SlashHandler extends CommandDefinition<SlashContext> {
       (context: AutocompleteContext) => AutocompleteChoices | Promise<AutocompleteChoices>
     >
   >;
+  readonly commands?: readonly SlashCommand[];
+  readonly groups?: readonly CommandGroup[];
 }
 
 /** A group of subcommands. Create one with `command.group()`. */
@@ -252,36 +242,3 @@ export const command: CommandFactory = Object.assign(
   },
   { group: (config: CommandGroup) => config },
 );
-
-type SentOption = APIApplicationCommandInteractionDataOption;
-type BasicOption = APIApplicationCommandInteractionDataBasicOption;
-
-/** The slash command or subcommand that an interaction is for. */
-export interface SlashRoute {
-  /** Its full name, such as `config roles add`. */
-  readonly path: string;
-  readonly handler: SlashHandler;
-  /** The options sent to it. */
-  readonly options: readonly BasicOption[];
-}
-
-type Branch = Partial<Pick<SlashCommand, "commands" | "groups" | "run">> & { name: string };
-
-/** Follows the subcommands in an interaction to the one that handles it. */
-export function findRoute(
-  command: Branch,
-  sent: readonly SentOption[] = [],
-  path = command.name,
-): SlashRoute | undefined {
-  const [first] = sent;
-  if (first?.type === ApplicationCommandOptionType.SubcommandGroup) return follow(command.groups);
-  if (first?.type === ApplicationCommandOptionType.Subcommand) return follow(command.commands);
-  if (!command.run) return undefined;
-  return { path, handler: command as SlashHandler, options: sent as readonly BasicOption[] };
-
-  function follow(children: readonly Branch[] = []) {
-    const child = children.find(({ name }) => name === first?.name);
-    const options = first && "options" in first ? first.options : [];
-    return child && findRoute(child, options, `${path} ${child.name}`);
-  }
-}
