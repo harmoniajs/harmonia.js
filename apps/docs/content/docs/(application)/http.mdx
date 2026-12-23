@@ -196,7 +196,7 @@ export default createHandler({
 });
 ```
 
-Every error is printed, even if an `onError` replied. Pass a [`logger`](../application#logging) to send them somewhere else.
+Every error is printed as soon as it happens, before any `onError` runs. Pass a [`logger`](../application#logging) to send them somewhere else.
 
 ## Type `env`
 

@@ -84,7 +84,7 @@ export {
   type HttpReply,
   type HttpResult,
 } from "./http-replies.js";
-export type { Logger, LoggerFactory } from "./logger.js";
+export type { ErrorLog, Logger, LoggerFactory } from "./logger.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 
 /** What a module's or app's `onError` receives. */
