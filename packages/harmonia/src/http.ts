@@ -156,8 +156,14 @@ export interface HttpExecutionContext {
 
 /** What {@link createHandler} returns. */
 export interface HttpHandler {
-  /** Checks a request's signature and answers it. */
-  fetch(request: Request, env: HttpEnv, ctx: HttpExecutionContext): Promise<Response>;
+  /**
+   * Checks a request's signature and answers it.
+   *
+   * @param request - Discord's request, with an unread body.
+   * @param env - The Worker's `env`. Leave it out on your own server.
+   * @param ctx - The Worker's context. Leave it out on your own server.
+   */
+  fetch(request: Request, env?: HttpEnv, ctx?: HttpExecutionContext): Promise<Response>;
   /** Converts the commands to Discord's format. `deployCommands()` calls this. */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[];
   /** Reaches durable views outside an interaction, such as from a queue. */
@@ -283,7 +289,7 @@ export function createHandler(config: HttpConfig): HttpHandler {
   const views = createHttpViews(config, app.views);
 
   return {
-    async fetch(request, env, ctx) {
+    async fetch(request, env = {} as HttpEnv, ctx) {
       if (request.method !== "POST")
         return new Response(null, { status: 405, headers: { Allow: "POST" } });
       const key = isPrimitive(config.publicKey, "string")
@@ -297,7 +303,8 @@ export function createHandler(config: HttpConfig): HttpHandler {
       if (interaction.type === InteractionType.Ping)
         return Response.json({ type: InteractionResponseType.Pong });
       const responder = createResponder(interaction, config.fetch ?? fetch);
-      ctx.waitUntil(dispatch(app, views, interaction, env, responder));
+      const task = dispatch(app, views, interaction, env, responder);
+      ctx?.waitUntil(task);
       return responder.response;
     },
     commandData: () => app.commands.serialize(({ command }) => serialize(command)),

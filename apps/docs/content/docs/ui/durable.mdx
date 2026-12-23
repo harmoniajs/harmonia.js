@@ -121,7 +121,7 @@ const app = createHandler({
   modules: [counter],
 });
 
-Bun.serve({ fetch: (request) => app.fetch(request, {}, { waitUntil() {} }) });
+Bun.serve({ fetch: (request) => app.fetch(request) });
 ```
 
 Every request has to reach the same process.

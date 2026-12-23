@@ -67,6 +67,13 @@ test("verifies the raw signed body before parsing or answering PING", async () =
   expect(await (await send(ping)).json()).toEqual({ type: 1 });
 });
 
+test("answers on your own server without a Worker's env and context", async () => {
+  const greet = slashCommand({ name: "greet", description: "Greet", run: () => "Hello!" });
+  const app = createHandler({ publicKey, commands: [greet] });
+  const response = await app.fetch(await command({ type: 1, name: "greet" }));
+  expect(await response.json()).toMatchObject({ type: 4, data: { content: "Hello!" } });
+});
+
 test("acknowledges privately before inference and edits the original without changing visibility", async () => {
   const inference = Promise.withResolvers<string>();
   const tasks: Promise<void>[] = [];
