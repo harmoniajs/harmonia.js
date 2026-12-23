@@ -35,6 +35,6 @@ The rest depends on the handler:
 
 A command's or component's `onError` gets the same object as its `run`, plus `error`. Values from guards aren't there, because the guard might be what failed.
 
-The `onError` of a module or app only gets `error`, `interaction` and `module`.
+The `onError` of a module or app only gets `error`, `interaction` and `module`, and `env` over HTTP.
 
 `error` is always an `Error`. If something else was thrown, it's in `error.cause`.

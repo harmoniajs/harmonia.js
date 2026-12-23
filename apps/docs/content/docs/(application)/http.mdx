@@ -175,7 +175,7 @@ const hasShortAudio = hasAudio.and(({ audio }) =>
 
 ## Errors
 
-If something throws, the user sees "The command could not be completed." Set `onError` on a command or component to reply with something better:
+If something throws, the user sees "The command could not be completed." Set `onError` to reply with something better:
 
 ```ts
 const transcribe = messageCommand({
@@ -186,7 +186,17 @@ const transcribe = messageCommand({
 });
 ```
 
-To log errors, set `onError` on the handler. It gets `{ error, command, interactionId }` and can't change the reply.
+Modules and `createHandler()` take an `onError` too, for errors that nothing more specific replied to. They're tried in the [same order](../responses#errors) as on the Gateway:
+
+```ts
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  commands: [transcribe],
+  onError: () => ephemeral("Something broke on our side. Try again in a minute."),
+});
+```
+
+Every error is printed as soon as it happens, before any `onError` runs. Pass a [`logger`](../application#logging) to send them somewhere else.
 
 ## Type `env`
 

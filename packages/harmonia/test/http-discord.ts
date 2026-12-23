@@ -1,5 +1,6 @@
 import { ComponentType, InteractionType } from "discord-api-types/v10";
 import { createHandler, type HttpConfig, type HttpEnv } from "../src/http.js";
+import { errorLog } from "./error-log.js";
 import { submitted, type Submission } from "./modal-submission.js";
 
 const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
@@ -62,6 +63,7 @@ interface ClickOptions {
 /** Sends signed interactions to a new handler each time, like a serverless host. */
 export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env = {} as HttpEnv) {
   const calls: Call[] = [];
+  const { logged, logger } = errorLog();
   const failure = { status: 200 };
   const message = { id: "message", channel_id: "channel" };
 
@@ -86,7 +88,7 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
     });
     return Response.json(message, { status: failure.status });
   }
-  const create = () => createHandler({ ...config, publicKey, fetch });
+  const create = () => createHandler({ logger, ...config, publicKey, fetch });
   const resident = create();
 
   async function send(interaction: Payload, app = create()): Promise<Sent> {
@@ -103,6 +105,7 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
   return {
     app: resident,
     calls,
+    logged,
     failure,
     send,
     command: (name: string, app?: typeof resident, user = "owner") =>

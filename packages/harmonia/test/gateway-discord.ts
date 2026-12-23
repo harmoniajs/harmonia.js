@@ -6,11 +6,11 @@ import {
   messageCommand,
   userCommand,
   type AnyGuard,
-  type ErrorLog,
   type HarmoniaConfig,
   type HarmoniaModule,
 } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
+import { errorLog } from "./error-log.js";
 import { submitted, type Submission } from "./modal-submission.js";
 
 interface Call {
@@ -65,15 +65,10 @@ export async function gatewayDiscord(
     Partial<Pick<HarmoniaConfig, "state" | "logger">>,
 ) {
   const calls: Call[] = [];
-  const logged: ErrorLog[] = [];
+  const { logged, logger } = errorLog();
   const app = new Harmonia({
     state: createMemoryStore(),
-    logger: () => ({
-      debug() {},
-      info() {},
-      warn() {},
-      error: (data) => logged.push(data),
-    }),
+    logger,
     ...config,
   });
   const client = new Client({

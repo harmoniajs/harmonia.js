@@ -61,11 +61,7 @@ test("users, roles, channels and files arrive as Discord's payloads", async () =
       return [from.username, team.name, where.name, notified, file.filename].join(", ");
     },
   });
-  const errors: string[] = [];
-  const bot = httpDiscord({
-    commands: [share],
-    onError: ({ error }) => errors.push(error.message),
-  });
+  const bot = httpDiscord({ commands: [share] });
   const options = [
     { type: User, name: "from", value: "1" },
     { type: Role, name: "team", value: "2" },
@@ -82,7 +78,7 @@ test("users, roles, channels and files arrive as Discord's payloads", async () =
 
   expect(await run(bot, "share", options, resolved)).toBe("ada, Design, general, Design, plan.pdf");
   await run(bot, "share", options, { ...resolved, roles: {} });
-  expect(errors).toEqual(["Discord did not resolve team 2"]);
+  expect(bot.logged).toMatchObject([{ error: { message: "Discord did not resolve team 2" } }]);
 });
 
 const add = command({
@@ -128,7 +124,6 @@ test("each subcommand has its own options, guards and suggestions", async () => 
 });
 
 test("a subcommand that isn't in the app is unavailable, and errors name the full command", async () => {
-  const errors: string[] = [];
   const broken = command({
     name: "sync",
     description: "Sync the notes",
@@ -138,12 +133,11 @@ test("a subcommand that isn't in the app is unavailable, and errors name the ful
   });
   const bot = httpDiscord({
     commands: [command({ name: "notes", description: "Notes", commands: [broken] })],
-    onError: ({ command, error }) => errors.push(`${command}: ${error.message}`),
   });
 
   expect(await run(bot, "notes", [{ type: Subcommand, name: "gone" }])).toContain("unavailable");
   await run(bot, "notes", [{ type: Subcommand, name: "sync" }]);
-  expect(errors).toEqual(["notes sync: Offline"]);
+  expect(bot.logged).toMatchObject([{ handler: "notes sync", error: { message: "Offline" } }]);
 });
 
 test("suggestions get what was typed as text, and the other options as their own types", async () => {
@@ -175,7 +169,6 @@ test("suggestions get what was typed as text, and the other options as their own
 });
 
 test("a failed suggestion is reported and shows nothing", async () => {
-  const errors: string[] = [];
   const search = command({
     name: "search",
     description: "Search the docs",
@@ -187,10 +180,7 @@ test("a failed suggestion is reported and shows nothing", async () => {
     },
     run: () => "Found it",
   });
-  const bot = httpDiscord({
-    commands: [search],
-    onError: ({ command, error }) => errors.push(`${command}: ${error.message}`),
-  });
+  const bot = httpDiscord({ commands: [search] });
 
   expect(
     await type(bot, "search", [{ type: Text, name: "query", value: "g", focused: true }]),
@@ -198,7 +188,7 @@ test("a failed suggestion is reported and shows nothing", async () => {
   expect(
     await type(bot, "search", [{ type: Text, name: "tag", value: "g", focused: true }]),
   ).toEqual([]);
-  expect(errors).toEqual(["search: Index offline"]);
+  expect(bot.logged).toMatchObject([{ handler: "search", error: { message: "Index offline" } }]);
 });
 
 test("publishes the same command as the Gateway", () => {

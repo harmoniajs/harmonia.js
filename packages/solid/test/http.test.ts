@@ -16,19 +16,17 @@ function controls(data: ViewMessage): string[] {
 
 function setup(run: (context: SlashContext) => any, config: Partial<HttpConfig>) {
   const store = createMemoryStore();
-  const errors: string[] = [];
   const bot = httpDiscord({
     state: store,
-    onError: ({ error }) => errors.push(error.message),
     commands: [command({ name: "open", description: "Open", run })],
     ...config,
   });
-  return { store, errors, bot };
+  return { store, bot };
 }
 
 test("a durable view answers clicks from handlers that never saw it", async () => {
   const definition = counter();
-  const { bot, store, errors } = setup(() => definition(initial), { views: [definition] });
+  const { bot, store } = setup(() => definition(initial), { views: [definition] });
   const opened = await bot.command("open");
   expect(opened).toMatchObject({ type: 4, data: { flags: 32768 } });
   expect(bot.calls).toMatchObject([{ method: "GET", path: "/messages/@original" }]);
@@ -50,7 +48,7 @@ test("a durable view answers clicks from handlers that never saw it", async () =
   const saved = JSON.parse((await store.get(storeKey(increment!.split(":")[1]!)))!);
   expect(saved.state.count).toBe(1);
   expect(JSON.stringify(saved)).not.toContain("token");
-  expect(errors).toEqual([]);
+  expect(bot.logged).toEqual([]);
 });
 
 test("updates and expires views from other code with the bot token", async () => {
@@ -94,7 +92,7 @@ test("live views need a resident handler, which keeps them between requests", as
   const run = () => slowCounter(Promise.resolve());
   const serverless = setup(run, {});
   await serverless.bot.command("open");
-  expect(serverless.errors[0]).toContain("resident: true");
+  expect(serverless.bot.logged[0]?.error.message).toContain("resident: true");
 
   const { bot } = setup(run, { resident: true });
   const opened = await bot.command("open", bot.app);
@@ -134,7 +132,7 @@ test("uploads a view's files, and keeps a private view private", async () => {
 
 test("replies with an error when the first save fails", async () => {
   const definition = counter();
-  const { bot, errors } = setup(() => definition(initial), {
+  const { bot } = setup(() => definition(initial), {
     views: [definition],
     state: {
       ...createMemoryStore(),
@@ -148,15 +146,17 @@ test("replies with an error when the first save fails", async () => {
     type: 4,
     content: "The command could not be completed.",
   });
-  expect(errors).toEqual(["Store unavailable"]);
+  expect(bot.logged).toMatchObject([{ error: { message: "Store unavailable" } }]);
 });
 
 test("a view works even if Discord never confirms its message", async () => {
   const definition = counter();
-  const { bot, errors } = setup(() => definition(initial), { views: [definition] });
+  const { bot } = setup(() => definition(initial), { views: [definition] });
   bot.failure.status = 500;
   const opened = await bot.command("open");
-  expect(errors).toEqual(["Discord reply lookup failed (500)"]);
+  expect(bot.logged).toMatchObject([
+    { error: { message: "Discord reply lookup failed (500)" }, interactionId: "123" },
+  ]);
   const { data } = await bot.click(controls(opened.data)[0]!);
   expect(JSON.stringify(data)).toContain("**Counter:** 1 / 2");
 });

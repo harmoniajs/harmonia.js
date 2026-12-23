@@ -8,7 +8,7 @@ import type {
 import type { OptionalArguments } from "./components.js";
 import type { GuardCheck, GuardExtensions } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
-import type { EphemeralReply, HttpReply, HttpResult } from "./http-replies.js";
+import type { HttpResult } from "./http-replies.js";
 import type { BoundMount } from "./integrations.js";
 
 /**
@@ -103,9 +103,7 @@ export interface Handler<
    *
    * @param context - The handler's context and the `error`. If something else was thrown, it's in
    * `error.cause`.
-   * @returns The reply.
+   * @returns The reply. If it returns nothing, the module's `onError` runs.
    */
-  onError?(
-    context: Context & { error: Error },
-  ): HttpReply | EphemeralReply | Promise<HttpReply | EphemeralReply>;
+  onError?(context: Context & { error: Error }): HttpResult | void | Promise<HttpResult | void>;
 }

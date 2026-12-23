@@ -19,11 +19,12 @@ import {
   type ViewMount,
   type ViewTarget,
 } from "../integrations.js";
+import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
-import { reportTo, storeFor } from "./http-config.js";
+import { storeFor } from "./http-config.js";
 import { edited, encode, outgoing } from "./discord-request.js";
 import type { ReplyPolicy, Responder } from "./http-responder.js";
-import { isPrimitive } from "./values.js";
+import { isPrimitive, toError } from "./values.js";
 
 type Interaction =
   | APIApplicationCommandInteraction
@@ -33,13 +34,15 @@ type Interaction =
 interface Scope {
   env: HttpEnv;
   state(): StateStore;
-  report(cause: unknown): void;
+  /** Goes with every error in the log. */
+  about: object;
 }
 
 /** Runs integrations for one request, or for the handler's lifetime when it is resident. */
 export function createHttpViews(
   config: HttpConfig,
   definitions: ReadonlyMap<string, ViewDefinition>,
+  logger: LoggerFactory,
 ) {
   const { resident = false, schedule } = config;
   if (resident && config.state instanceof Function)
@@ -48,8 +51,10 @@ export function createHttpViews(
   const integrations = new Set(views.map((view) => view.integration));
   const shared = new Map<Integration, IntegrationRuntime>();
 
-  function open({ env, state, report }: Scope) {
+  function open({ env, state, about }: Scope) {
     const runtimes = resident ? shared : new Map<Integration, IntegrationRuntime>();
+    // A resident view outlives the request that loaded it.
+    const source = resident ? undefined : about;
 
     function runtime(integration: Integration): IntegrationRuntime {
       const existing = runtimes.get(integration);
@@ -60,7 +65,8 @@ export function createHttpViews(
         resident,
         edit: (target, message) => editMessage(config, env, target, message),
         schedule: schedule && (async (id, deadline) => schedule(id, deadline, env)),
-        report: resident ? (cause) => reportTo(config, cause, integration.name) : report,
+        report: (cause) =>
+          logger(integration.name).error({ error: toError(cause), ...source }, "view failed"),
       });
       runtimes.set(integration, created);
       return created;
@@ -78,10 +84,8 @@ export function createHttpViews(
     };
   }
 
-  function background(env: HttpEnv, name: string) {
-    const report = (cause: unknown) => reportTo(config, cause, name);
-    return open({ env, state: storeFor(config, env), report });
-  }
+  const background = (env: HttpEnv, id: string) =>
+    open({ env, state: storeFor(config, env), about: { view: id } });
 
   return {
     open,
@@ -94,7 +98,7 @@ export function createHttpViews(
     ) {
       if (definitions.get(definition.id) !== definition)
         throw new Error(`Register ${definition.id} in \`views\` before using it`);
-      const scope = background(env, definition.id);
+      const scope = background(env, id);
       try {
         const handle = await scope.runtime(definition.integration).get(definition, id);
         if (handle) await run(handle as ViewHandle<Definition>);

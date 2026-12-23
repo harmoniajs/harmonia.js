@@ -112,19 +112,17 @@ test("a control can update its message, reply privately or finish silently", asy
     throw new Error("private detail");
   }
   const broken = button({ id: "broken", ...settings, defer: true, run: fail });
-  const errors: string[] = [];
   const create = async (kind: Kind, from: typeof now) => {
     const bot = httpDiscord({
       state: createMemoryStore(),
       components: [now, later, broken],
-      onError: ({ command, error }) => errors.push(`${command}: ${error.message}`),
       commands: [
         reply(async ({ make }) => ({
           components: [ui.row(await make(from, { label: "Go", state: kind }))],
         })),
       ],
     });
-    return { answer: await bot.click(await control(bot)), calls: bot.calls };
+    return { answer: await bot.click(await control(bot)), calls: bot.calls, logged: bot.logged };
   };
   expect((await create("text", now)).answer).toMatchObject({ type: 7, data: { content: "Saved" } });
   expect((await create("components", now)).answer.data).toMatchObject({
@@ -153,7 +151,9 @@ test("a control can update its message, reply privately or finish silently", asy
       body: { content: "The action could not be completed.", flags: 64 },
     },
   ]);
-  expect(errors).toEqual(["broken: private detail"]);
+  expect(failed.logged).toMatchObject([
+    { handler: "broken", error: { message: "private detail" } },
+  ]);
 });
 
 test("selects validate or resolve their values in order", async () => {
@@ -167,11 +167,9 @@ test("selects validate or resolve their values in order", async () => {
   const role = roleSelect({ id: "role", run });
   const channel = channelSelect({ id: "channel", channelTypes: [0], run });
   const either = mentionableSelect({ id: "either", run });
-  const errors: string[] = [];
   const bot = httpDiscord({
     state: createMemoryStore(),
     components: [color, user, role, channel, either],
-    onError: ({ command }) => errors.push(command),
     commands: [
       reply(async ({ make }) => ({
         components: [
@@ -211,7 +209,7 @@ test("selects validate or resolve their values in order", async () => {
   ]);
   const forged = await bot.click(ids[0], { type: 3, values: ["green"] });
   expect(forged.data).toMatchObject({ content: "The action could not be completed.", flags: 64 });
-  expect(errors).toEqual(["color"]);
+  expect(bot.logged).toMatchObject([{ handler: "color" }]);
 });
 
 test("a modal opens from a command and receives its fields and state", async () => {
@@ -229,7 +227,6 @@ test("a modal opens from a command and receives its fields and state", async () 
   const bot = httpDiscord({
     state: createMemoryStore(),
     components: [feedback, simple],
-    onError() {},
     commands: [
       reply(({ open }) => open(feedback, { state: { topic: "Docs" } })),
       command({ name: "simple", description: "Simple", run: ({ open }) => open(simple) }),
@@ -308,15 +305,13 @@ test("explains missing stores, duplicate definitions and unregistered controls",
   expect(setup({ components: [press] })).toThrow("Set `state`");
   expect(setup({ state: createMemoryStore(), components: [press, press] })).toThrow("Duplicate");
   expect(setup({ state: () => createMemoryStore(), resident: true })).toThrow("needs a store");
-  const errors: string[] = [];
   const bot = httpDiscord({
-    onError: ({ error }) => errors.push(error.message),
     commands: [
       reply(async ({ make }) => ({ components: [ui.row(await make(press, { label: "Press" }))] })),
     ],
   });
   await bot.command("run");
-  expect(errors[0]).toContain("Register press");
+  expect(bot.logged[0]?.error.message).toContain("Register press");
 });
 
 test("opens the store once per request, and only when something needs it", async () => {

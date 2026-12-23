@@ -85,5 +85,5 @@ export default createHandler({
   state: createMemoryStore(),
   modules: [module],
   commands: [transcribe],
-  onError: ({ command, error }) => console.error(command, error.stack),
+  onError: ({ module, error }) => ephemeral(`${module?.name ?? "app"}: ${error.message}`),
 });
