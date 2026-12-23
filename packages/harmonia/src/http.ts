@@ -16,6 +16,7 @@ import type {
 import type { HttpComponent } from "./http-components.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { HandlerContext, HttpEnv } from "./http-handlers.js";
+import type { HttpResult } from "./http-replies.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry, type CommandAvailability } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
@@ -25,6 +26,7 @@ import { createResponder } from "./internal/http-responder.js";
 import { createHttpViews } from "./internal/http-views.js";
 import { serializeSlash } from "./internal/serialize-command.js";
 import { isPrimitive } from "./internal/values.js";
+import { createLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { StateStore } from "./store.js";
 
 export {
@@ -82,10 +84,33 @@ export {
   type HttpReply,
   type HttpResult,
 } from "./http-replies.js";
+export type { Logger, LoggerFactory } from "./logger.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
+
+/** What a module's or app's `onError` receives. */
+export interface HttpErrorContext {
+  /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
+  error: Error;
+  /** The `env` passed to `fetch`. */
+  env: HttpEnv;
+  /** Discord's interaction payload. */
+  interaction: HandlerContext["interaction"];
+  /**
+   * The module that has the command or component. Missing if that was passed to `createHandler()`
+   * directly, or if its saved data couldn't be loaded.
+   */
+  module?: HttpModule;
+}
+
+/** Returns the reply for an error. If it returns nothing, the next handler runs. */
+export type HttpErrorHandler = (
+  context: HttpErrorContext,
+) => HttpResult | void | Promise<HttpResult | void>;
 
 /** Commands, components and views that belong together. */
 export interface HttpModule {
+  /** The name in log messages. It doesn't change command names or component IDs. */
+  readonly name?: string;
   /** Commands to register. */
   readonly commands?: readonly HttpCommand[];
   /** Buttons, select menus and modals to register. */
@@ -94,12 +119,14 @@ export interface HttpModule {
   readonly views?: readonly ViewDefinition[];
   /** Checks that run before the guards of every command and component in the module. */
   readonly guards?: readonly GuardCheck<HandlerContext>[];
+  /** Handles errors that a command's or component's own `onError` doesn't. */
+  readonly onError?: HttpErrorHandler;
 }
 
 /**
  * Groups commands, components and views.
  *
- * @param module - The definitions, plus guards that apply to all of them.
+ * @param module - The definitions, plus guards and an error handler that apply to all of them.
  * @returns The module, for the handler's `modules`.
  */
 export function defineModule<const Module extends HttpModule>(module: Module): Module {
@@ -110,7 +137,7 @@ export function defineModule<const Module extends HttpModule>(module: Module): M
  * Options for {@link createHandler}. `install` and `contexts` are defaults for every command, and
  * `guards` run before everything.
  */
-export interface HttpConfig extends Availability, HttpModule {
+export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   /** The app's public key from the developer portal, or a function that reads it from `env`. */
   readonly publicKey: string | ((env: HttpEnv) => string);
   /** Groups of commands, components and views. */
@@ -138,12 +165,13 @@ export interface HttpConfig extends Availability, HttpModule {
    */
   readonly schedule?: (id: string, deadline: number, env: HttpEnv) => void | Promise<void>;
   /**
-   * Receives every error, such as to log it. It can't change the reply.
+   * Creates the loggers.
    *
-   * @param event - The `error`, the `command` name or component ID, and the `interactionId` if
-   * there was one.
+   * @defaultValue Prints errors to the console.
    */
-  readonly onError?: (event: { error: Error; interactionId?: string; command: string }) => void;
+  readonly logger?: LoggerFactory;
+  /** Handles errors that no command, component or module handled. */
+  readonly onError?: HttpErrorHandler;
   /** Replaces the global `fetch` for calls to Discord. */
   readonly fetch?: Send;
 }
@@ -238,34 +266,30 @@ function serialize(command: HttpCommand): RESTPostAPIApplicationCommandsJSONBody
 }
 
 function register(config: HttpConfig): HttpApp {
+  const { guards: appGuards = [], modules = [] } = config;
   const commands: HttpApp["commands"] = new CommandRegistry();
   const components = new Map<string, RegisteredComponent>();
   const views = new Map<string, ViewDefinition>();
-  for (const module of [config, ...(config.modules ?? [])]) {
-    const guards = module === config ? config.guards : both(config.guards, module.guards);
-    for (const command of module.commands ?? []) {
+  for (const module of [undefined, ...modules]) {
+    const source = module ?? config;
+    const registration = { module, guards: [...appGuards, ...(module?.guards ?? [])] };
+    for (const command of source.commands ?? []) {
       const { commandKind, name } = command;
-      const definition = { commandKind, name, command, guards, ...availability(command, config) };
-      commands.add({ definition });
+      const where = availability(command, config);
+      commands.add({ definition: { commandKind, name, command, ...registration, ...where } });
     }
-    for (const definition of module.components ?? []) {
+    for (const definition of source.components ?? []) {
       if (components.has(definition.id)) throw new Error(`Duplicate component: ${definition.id}`);
-      components.set(definition.id, { definition, guards });
+      components.set(definition.id, { definition, ...registration });
     }
-    for (const view of module.views ?? []) {
+    for (const view of source.views ?? []) {
       if (views.has(view.id)) throw new Error(`Duplicate view: ${view.id}`);
       views.set(view.id, view);
     }
   }
   if (!config.state && (components.size || views.size || config.resident))
     throw new Error("Set `state` in createHandler to use components and views");
-  return { config, commands, components, views };
-}
-
-type Checks = HttpModule["guards"];
-
-function both(first: Checks = [], second: Checks = []) {
-  return [...first, ...second];
+  return { config, commands, components, views, logger: createLoggerFactory(config.logger) };
 }
 
 /**
@@ -286,7 +310,7 @@ function both(first: Checks = [], second: Checks = []) {
  */
 export function createHandler(config: HttpConfig): HttpHandler {
   const app = register(config);
-  const views = createHttpViews(config, app.views);
+  const views = createHttpViews(config, app.views, app.logger);
 
   return {
     async fetch(request, env = {} as HttpEnv, ctx) {

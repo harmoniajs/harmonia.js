@@ -46,7 +46,8 @@ The [HTTP versions](../http) of everything above except `Harmonia` and `Guard`, 
 | `modules`             | Modules to register. `commands`, `components`, `views` and `guards` can also go here directly.       |
 | `state`               | The [store](../stores), or a function that creates it from `env`. Required for components and views. |
 | `install`, `contexts` | Defaults for where commands show up. Commands can set their own.                                     |
-| `onError`             | Receives every error, for logging.                                                                   |
+| `onError`             | Handles errors that no command, component or module did. See [Errors](../responses#errors).          |
+| `logger`              | Replaces the default logger, which prints errors. See [Logging](../application#logging).             |
 | `token`               | The bot token, for [updating views from other code](../ui/durable#on-workers).                       |
 | `schedule`            | Sets an alarm to [end idle views](../stores/durable-objects#expire-idle-views) on time.              |
 | `resident`            | Allows [live views](../ui/durable#live-views-over-http) on a server that keeps running.              |
