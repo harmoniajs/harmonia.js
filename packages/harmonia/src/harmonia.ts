@@ -35,7 +35,7 @@ export interface HarmoniaConfig {
   /**
    * Creates the loggers.
    *
-   * @defaultValue Prints one line per error to the console, without the error itself.
+   * @defaultValue Prints errors to the console.
    */
   logger?: LoggerFactory;
   /** Handles errors that no command, component or module handled. */

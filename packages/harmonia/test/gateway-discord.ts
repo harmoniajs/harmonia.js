@@ -60,19 +60,20 @@ const message = (id: string, content = "") => ({
 
 /** Attaches an app to a real Discord.js client whose requests are recorded instead of sent. */
 export async function gatewayDiscord(
-  config: Pick<HarmoniaConfig, "modules" | "onError"> & Partial<Pick<HarmoniaConfig, "state">>,
+  config: Pick<HarmoniaConfig, "modules" | "onError"> &
+    Partial<Pick<HarmoniaConfig, "state" | "logger">>,
 ) {
   const calls: Call[] = [];
   const logged: { error: Error; originalError?: Error }[] = [];
   const app = new Harmonia({
     state: createMemoryStore(),
-    ...config,
     logger: () => ({
       debug() {},
       info() {},
       warn() {},
       error: (data) => logged.push(data as (typeof logged)[number]),
     }),
+    ...config,
   });
   const client = new Client({
     intents: [],

@@ -21,7 +21,7 @@ export const defaultLoggerFactory: LoggerFactory = (name) => ({
   debug() {},
   info() {},
   warn() {},
-  error(_data, message) {
-    console.error(`[${name}] ${message ?? "Interaction failed"}`);
+  error(data, message) {
+    console.error(`[${name}] ${message ?? "Interaction failed"}`, data);
   },
 });
