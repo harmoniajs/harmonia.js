@@ -10,6 +10,7 @@ import {
   guard,
   messageCommand,
   modal,
+  option,
 } from "harmonia.js/http";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import * as ui from "harmonia.js/ui";
@@ -67,10 +68,12 @@ const rename = button({
 const settings = command({
   name: "settings",
   description: "Change your settings",
-  options: [{ type: 3, name: "section", description: "Section" }],
+  options: { section: option.string("Section").default("General") },
   autocomplete: { section: ({ value }) => [{ name: `Search for ${value}`, value: "search" }] },
-  async run({ make }) {
-    return { components: [ui.row(await make(rename, { label: "Rename", shared: true }))] };
+  async run({ make, options }) {
+    const section: string = options.section;
+    const button = await make(rename, { label: "Rename", shared: true });
+    return { content: section, components: [ui.row(button)] };
   },
 });
 

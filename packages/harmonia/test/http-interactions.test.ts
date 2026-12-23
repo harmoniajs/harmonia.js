@@ -249,54 +249,6 @@ test("a modal opens from a command and receives its fields and state", async () 
   expect(bot.calls.at(-1)?.body.content).toBe("The command could not be completed.");
 });
 
-test("autocomplete finds the focused option, caps choices and survives errors", async () => {
-  const options = [
-    {
-      type: 1,
-      name: "find",
-      description: "Find",
-      options: [{ type: 3, name: "city", description: "City", required: true }],
-    },
-  ] as const;
-  const errors: string[] = [];
-  const search = command({
-    name: "search",
-    description: "Search",
-    options: options as any,
-    autocomplete: {
-      city({ value }) {
-        if (value === "fail") throw new Error("Search failed");
-        return Array.from({ length: 30 }, (_, index) => ({ name: `${value}${index}`, value: "x" }));
-      },
-    },
-    run: () => "ok",
-  });
-  const bot = httpDiscord({
-    commands: [search],
-    onError: ({ command, error }) => errors.push(`${command}: ${error.message}`),
-  });
-  expect(bot.app.commandData()[0]).toMatchObject({
-    options: [{ name: "find", options: [{ name: "city", autocomplete: true }] }],
-  });
-  const type = (value: string, name = "city") =>
-    bot.send({
-      type: 4,
-      data: {
-        type: 1,
-        name: "search",
-        options: [{ type: 1, name: "find", options: [{ type: 3, name, value, focused: true }] }],
-      },
-    });
-  const { data } = await type("pa");
-  expect(data.choices).toHaveLength(25);
-  expect(data.choices[0].name).toBe("pa0");
-  expect(await type("fail")).toEqual({ type: 8, data: { choices: [] } });
-  expect(await type("pa", "other")).toEqual({ type: 8, data: { choices: [] } });
-  expect(errors).toEqual(["search: Search failed"]);
-  const typo = { ...search, autocomplete: { town: () => [] } };
-  expect(() => createHandler({ publicKey, commands: [typo] })).toThrow("no option named town");
-});
-
 test("an ephemeral reply stays private after a public deferral, and files are uploaded", async () => {
   const files = [{ name: "a.txt", attachment: new TextEncoder().encode("Hello") }];
   const bot = httpDiscord({

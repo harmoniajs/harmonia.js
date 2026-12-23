@@ -71,12 +71,13 @@ Discord also has to know about your commands. The [quickstart](https://github.co
 `harmonia.js/http` answers interactions without a Gateway connection:
 
 ```ts
-import { command, createHandler } from "harmonia.js/http";
+import { command, createHandler, option } from "harmonia.js/http";
 
 const roll = command({
   name: "roll",
   description: "Roll a die",
-  run: () => `You rolled ${1 + Math.floor(Math.random() * 6)}.`,
+  options: { sides: option.integer("How many sides", { minValue: 2 }).default(6) },
+  run: ({ options }) => `You rolled ${1 + Math.floor(Math.random() * options.sides)}.`,
 });
 
 export default createHandler({

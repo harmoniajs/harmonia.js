@@ -24,7 +24,7 @@ import {
 import {
   type AnyCommandDefinition,
   type AutocompleteChoice,
-  type AutocompleteOptionValues,
+  type AutocompleteContext,
   type CommandResponse,
   type ContextCommandDefinition,
   type InteractionTarget,
@@ -33,7 +33,8 @@ import {
   serializeCommand,
 } from "./commands.js";
 import { CommandRegistry } from "./internal/command-registry.js";
-import type { OptionValues } from "./options.js";
+import { findSuggester, readPartialOptions } from "./internal/autocomplete.js";
+import { readOptions } from "./option-descriptor.js";
 import {
   type AnyComponentDefinition,
   type BoundMake,
@@ -120,14 +121,8 @@ interface RunnableComponentDefinition<
   readonly onError?: ComponentErrorHandler<Schema, ComponentInteraction, Extra>;
 }
 
-interface RuntimeAutocompleteContext {
-  interaction: AutocompleteInteraction;
-  options: AutocompleteOptionValues<OptionMap>;
-  value: string | number;
-}
-
 type RuntimeAutocompleteHandler = (
-  context: RuntimeAutocompleteContext,
+  context: AutocompleteContext<OptionMap>,
 ) => readonly AutocompleteChoice[] | Promise<readonly AutocompleteChoice[]>;
 
 /** Options for {@link Harmonia}. */
@@ -348,7 +343,7 @@ export class Harmonia {
 
     let options;
     try {
-      options = extractCommandOptions(route, interaction);
+      options = readOptions(route.options, interaction);
     } catch (cause) {
       await this.handleError(cause, interaction, module, log);
       return;
@@ -468,15 +463,17 @@ export class Harmonia {
     if (!registered || registered.definition.commandKind !== "slash") return;
     const route = resolveSlashRoute(registered.definition, interaction);
     const focused = interaction.options.getFocused(true);
-    const handler = route ? resolveAutocompleteHandler(route, focused.name) : undefined;
-    if (!route || !handler) return interaction.respond([]);
+    const suggest =
+      route &&
+      findSuggester<RuntimeAutocompleteHandler>(focused.name, route.options, route.autocomplete);
+    if (!suggest) return interaction.respond([]);
 
     const log = this.routeLogger(registered.module, route.name, interaction.id);
     try {
-      const choices = await handler({
+      const choices = await suggest({
         interaction,
-        options: autocompleteOptions(route, interaction),
-        value: focused.value,
+        options: readPartialOptions(route.options, leafOptions(interaction.options.data)),
+        value: String(focused.value),
       });
       await interaction.respond(choices.slice(0, 25));
     } catch (cause) {
@@ -938,47 +935,9 @@ function hasSlashRun<Options extends OptionMap, Guards extends readonly AnyGuard
   return route.run !== undefined;
 }
 
-function extractCommandOptions<Options extends OptionMap>(
-  route: SlashCommandDefinition<Options>,
-  interaction: ChatInputCommandInteraction,
-): OptionValues<Options> {
-  const entries = Object.entries(route.options ?? {}).map(([name, descriptor]) => [
-    name,
-    descriptor.extract(interaction, name),
-  ]);
-  return Object.fromEntries(entries) as OptionValues<Options>;
-}
-
-function resolveAutocompleteHandler(
-  route: SlashCommandDefinition,
-  focusedName: string,
-): RuntimeAutocompleteHandler | undefined {
-  for (const [key, descriptor] of Object.entries(route.options ?? {})) {
-    if (descriptor.toJSON(key).name !== focusedName) continue;
-    const handler = route.autocomplete?.[key];
-    if (!handler) return undefined;
-    return handler as RuntimeAutocompleteHandler;
-  }
-  return undefined;
-}
-
-function autocompleteOptions<Options extends OptionMap>(
-  route: SlashCommandDefinition<Options>,
-  interaction: AutocompleteInteraction,
-): AutocompleteOptionValues<Options> {
-  const wireValues = new Map<string, string | number | boolean>();
-  const visit = (options: readonly CommandInteractionOption[]) => {
-    for (const option of options) {
-      if (option.value !== undefined) wireValues.set(option.name, option.value);
-      if (option.options) visit(option.options);
-    }
-  };
-  visit(interaction.options.data);
-  const entries = Object.entries(route.options ?? {}).flatMap(([key, descriptor]) => {
-    const value = wireValues.get(descriptor.toJSON(key).name);
-    return value === undefined ? [] : [[key, value]];
-  });
-  return Object.fromEntries(entries) as AutocompleteOptionValues<Options>;
+/** The options inside any subcommand. */
+function leafOptions(options: readonly CommandInteractionOption[]): CommandInteractionOption[] {
+  return options.flatMap((option) => (option.options ? leafOptions(option.options) : option));
 }
 
 function extractFields<Fields extends FieldMap>(

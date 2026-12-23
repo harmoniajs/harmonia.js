@@ -89,6 +89,6 @@ export default defineModule({ name: "timezones", commands: [time] });
 
 Harmonia sends Discord the first 25 suggestions. Users can still submit anything they like, so check the value in `run`.
 
-The function gets `value`, what the user has typed, along with `interaction` and the other `options` filled in so far.
+The function gets `value`, what the user has typed, along with `interaction` and the `options` filled in so far. `value` is text even for a number option, because the user might not have finished typing.
 
 [Guards](../guards) don't run for autocomplete. If the suggestions are private, check who's asking in the function.

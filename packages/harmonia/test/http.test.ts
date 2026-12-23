@@ -8,6 +8,7 @@ import {
   ephemeral,
   guard,
   messageCommand,
+  option,
   userCommand,
   type MessageContext,
 } from "../src/http.js";
@@ -64,6 +65,13 @@ test("verifies the raw signed body before parsing or answering PING", async () =
   expect((await send(new Request(endpoint))).status).toBe(405);
   expect((await send(await signed("{"))).status).toBe(400);
   expect(await (await send(ping)).json()).toEqual({ type: 1 });
+});
+
+test("answers on your own server without a Worker's env and context", async () => {
+  const greet = slashCommand({ name: "greet", description: "Greet", run: () => "Hello!" });
+  const app = createHandler({ publicKey, commands: [greet] });
+  const response = await app.fetch(await command({ type: 1, name: "greet" }));
+  expect(await response.json()).toMatchObject({ type: 4, data: { content: "Hello!" } });
 });
 
 test("acknowledges privately before inference and edits the original without changing visibility", async () => {
@@ -183,7 +191,8 @@ test("routes by kind and name, resolving only the selected target", async () => 
       slashCommand({
         name: "inspect",
         description: "Inspect",
-        run: ({ options }) => options[0]?.name ?? "none",
+        options: { color: option.string("Color") },
+        run: ({ options }) => options.color,
       }),
     ],
   });
@@ -197,9 +206,10 @@ test("routes by kind and name, resolving only the selected target", async () => 
       resolved: { users: { "2": { username: "Alex" } } },
     }),
   ).toMatchObject({ type: 4, data: { content: "Alex" } });
-  expect(await send({ type: 1, name: "inspect", options: [{ name: "color" }] })).toMatchObject({
+  const options = [{ type: 3, name: "color", value: "teal" }];
+  expect(await send({ type: 1, name: "inspect", options })).toMatchObject({
     type: 4,
-    data: { content: "color" },
+    data: { content: "teal" },
   });
   expect(await send({ type: 2, name: "inspect", target_id: "missing" })).toMatchObject({
     type: 4,
