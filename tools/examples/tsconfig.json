@@ -1,0 +1,15 @@
+// The app that the examples in the docs are checked in, against the packages' source.
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@harmonia.js/solid",
+    "paths": {
+      "harmonia.js": ["../../packages/harmonia/src/index.ts"],
+      "harmonia.js/*": ["../../packages/harmonia/src/*.ts"],
+      "@harmonia.js/solid": ["../../packages/solid/src/index.ts"],
+      "@harmonia.js/solid/*": ["../../packages/solid/src/*.ts"]
+    }
+  },
+  "include": ["**/*.ts"]
+}
