@@ -1,5 +1,6 @@
 import { ComponentType, InteractionType } from "discord-api-types/v10";
 import { createHandler, type HttpConfig, type HttpEnv } from "../src/http.js";
+import { submitted, type Submission } from "./modal-submission.js";
 
 const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
 if (!("privateKey" in keys)) throw new Error("Expected an Ed25519 key pair");
@@ -126,18 +127,11 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
         },
         app,
       ),
-    submit: (customId: string, fields: Record<string, string>, from?: Source) =>
+    submit: (customId: string, fields: Submission, resolved?: object) =>
       send({
         type: InteractionType.ModalSubmit,
         user: { id: "owner" },
-        message: from,
-        data: {
-          custom_id: customId,
-          components: Object.entries(fields).map(([custom_id, value]) => ({
-            type: 1,
-            components: [{ type: 4, custom_id, value }],
-          })),
-        },
+        data: { custom_id: customId, components: submitted(fields), resolved },
       }),
   };
 }

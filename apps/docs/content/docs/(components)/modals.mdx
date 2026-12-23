@@ -3,29 +3,31 @@ title: Modals
 description: Open a form and read what people typed.
 ---
 
-```ts title="modules/feedback.ts"
+```ts title="modules/report.ts"
 import { command, defineModule, ephemeral, field, modal } from "harmonia.js";
 
-const feedback = modal({
-  id: "feedback",
-  title: "Share feedback",
+const reportForm = modal({
+  id: "report",
+  title: "Report a player",
   fields: {
-    topic: field.text("Topic", { maxLength: 100 }),
-    details: field.paragraph("Anything else?").optional(),
+    player: field.user("Who?"),
+    reason: field.select("Why?", { options: ["Spam", "Cheating"] }),
+    proof: field.files("Screenshots", { max: 3 }).optional(),
+    details: field.paragraph("What happened?"),
   },
-  run: ({ fields }) => ephemeral(`Thanks for the feedback about ${fields.topic}!`),
+  run: ({ fields }) => ephemeral(`Thanks! We'll look into ${fields.player}.`),
 });
 
-const sendFeedback = command({
-  name: "feedback",
-  description: "Tell us what you think",
-  run: ({ open }) => open(feedback),
+const report = command({
+  name: "report",
+  description: "Report a player",
+  run: ({ open }) => open(reportForm),
 });
 
 export default defineModule({
-  name: "feedback",
-  commands: [sendFeedback],
-  components: [feedback],
+  name: "report",
+  commands: [report],
+  components: [reportForm],
 });
 ```
 
@@ -35,16 +37,67 @@ A modal has to be the first response, so the handler that opens it can't use `de
 
 ## Fields
 
-`field.text()` is a single line and `field.paragraph()` is several. They're required unless you call `.optional()`, which makes an empty field `undefined`.
+TypeScript knows what each field gives you. Here `fields.player` is a Discord.js `User`, `fields.reason` is `"Spam" | "Cheating"` and `fields.proof` is `Attachment[] | undefined`.
 
-| Setting       | What it does                           |
-| ------------- | -------------------------------------- |
-| `minLength`   | The shortest text allowed.             |
-| `maxLength`   | The longest text allowed.              |
-| `placeholder` | A hint shown while the field is empty. |
-| `value`       | Text that's already filled in.         |
+| Field                                         | What the user sees        | One value                         |
+| --------------------------------------------- | ------------------------- | --------------------------------- |
+| `field.text()`, `field.paragraph()`           | A text input              | `string`                          |
+| `field.select()`, `field.multiselect()`       | A menu of your own items  | The item                          |
+| `field.radio()`, `field.checkboxes()`         | A list of your own items  | The item                          |
+| `field.checkbox()`                            | One checkbox              | `boolean`                         |
+| `field.user()`, `field.users()`               | A menu of users           | A Discord.js user                 |
+| `field.role()`, `field.roles()`               | A menu of roles           | A Discord.js role                 |
+| `field.channel()`, `field.channels()`         | A menu of channels        | A Discord.js channel              |
+| `field.mentionable()`, `field.mentionables()` | A menu of users and roles | A Discord.js member, user or role |
+| `field.file()`, `field.files()`               | A file upload             | A Discord.js attachment           |
+| `field.color()`                               | A color picker            | `number`, such as `0x5865f2`      |
 
-A modal can have up to five fields.
+`multiselect`, `checkboxes` and the plural names give an array. Use `min` and `max` to limit how many the user picks.
+
+Fields are required unless you call `.optional()`, which makes an empty one `undefined`. A checkbox is always `true` or `false`.
+
+A modal can have up to five fields. `content` adds text above them, and counts as one:
+
+```ts
+const apply = modal({
+  id: "apply",
+  title: "Apply for moderator",
+  content: "Read the **rules** first. We reply within a week.",
+  fields: {
+    agreed: field.checkbox("I've read the rules"),
+    why: field.paragraph("Why you?", { description: "A few sentences", maxLength: 500 }),
+  },
+  run: ({ fields }) => (fields.agreed ? "Thanks for applying!" : "Read the rules first."),
+});
+```
+
+### Items
+
+An item is a string, or an object if the user should see something else:
+
+```ts
+field.radio("How urgent is it?", {
+  options: [
+    { label: "It can wait", value: "low" },
+    { label: "Right now", value: "high", description: "Pings the moderators" },
+  ],
+});
+```
+
+Use `default: true` to start with an item picked. Items in a menu can also have an `emoji`.
+
+### Settings
+
+| Setting                  | Fields             | What it does                                         |
+| ------------------------ | ------------------ | ---------------------------------------------------- |
+| `description`            | All                | Smaller text shown with the label.                   |
+| `placeholder`            | Text and menus     | A hint shown while the field is empty.               |
+| `minLength`, `maxLength` | Text               | The shortest and longest text allowed.               |
+| `value`                  | Text               | Text that's already filled in.                       |
+| `min`, `max`             | Several values     | The fewest and most to pick. One or more by default. |
+| `channelTypes`           | Channels           | The channel types to offer.                          |
+| `fileTypes`              | Files              | The files to accept, such as `"image"` or `".pdf"`.  |
+| `default`                | Checkbox and color | What it starts with.                                 |
 
 ## Pass data along
 

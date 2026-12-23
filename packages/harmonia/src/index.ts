@@ -38,7 +38,21 @@ export type {
   SlashCommandDefinition,
   UserCommandDefinition,
 } from "./commands.js";
-export type { FieldConfig, FieldDescriptor, FieldMap, InferFields } from "./fields.js";
+export type {
+  BaseFieldConfig,
+  ChannelFieldConfig,
+  CheckboxFieldConfig,
+  ColorFieldConfig,
+  FieldChoice,
+  FieldChoices,
+  FieldDescriptor,
+  FieldLimits,
+  FieldMap,
+  FileFieldConfig,
+  InferFields,
+  SelectFieldConfig,
+  TextFieldConfig,
+} from "./fields.js";
 export type { AnyGuard, GuardBaseContext, GuardContext, GuardExtensions } from "./guards.js";
 export type { HarmoniaConfig } from "./harmonia.js";
 export type { Logger, LoggerFactory } from "./logger.js";

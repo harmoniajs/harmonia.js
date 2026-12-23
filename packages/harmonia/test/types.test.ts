@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-
+import type { Attachment, User } from "discord.js";
 import {
   button,
   channelSelect,
@@ -15,6 +15,7 @@ import {
   userCommand,
   userSelect,
 } from "../src/index.js";
+import { field as httpField } from "../src/http.js";
 import { z } from "zod";
 
 const users = userSelect({
@@ -68,11 +69,29 @@ const form = modal({
   fields: {
     title: field.text("Title"),
     notes: field.paragraph("Notes").optional(),
+    reason: field.select("Why?", { options: ["spam", "cheating"] }),
+    size: field.radio("Size", { options: [{ label: "Small", value: "s" }, "large"] }).optional(),
+    extras: field.checkboxes("Extras", { options: ["cheese", "olives"] }),
+    agreed: field.checkbox("I agree"),
+    player: field.user("Who?"),
+    proof: field.files("Screenshots").optional(),
+    accent: field.color("Color"),
   },
   run({ fields }) {
     const title: string = fields.title;
     const notes: string | undefined = fields.notes;
-    return notes ?? title;
+    const reason: "spam" | "cheating" = fields.reason;
+    const size: "s" | "large" | undefined = fields.size;
+    const extras: ("cheese" | "olives")[] = fields.extras;
+    const agreed: boolean = fields.agreed;
+    const player: User = fields.player;
+    const proof: Attachment[] | undefined = fields.proof;
+    const accent: number = fields.accent;
+    // @ts-expect-error optional fields may be undefined
+    const files: Attachment[] = fields.proof;
+    // @ts-expect-error not one of the options
+    if (fields.reason === "other") return title;
+    return [notes, reason, size, extras, agreed, player, proof, accent, files].join();
   },
   onError({ fields }) {
     return fields.notes ?? fields.title;
@@ -147,4 +166,11 @@ test("a command has to return a reply, and a component doesn't", () => {
   userCommand({ name, run: ({ target }) => target });
   // @ts-expect-error a denial needs a reply
   guard(({ deny }) => deny());
+});
+
+test("a modal takes its own runtime's fields, and a checkbox is never optional", () => {
+  // @ts-expect-error Discord's payloads aren't Discord.js users
+  modal({ id: "http", title: "HTTP", fields: { player: httpField.user("Who?") }, run() {} });
+  // @ts-expect-error a checkbox always has a value
+  expect(field.checkbox("I agree").optional).toBeUndefined();
 });

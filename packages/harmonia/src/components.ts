@@ -19,6 +19,7 @@ import {
   type UserSelectMenuInteraction,
 } from "discord.js";
 
+import type { FieldDescriptor } from "./field-descriptor.js";
 import type { FieldMap, InferFields } from "./fields.js";
 import type { AnyGuard, GuardExtensions } from "./guards.js";
 import { isPrimitive } from "./internal/values.js";
@@ -655,22 +656,29 @@ export function mentionableSelect<
   return definition;
 }
 
+/** What a modal shows besides its fields. */
+export interface ModalContent {
+  /** The modal's title, up to 45 characters. */
+  readonly title: string;
+  /** Text above the fields. Supports Markdown. */
+  readonly content?: string;
+}
+
 /** Options for {@link modal}. */
 export interface ModalConfig<
   Schema extends StandardSchemaV1 | undefined,
   Fields extends FieldMap,
   Guards extends readonly AnyGuard[] | undefined,
-> extends CommonComponentConfig<Schema, Guards> {
-  /** The modal's title, up to 45 characters. */
-  title: string;
-  /** One to five text inputs. Each key names the value in `run`'s `fields`. */
+>
+  extends CommonComponentConfig<Schema, Guards>, ModalContent {
+  /** What the user fills in. Each key names the value in `run`'s `fields`. */
   fields: Fields;
   /**
    * Returns the reply when a guard or `run` throws. If it returns nothing, the module's `onError`
    * runs.
    */
   onError?: ComponentErrorHandler<Schema, ModalSubmitInteraction, { fields: InferFields<Fields> }>;
-  /** Handles a submission and returns the reply. `fields` has the submitted text. */
+  /** Handles a submission and returns the reply. `fields` has what the user entered. */
   run(
     context: ComponentContext<
       Schema,
@@ -686,9 +694,9 @@ export interface ModalDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Fields extends FieldMap = FieldMap,
   Guards extends readonly AnyGuard[] | undefined = undefined,
-> extends ComponentDefinitionBase<Schema, Guards> {
+>
+  extends ComponentDefinitionBase<Schema, Guards>, ModalContent {
   readonly componentKind: "modal";
-  readonly title: string;
   readonly fields: Fields;
   readonly onError?: ModalConfig<Schema, Fields, Guards>["onError"];
   readonly run: ModalConfig<Schema, Fields, Guards>["run"];
@@ -706,7 +714,7 @@ export interface ModalDefinition<
 /**
  * Defines a modal. Register it in a module's `components`, then return `open()` from a handler.
  *
- * @param config - The modal's ID, title, text inputs and submission handler.
+ * @param config - The modal's ID, title, fields and submission handler.
  * @returns The definition.
  *
  * @example
@@ -731,7 +739,7 @@ export function modal<
     ...config,
     componentKind: "modal",
     async open(options) {
-      return modalPayload(await mint(definition, options), definition.title, definition.fields);
+      return modalPayload(await mint(definition, options), definition);
     },
   };
   validateResponsePolicy(definition);
@@ -832,15 +840,21 @@ export function lifetimeMs(lifetime: ComponentLifetime | undefined): number | nu
 
 export function modalPayload(
   customId: string,
-  title: string,
-  fields: FieldMap,
+  { title, content, fields }: ModalContent & { fields: Record<string, FieldDescriptor<any, any>> },
 ): APIModalInteractionResponseCallbackData {
+  const labels = Object.entries(fields).map(([key, field]) => field.toJSON(key));
   return {
     custom_id: customId,
     title,
-    components: Object.entries(fields).map(([name, field]) => field.toRow(name)),
+    components: content ? [{ type: ComponentType.TextDisplay, content }, ...labels] : labels,
   };
 }
+
+export const stringSelectOptions = (options: readonly StringSelectChoice[]) =>
+  options.map(({ emoji, ...option }) => ({
+    ...option,
+    emoji: emoji ? { name: emoji } : undefined,
+  }));
 
 export function stringSelectPayload(
   customId: string,
@@ -849,10 +863,7 @@ export function stringSelectPayload(
   return {
     type: ComponentType.StringSelect,
     custom_id: customId,
-    options: options.options.map((option) => ({
-      ...option,
-      emoji: option.emoji ? { name: option.emoji } : undefined,
-    })),
+    options: stringSelectOptions(options.options),
     placeholder: options.placeholder,
     min_values: options.minValues,
     max_values: options.maxValues,

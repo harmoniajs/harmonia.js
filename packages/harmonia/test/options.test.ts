@@ -3,13 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   ApplicationCommandOptionType,
   ChannelType,
-  ComponentType,
-  TextInputStyle,
   type ChatInputCommandInteraction,
-  type ModalSubmitInteraction,
 } from "discord.js";
 
-import { field } from "../src/fields.js";
 import { option, type OptionValues, type PartialOptionValues } from "../src/options.js";
 
 interface StringResolverFixture {
@@ -24,16 +20,6 @@ function commandInteraction(
   options: StringResolverFixture | IntegerResolverFixture,
 ): ChatInputCommandInteraction {
   return { options } as ChatInputCommandInteraction;
-}
-
-function modalInteraction(values: Record<string, string>): ModalSubmitInteraction {
-  return {
-    fields: {
-      getTextInputValue(customId: string) {
-        return values[customId] ?? "";
-      },
-    },
-  } as ModalSubmitInteraction;
 }
 
 describe("command options", () => {
@@ -140,40 +126,5 @@ describe("command options", () => {
 
     expect(values).toEqual({ query: "har", limit: undefined });
     expect(partial).toEqual({ query: "ha" });
-  });
-});
-
-describe("modal fields", () => {
-  test("serializes short and paragraph fields as plain Discord components", () => {
-    expect(field.text("Title", { placeholder: "A title", maxLength: 80 }).toJSON("title")).toEqual({
-      type: ComponentType.TextInput,
-      style: TextInputStyle.Short,
-      custom_id: "title",
-      label: "Title",
-      required: true,
-      placeholder: "A title",
-      max_length: 80,
-    });
-    expect(field.paragraph("Body", { customId: "content", minLength: 10 }).toJSON()).toEqual({
-      type: ComponentType.TextInput,
-      style: TextInputStyle.Paragraph,
-      custom_id: "content",
-      label: "Body",
-      required: true,
-      min_length: 10,
-    });
-  });
-
-  test("extracts required fields and maps empty optional fields to undefined", () => {
-    const interaction = modalInteraction({ title: "Release", notes: "" });
-    const title: string = field.text("Title").extract(interaction, "title");
-    const notes: string | undefined = field
-      .paragraph("Notes")
-      .optional()
-      .extract(interaction, "notes");
-
-    expect(title).toBe("Release");
-    expect(notes).toBeUndefined();
-    expect(field.text("Notes").optional().toJSON("notes").required).toBeFalse();
   });
 });

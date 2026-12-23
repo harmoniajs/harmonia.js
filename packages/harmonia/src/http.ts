@@ -59,7 +59,7 @@ export {
   type ComponentContext,
   type HttpComponent,
 } from "./http-components.js";
-export { field } from "./fields.js";
+export { field, type HttpFieldMap } from "./http-fields.js";
 export {
   allow,
   deny,

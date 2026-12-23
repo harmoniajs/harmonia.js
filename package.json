@@ -20,7 +20,7 @@
   "devDependencies": {
     "@oxlint/plugins": "1.80.0",
     "@types/bun": "1.2.23",
-    "discord.js": "14.22.1",
+    "discord.js": "14.26.0",
     "ioredis": "6.2.0",
     "oxfmt": "0.51.0",
     "oxlint": "1.80.0",
