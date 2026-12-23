@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { command, createHandler } from "../src/http.js";
 import { errorLog } from "./error-log.js";
 import { publicKey, signed } from "./http-discord.js";
@@ -8,17 +8,19 @@ const limited = (seconds: number) =>
   new Response(null, { status: 429, headers: { "Retry-After": String(seconds) } });
 
 let waits: unknown[];
-let timers: ReturnType<typeof spyOn<typeof globalThis, "setTimeout">>;
+let random: number;
 
 beforeEach(() => {
   waits = [];
-  timers = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, wait: number) => {
+  random = 0;
+  spyOn(Math, "random").mockImplementation(() => random);
+  spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, wait: number) => {
     waits.push(wait);
     queueMicrotask(run);
   }) as typeof setTimeout);
 });
 
-afterEach(() => timers.mockRestore());
+afterEach(() => mock.restore());
 
 /** Runs a deferred command whose first requests to Discord get these answers. The rest succeed. */
 async function transcribe(...answers: (() => Response)[]) {
@@ -73,13 +75,14 @@ test("a reply is sent again if Discord hasn't processed the deferral yet", async
 
 test("a rate limited reply waits as long as Discord asks", async () => {
   expect(await transcribe(() => limited(2))).toEqual({ sent: ["Hello!", "Hello!"], logged: [] });
-  expect(waits).toEqual([2000]);
+  expect(waits).toEqual([2200]);
 });
 
 test("a rate limit that outlasts a Worker isn't waited out", async () => {
-  const { logged } = await transcribe(() => limited(60));
+  const { sent, logged } = await transcribe(() => limited(60));
 
   expect(waits).toEqual([]);
+  expect(sent).toEqual(["Hello!", "The command could not be completed."]);
   expect(logged[0]?.error.message).toBe("Discord reply edit failed (429)");
 });
 
@@ -90,11 +93,24 @@ test("a reply that Discord rejects isn't sent again", async () => {
   expect(logged[0]?.error.message).toBe("Discord reply edit failed (400)");
 });
 
+test("the waits vary, so that commands don't all try again together", async () => {
+  random = 0.5;
+  await transcribe(down, down);
+
+  expect(waits).toEqual([250, 500]);
+});
+
 test("after four more attempts, the user is told that it failed", async () => {
   const { sent, logged } = await transcribe(down, down, down, down, down);
 
-  expect(sent.filter((content) => content === "Hello!")).toHaveLength(5);
-  expect(sent.at(-1)).toBe("The command could not be completed.");
+  expect(sent).toEqual([...Array(5).fill("Hello!"), "The command could not be completed."]);
   expect(waits).toEqual([200, 400, 800, 1600]);
   expect(logged.map(({ error }) => error.message)).toEqual(["Discord reply edit failed (503)"]);
+});
+
+test("during an outage, telling the user doesn't start another round of retries", async () => {
+  const { sent, logged } = await transcribe(...Array(100).fill(down));
+
+  expect(sent).toEqual([...Array(5).fill("Hello!"), "The command could not be completed."]);
+  expect(logged).toHaveLength(2);
 });

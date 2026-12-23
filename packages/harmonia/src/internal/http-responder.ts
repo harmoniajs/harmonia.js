@@ -7,6 +7,7 @@ import {
 import { isEphemeral, type EphemeralReply, type HttpReply } from "../http-replies.js";
 import type { ViewTarget } from "../integrations.js";
 import {
+  backoff,
   edited,
   encode,
   outgoing,
@@ -37,9 +38,11 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     resolve(Response.json(body));
   }
 
+  const retries = backoff();
+
   // Discord answers 404 until it has processed the HTTP response.
   const call = (action: string, path: string, init: RequestInit) =>
-    request(send, webhook + path, init, { action, pending: true });
+    request(send, webhook + path, init, { action, pending: true, retries });
 
   async function edit(data: MessageData, files?: readonly Upload[]) {
     const init = { method: "PATCH", ...encode(data, files) };

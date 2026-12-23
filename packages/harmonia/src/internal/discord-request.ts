@@ -1,6 +1,6 @@
 import { MessageFlags, type APIInteractionResponseCallbackData } from "discord-api-types/v10";
 import type { HttpMessage, HttpReply } from "../http-replies.js";
-import { hasProperty, isObject, isPrimitive } from "./values.js";
+import { hasProperty, isObject, isPrimitive, toError } from "./values.js";
 
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -16,10 +16,9 @@ interface RequestOptions {
   action: string;
   /** Tries again after a 404, for something Discord might not have created yet. */
   pending?: boolean;
+  /** The attempts left. Requests that share these can't multiply each other's retries. */
+  retries?: Iterator<number, undefined>;
 }
-
-/** How long to wait before each new attempt, in milliseconds. */
-const delays = [200, 400, 800, 1600];
 
 /** The longest rate limit to wait out. Workers stop 30 seconds after the first response. */
 const longestLimit = 5000;
@@ -29,32 +28,44 @@ export interface OutgoingMessage {
   files: readonly Upload[];
 }
 
+/** The shortest wait before each new attempt, in milliseconds. */
+export const backoff = (): Iterator<number, undefined> => [200, 400, 800, 1600].values();
+
 /** Sends a request, and tries again if Discord is down, busy or can't be reached. */
 export async function request(
   send: Send,
   url: string,
   init: RequestInit,
-  { action, pending = false }: RequestOptions,
+  { action, pending = false, retries = backoff() }: RequestOptions,
 ): Promise<Response> {
-  for (let attempt = 0; ; attempt++) {
-    const delay = delays[attempt];
-    const response = await send(url, init).catch((error: unknown) => {
-      if (delay === undefined) throw error;
-      return undefined;
-    });
-    if (response?.ok) return response;
-    const wait = response ? waitAfter(response, delay, pending) : delay;
-    if (wait === undefined) throw new Error(`Discord ${action} failed (${response?.status})`);
-    await response?.body?.cancel();
+  while (true) {
+    const result = await send(url, init).catch(toError);
+    if (result instanceof Error) {
+      await pause(result);
+      continue;
+    }
+    if (result.ok) return result;
+    const error = new Error(`Discord ${action} failed (${result.status})`);
+    const limit = limitOf(result, pending);
+    if (limit === undefined) throw error;
+    await result.body?.cancel();
+    await pause(error, limit);
+  }
+
+  /** Waits until the next attempt, or throws the error if none are left. */
+  async function pause(error: Error, limit = 0) {
+    const { value: delay } = retries.next();
+    if (delay === undefined) throw error;
+    // Random, so requests that failed together don't all come back together.
+    const wait = limit + delay * (1 + Math.random() / 2);
     await new Promise((done) => setTimeout(done, wait));
   }
 }
 
-/** How long to wait after a failed request, or `undefined` if trying again won't help. */
-function waitAfter({ status, headers }: Response, delay: number | undefined, pending: boolean) {
-  if (delay === undefined) return undefined;
-  if (status >= 500 || (status === 404 && pending)) return delay;
-  const limit = Math.max(delay, Number(headers.get("Retry-After")) * 1000);
+/** How long Discord wants us to wait, or `undefined` if trying again won't help. */
+function limitOf({ status, headers }: Response, pending: boolean) {
+  if (status >= 500 || (status === 404 && pending)) return 0;
+  const limit = Number(headers.get("Retry-After")) * 1000;
   return status === 429 && limit <= longestLimit ? limit : undefined;
 }
 

@@ -132,7 +132,7 @@ export async function dispatch(
     await route(interaction);
   } catch (cause) {
     log.error({ error: toError(cause), interactionId }, "dispatch failed");
-    if (!responder.replied) await apologize().catch(() => {});
+    if (!responder.replied) await apologize();
   } finally {
     await scope.close().catch((cause: unknown) => {
       log.error({ error: toError(cause), interactionId }, "view cleanup failed");
@@ -347,8 +347,11 @@ export async function dispatch(
     }
   }
 
-  function apologize() {
+  async function apologize() {
     const subject = interaction.type === InteractionType.ApplicationCommand ? "command" : "action";
-    return responder.reply(`The ${subject} could not be completed.`, { ephemeral: true });
+    const reply = `The ${subject} could not be completed.`;
+    await responder.reply(reply, { ephemeral: true }).catch((cause: unknown) => {
+      log.error({ error: toError(cause), interactionId }, "failed to send error reply");
+    });
   }
 }
