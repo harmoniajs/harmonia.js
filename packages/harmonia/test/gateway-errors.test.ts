@@ -80,6 +80,21 @@ test.each(everyWay)(
   },
 );
 
+test.each(everyWay)("an error is logged once, before any onError runs (%s)", async (way) => {
+  const before: unknown[] = [];
+  const { bot, refund } = await refundBot(way, {
+    run: fail,
+    onError() {
+      before.push(...bot.logged);
+      return "Refund failed.";
+    },
+  });
+
+  expect(await refund()).toMatchObject([replied("Refund failed.")]);
+  expect(before).toMatchObject([{ error: outage, handler: "refund" }]);
+  expect(bot.logged).toEqual(before as typeof bot.logged);
+});
+
 test.each(everyWay)(
   "an error nothing handles is logged and answered privately (%s)",
   async (way) => {
@@ -104,7 +119,7 @@ test.each(everyWay)("an onError that throws passes the original error on (%s)", 
   );
 
   expect(await refund()).toMatchObject([replied("Payments are down")]);
-  expect(bot.logged).toMatchObject([{ error: bug, originalError: outage }]);
+  expect(bot.logged.map(({ error }) => error.message)).toEqual([outage.message, bug.message]);
 });
 
 test.each(everyWay)("a thrown value that isn't an error is wrapped once (%s)", async (way) => {
@@ -131,7 +146,7 @@ test.each(everyWay)("a thrown value that isn't an error is wrapped once (%s)", a
 });
 
 test.each(everyWay)("an onError that replies by hand has handled the error (%s)", async (way) => {
-  const { bot, refund } = await refundBot(
+  const { refund } = await refundBot(
     way,
     {
       run: fail,
@@ -143,7 +158,6 @@ test.each(everyWay)("an onError that replies by hand has handled the error (%s)"
   );
 
   expect(await refund()).toMatchObject([replied("Ask support.")]);
-  expect(bot.logged).toEqual([]);
 });
 
 test.each(everyWay)(
@@ -294,7 +308,10 @@ test.each(everyWay)(
     );
 
     expect(await refund()).toMatchObject([deferred, edited("Payments are down")]);
-    expect(bot.logged).toMatchObject([{ originalError: outage }]);
+    expect(bot.logged).toMatchObject([
+      { error: outage },
+      { error: { code: "InteractionAlreadyReplied" } },
+    ]);
   },
 );
 
@@ -393,10 +410,28 @@ test("without a logger, an error is printed in full", async () => {
     await bot.command("refund");
     expect(print.mock.calls).toEqual([
       [
-        "[payments] unhandled interaction error",
-        { error: outage, interactionId: expect.any(String) },
+        "[payments] interaction failed",
+        { error: outage, handler: "refund", interactionId: expect.any(String) },
       ],
     ]);
+  } finally {
+    print.mockRestore();
+  }
+});
+
+test("a logger that throws can't stop a reply", async () => {
+  const refund = command({ name: "refund", description: "Refund an order", run: fail });
+  const bot = await gatewayDiscord({
+    logger: () => {
+      throw new Error("Bug in logger");
+    },
+    modules: [{ commands: [refund], onError: ({ error }) => error.message }],
+  });
+  const print = spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    expect(await bot.command("refund")).toMatchObject([replied("Payments are down")]);
+    expect(print).toHaveBeenCalledWith("[harmonia] logger failed", expect.anything());
   } finally {
     print.mockRestore();
   }

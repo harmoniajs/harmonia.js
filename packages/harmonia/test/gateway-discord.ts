@@ -6,6 +6,7 @@ import {
   messageCommand,
   userCommand,
   type AnyGuard,
+  type ErrorLog,
   type HarmoniaConfig,
   type HarmoniaModule,
 } from "../src/index.js";
@@ -64,14 +65,14 @@ export async function gatewayDiscord(
     Partial<Pick<HarmoniaConfig, "state" | "logger">>,
 ) {
   const calls: Call[] = [];
-  const logged: { error: Error; originalError?: Error }[] = [];
+  const logged: ErrorLog[] = [];
   const app = new Harmonia({
     state: createMemoryStore(),
     logger: () => ({
       debug() {},
       info() {},
       warn() {},
-      error: (data) => logged.push(data as (typeof logged)[number]),
+      error: (data) => logged.push(data),
     }),
     ...config,
   });

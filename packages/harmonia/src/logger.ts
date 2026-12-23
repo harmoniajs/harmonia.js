@@ -1,3 +1,12 @@
+/** What a logger's `error()` receives. */
+export interface ErrorLog {
+  /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
+  error: Error;
+  /** The command's name or the component's ID. */
+  handler?: string;
+  interactionId?: string;
+}
+
 /** Receives Harmonia's log messages. */
 export interface Logger {
   /** Logs routine activity, such as each interaction. */
@@ -6,8 +15,8 @@ export interface Logger {
   info<Data>(data: Data, message?: string): void;
   /** Logs something that might be a problem. */
   warn<Data>(data: Data, message?: string): void;
-  /** Logs a failure. `data` has the `error` and usually the `interactionId`. */
-  error<Data>(data: Data, message?: string): void;
+  /** Logs a failure as soon as it happens, before any `onError` runs. */
+  error(data: ErrorLog, message?: string): void;
 }
 
 /**
@@ -17,7 +26,7 @@ export interface Logger {
  */
 export type LoggerFactory = (name: string) => Logger;
 
-export const defaultLoggerFactory: LoggerFactory = (name) => ({
+const defaultLoggerFactory: LoggerFactory = (name) => ({
   debug() {},
   info() {},
   warn() {},
@@ -25,3 +34,24 @@ export const defaultLoggerFactory: LoggerFactory = (name) => ({
     console.error(`[${name}] ${message ?? "Interaction failed"}`, data);
   },
 });
+
+/** Wraps the app's logger, so that a bug in it can't keep a user from getting a reply. */
+export function createLoggerFactory(factory = defaultLoggerFactory): LoggerFactory {
+  return (name) => {
+    let logger: Logger | undefined;
+    const write = (level: keyof Logger) => (data: any, message?: string) => {
+      try {
+        logger ??= factory(name);
+        logger[level](data, message);
+      } catch (error) {
+        console.error("[harmonia] logger failed", { error, data });
+      }
+    };
+    return {
+      debug: write("debug"),
+      info: write("info"),
+      warn: write("warn"),
+      error: write("error"),
+    };
+  };
+}

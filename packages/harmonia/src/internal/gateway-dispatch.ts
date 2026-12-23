@@ -160,9 +160,10 @@ async function componentRoute(
   let instance: ComponentInstance;
   try {
     instance = parseInstance(saved);
-  } catch (error) {
+  } catch (cause) {
     await state.delete(key);
-    logger("harmonia").error({ error, customId: interaction.customId }, "invalid component state");
+    const data = { error: toError(cause), interactionId: interaction.id };
+    logger("harmonia").error(data, "invalid component state");
     return undefined;
   }
 
@@ -204,9 +205,10 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
       value: String(focused.value),
     });
     await interaction.respond(choices.slice(0, 25));
-  } catch (error) {
-    const log = app.logger(found.module.name ?? route.path);
-    log.error({ error, interactionId: interaction.id }, "autocomplete failed");
+  } catch (cause) {
+    const { path: handler } = route;
+    const data = { error: toError(cause), handler, interactionId: interaction.id };
+    app.logger(found.module.name ?? handler).error(data, "autocomplete failed");
     if (!interaction.responded) await interaction.respond([]);
   }
 }
@@ -215,59 +217,61 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 async function answer(app: GatewayApp, interaction: RepliableInteraction, route: Route) {
   const { name, module, handler } = route;
   const log = app.logger(module?.name ?? name);
-  log.debug({ interactionId: interaction.id, route: name }, "dispatching interaction");
+  const about = { handler: name, interactionId: interaction.id };
+  const report = (cause: unknown, message: string) =>
+    log.error({ error: toError(cause), ...about }, message);
+  log.debug(about, "dispatching interaction");
 
   let mounted: ViewInstance | undefined;
+  let context: GuardBaseContext | undefined;
   let response: ComponentResponse;
   try {
-    response = await run();
+    if (handler.defer) await defer(interaction, handler);
+    context = { ...actions(), ...(await route.read()), interaction };
+    response = await run(context);
   } catch (cause) {
     const error = toError(cause);
-    for (const onError of [module?.onError, app.onError])
-      if (onError && (await handles(error, () => onError({ error, interaction, module })))) return;
-    return fail(error, "unhandled interaction error");
+    report(error, "interaction failed");
+    // Without a context, the handler's own `onError` would miss what its type promises.
+    if (context && (await handles(handler.onError, { ...context, error }))) return;
+    const shared = { error, interaction, module };
+    if (await handles(module?.onError, shared)) return;
+    if (await handles(app.onError, shared)) return;
+    return apologize();
   }
-  await send(response, handler).catch((cause: unknown) =>
-    fail(toError(cause), "failed to send reply"),
-  );
+  await send(response, handler).catch((cause: unknown) => {
+    report(cause, "failed to send reply");
+    return apologize();
+  });
 
-  async function run() {
-    if (handler.defer) await defer(interaction, handler);
-    const context = { ...actions(), ...(await route.read()), interaction };
-    try {
-      const guards = [...(module?.guards ?? []), ...(handler.guards ?? [])];
-      const guarded = await runGuards(guards, context);
-      if (isGuardDenied(guarded)) return guarded.response;
-      if (route.claim && !(await route.claim())) return unavailable;
-      return await handler.run({ ...context, ...guarded.extension });
-    } catch (cause) {
-      const error = toError(cause);
-      const { onError } = handler;
-      if (onError && (await handles(error, () => onError({ ...context, error })))) return;
-      throw error;
-    }
+  async function run(context: GuardBaseContext) {
+    const guards = [...(module?.guards ?? []), ...(handler.guards ?? [])];
+    const guarded = await runGuards(guards, context);
+    if (isGuardDenied(guarded)) return guarded.response;
+    if (route.claim && !(await route.claim())) return unavailable;
+    return handler.run({ ...context, ...guarded.extension });
   }
 
   /** Runs an `onError`. Returns whether it replied, by returning something or by itself. */
-  async function handles(error: Error, onError: () => Response) {
+  async function handles(onError: Handler["onError"], context: object) {
+    if (!onError) return false;
     const { deferred, replied } = interaction;
     try {
-      const response = await onError();
+      const response = await onError(context);
       if (response === undefined)
         return interaction.deferred !== deferred || interaction.replied !== replied;
       await send(response, { ephemeral: handler.ephemeral, update: false });
       return true;
     } catch (cause) {
-      log.error({ error: cause, originalError: error }, "error boundary failed");
+      report(cause, "onError failed");
       return false;
     }
   }
 
-  async function fail(error: Error, message: string) {
-    log.error({ error, interactionId: interaction.id }, message);
-    await reply(interaction, ephemeral("Something went wrong.")).catch((cause: unknown) => {
-      log.error({ error: cause, originalError: error }, "failed to send error response");
-    });
+  async function apologize() {
+    await reply(interaction, ephemeral("Something went wrong.")).catch((cause: unknown) =>
+      report(cause, "failed to send error reply"),
+    );
   }
 
   async function send(response: ComponentResponse, policy: ReplyPolicy) {
