@@ -229,7 +229,7 @@ test.each(everyWay)("an onError can return the reply it edited itself (%s)", asy
     {
       defer: true,
       async run({ interaction }) {
-        await interaction.editReply("Refunding…");
+        await interaction.editReply("Refunding...");
         throw outage;
       },
       onError: ({ interaction }) => interaction.editReply("Refund failed."),
@@ -237,7 +237,11 @@ test.each(everyWay)("an onError can return the reply it edited itself (%s)", asy
     { onError: () => void asked++ },
   );
 
-  expect(await refund()).toMatchObject([deferred, edited("Refunding…"), edited("Refund failed.")]);
+  expect(await refund()).toMatchObject([
+    deferred,
+    edited("Refunding..."),
+    edited("Refund failed."),
+  ]);
   expect(asked).toBe(0);
 });
 

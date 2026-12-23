@@ -41,7 +41,7 @@ interface StateStore {
 
 `take` and `compareAndSet` have to be atomic in the database itself. A lock in your code can't stop another process.
 
-You only need `compareAndSet` for durable views, where it stops two processes from overwriting each other. In SQL it's an `UPDATE … WHERE key = ? AND value = ?` and a look at how many rows changed. Workers KV can't do it.
+You only need `compareAndSet` for durable views, where it stops two processes from overwriting each other. In SQL it's an `UPDATE ... WHERE key = ? AND value = ?` and a look at how many rows changed. Workers KV can't do it.
 
 ## Test it
 

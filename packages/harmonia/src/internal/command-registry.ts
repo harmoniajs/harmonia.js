@@ -36,7 +36,8 @@ export class CommandRegistry<Entry extends { definition: Route }> {
   add(entry: Entry): void {
     const { commandKind, name } = entry.definition;
     const key = `${commandKind}:${name}`;
-    if (!name.length || name.length > 32) throw new Error("Command names must be 1–32 characters");
+    if (!name.length || name.length > 32)
+      throw new Error("Command names must be 1 to 32 characters");
     if (this.routes.has(key)) throw new Error(`Duplicate application command: ${name}`);
     this.routes.set(key, entry);
   }
