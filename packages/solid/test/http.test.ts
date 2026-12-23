@@ -152,10 +152,10 @@ test("replies with an error when the first save fails", async () => {
 test("a view works even if Discord never confirms its message", async () => {
   const definition = counter();
   const { bot } = setup(() => definition(initial), { views: [definition] });
-  bot.failure.status = 500;
+  bot.failure.status = 400;
   const opened = await bot.command("open");
   expect(bot.logged).toMatchObject([
-    { error: { message: "Discord reply lookup failed (500)" }, interactionId: "123" },
+    { error: { message: "Discord reply lookup failed (400)" }, interactionId: "123" },
   ]);
   const { data } = await bot.click(controls(opened.data)[0]!);
   expect(JSON.stringify(data)).toContain("**Counter:** 1 / 2");

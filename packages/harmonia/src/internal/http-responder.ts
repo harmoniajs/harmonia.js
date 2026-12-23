@@ -7,9 +7,11 @@ import {
 import { isEphemeral, type EphemeralReply, type HttpReply } from "../http-replies.js";
 import type { ViewTarget } from "../integrations.js";
 import {
+  backoff,
   edited,
   encode,
   outgoing,
+  request,
   type MessageData,
   type Send,
   type Upload,
@@ -36,26 +38,20 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     resolve(Response.json(body));
   }
 
+  const retries = backoff();
+
   // Discord answers 404 until it has processed the HTTP response.
-  async function request(action: string, path: string, init: RequestInit) {
-    let result = await send(webhook + path, init);
-    for (const delay of [200, 400, 800, 1600]) {
-      if (result.status !== 404) break;
-      await new Promise((done) => setTimeout(done, delay));
-      result = await send(webhook + path, init);
-    }
-    if (!result.ok) throw new Error(`Discord ${action} failed (${result.status})`);
-    return result;
-  }
+  const call = (action: string, path: string, init: RequestInit) =>
+    request(send, webhook + path, init, { action, pending: true, retries });
 
   async function edit(data: MessageData, files?: readonly Upload[]) {
     const init = { method: "PATCH", ...encode(data, files) };
-    await request("reply edit", "/messages/@original", init);
+    await call("reply edit", "/messages/@original", init);
   }
 
   async function followUp(data: MessageData, hidden: boolean, files?: readonly Upload[]) {
     const flags = withVisibility(data.flags, hidden);
-    await request("follow-up", "", { method: "POST", ...encode({ ...data, flags }, files) });
+    await call("follow-up", "", { method: "POST", ...encode({ ...data, flags }, files) });
   }
 
   function defer({ update, ephemeral }: ReplyPolicy) {
@@ -102,7 +98,7 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   }
 
   async function original(): Promise<ViewTarget> {
-    const result = await request("reply lookup", "/messages/@original", { method: "GET" });
+    const result = await call("reply lookup", "/messages/@original", { method: "GET" });
     const message = await result.json();
     if (!hasProperty(message, "id", isString) || !hasProperty(message, "channel_id", isString))
       throw new Error("Discord returned a reply without an ID");

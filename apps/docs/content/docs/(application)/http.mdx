@@ -68,6 +68,8 @@ const transcribe = messageCommand({
 
 The user sees "thinking..." until `run` returns. Text over 2,000 characters continues in more messages.
 
+If Discord is down or can't be reached when the reply is ready, Harmonia tries four more times over a few seconds. It also waits out rate limits of up to five seconds.
+
 Workers stop background work 30 seconds after the response, so longer jobs belong in a queue.
 
 ## Buttons, menus and modals
