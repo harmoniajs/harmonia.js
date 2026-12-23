@@ -27,10 +27,12 @@ test("a live response starts the runtime and routes clicks without registration"
     commandName: "live",
     createdTimestamp: Date.now(),
     isAutocomplete: () => false,
+    isModalSubmit: () => false,
+    isCommand: () => true,
     isChatInputCommand: () => true,
     isRepliable: () => true,
     isMessageComponent: () => false,
-    options: { getSubcommand: () => null, getSubcommandGroup: () => null },
+    options: { data: [] },
     async reply(payload: InteractionReplyOptions) {
       sent.resolve(JSON.stringify(payload));
       return { resource: { message } };
@@ -46,9 +48,6 @@ test("a live response starts the runtime and routes clicks without registration"
     customId,
     createdTimestamp: Date.now(),
     isAutocomplete: () => false,
-    isChatInputCommand: () => false,
-    isUserContextMenuCommand: () => false,
-    isMessageContextMenuCommand: () => false,
     isMessageComponent: () => true,
     isAnySelectMenu: () => false,
     async update(payload: InteractionReplyOptions) {
@@ -99,9 +98,11 @@ test("returns a callable view from a command and gets a typed handle through the
     deferred: false,
     isMessageComponent: () => false,
     isAutocomplete: () => false,
+    isModalSubmit: () => false,
+    isCommand: () => true,
     isChatInputCommand: () => true,
     isRepliable: () => true,
-    options: { getSubcommand: () => null, getSubcommandGroup: () => null },
+    options: { data: [] },
     async reply(payload: InteractionReplyOptions): Promise<any> {
       fixture.replied = true;
       sent.resolve(payload);

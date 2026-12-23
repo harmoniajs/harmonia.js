@@ -4,13 +4,14 @@ import {
   InteractionType,
   type APIApplicationCommandAutocompleteInteraction,
   type APIApplicationCommandInteraction,
+  type APIApplicationCommandInteractionDataOption,
   type APIChatInputApplicationCommandInteractionData,
   type APIInteraction,
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
 import type { HttpConfig } from "../http.js";
-import { findRoute, type AutocompleteChoices, type HttpCommand } from "../http-commands.js";
+import type { AutocompleteChoices, HttpCommand, SlashCommand } from "../http-commands.js";
 import { isDenied, runGuards, type GuardCheck } from "../http-guards.js";
 import type { HttpComponent } from "../http-components.js";
 import type { Handler, HandlerContext, HttpEnv, HttpOwner } from "../http-handlers.js";
@@ -33,6 +34,7 @@ import {
 import type { ReplyPolicy, Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { reportTo, storeFor } from "./http-config.js";
+import { findRoute } from "./slash-route.js";
 import { toError } from "./values.js";
 
 type Guards = readonly GuardCheck<HandlerContext>[] | undefined;
@@ -146,7 +148,7 @@ export async function dispatch(
       case ApplicationCommandType.ChatInput: {
         const found = findSlashRoute(data);
         if (!found) break;
-        const { path, handler, options: sent } = found.route;
+        const { path, command: handler, options: sent } = found.route;
         name = path;
         const options = readOptions(handler.options, { options: sent, resolved: data.resolved });
         return run(handler, { ...actions(handler), interaction, options }, found.guards);
@@ -173,7 +175,7 @@ export async function dispatch(
     const focused = route?.options.find((option) => "focused" in option && option.focused);
     if (!route || !focused) return;
     name = route.path;
-    const { options, autocomplete } = route.handler;
+    const { options, autocomplete } = route.command;
     const suggester = findSuggester(focused.name, options, autocomplete);
     return suggester?.({
       env,
@@ -185,8 +187,12 @@ export async function dispatch(
 
   function findSlashRoute({ name, options }: SlashData) {
     const { command, guards } = commands.get("slash", name)?.definition ?? {};
-    const route = command?.commandKind === "slash" && findRoute(command, options);
-    return route ? { route, guards } : undefined;
+    if (command?.commandKind !== "slash") return undefined;
+    const route = findRoute<SlashCommand, APIApplicationCommandInteractionDataOption>(
+      command,
+      options,
+    );
+    return route && { route, guards };
   }
 
   async function component(

@@ -4,11 +4,85 @@ import {
   type MessageComponentInteraction,
   type RepliableInteraction,
 } from "discord.js";
-import type { ViewClick, ViewMessage, ViewMount, ViewTarget } from "../integrations.js";
+import {
+  ownerOf,
+  type Integration,
+  type IntegrationRuntime,
+  type ViewClick,
+  type ViewDefinition,
+  type ViewHandle,
+  type ViewMessage,
+  type ViewMount,
+  type ViewResponse,
+  type ViewTarget,
+} from "../integrations.js";
+import type { LoggerFactory } from "../logger.js";
+import type { StateStore } from "../store.js";
+import type { ReplyPolicy } from "./gateway-responder.js";
+import { toError } from "./values.js";
 
-interface ReplyPolicy {
-  ephemeral?: boolean;
-  update?: boolean;
+export type GatewayViews = ReturnType<typeof createGatewayViews>;
+
+/** Starts each integration when it's first needed, and keeps it running until the app detaches. */
+export function createGatewayViews(
+  definitions: ReadonlyMap<string, ViewDefinition>,
+  state: StateStore,
+  logger: LoggerFactory,
+) {
+  const runtimes = new Map<Integration, IntegrationRuntime>();
+  let client: Client | undefined;
+
+  function runtime(integration: Integration) {
+    const existing = runtimes.get(integration);
+    if (existing) return existing;
+    const attached = client;
+    if (!attached) throw new Error("Attach Harmonia before using views");
+    const log = logger(integration.name);
+    const created = integration.create({
+      state,
+      views: [...definitions.values()].filter((view) => view.integration === integration),
+      resident: true,
+      edit: (target, message) => editMessage(attached, target, message),
+      report: (cause) => log.error({ error: toError(cause) }, "view failed"),
+    });
+    runtimes.set(integration, created);
+    return created;
+  }
+
+  return {
+    attach(next: Client) {
+      client = next;
+      for (const { integration } of definitions.values()) runtime(integration);
+    },
+    async detach() {
+      const running = [...runtimes.values()];
+      runtimes.clear();
+      client = undefined;
+      const results = await Promise.allSettled(running.map((runtime) => runtime.detach()));
+      const errors = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason] : [],
+      );
+      if (errors.length) throw new AggregateError(errors, "View cleanup failed");
+    },
+    /** Finds the integration that a control belongs to. */
+    runtimeFor(customId: string) {
+      const integration = ownerOf(customId, runtimes.keys());
+      return integration && runtimes.get(integration);
+    },
+    async mount<View extends ViewResponse>(view: View, context: ViewMount) {
+      return (await runtime(view.integration).mount(view, context)) as ViewHandle<View>;
+    },
+    async get<Definition extends ViewDefinition>(definition: Definition, id: string) {
+      if (definitions.get(viewKey(definition)) !== definition)
+        throw new Error(`Register ${definition.id} in module.views before using it`);
+      const handle = await runtime(definition.integration).get(definition, id);
+      return handle as ViewHandle<Definition> | undefined;
+    },
+  };
+}
+
+export function viewKey({ integration, id }: ViewDefinition) {
+  return `${integration.name}:${id}`;
 }
 
 export function gatewayMount(interaction: RepliableInteraction, policy: ReplyPolicy): ViewMount {
@@ -101,7 +175,7 @@ export function gatewayClick(interaction: MessageComponentInteraction): ViewClic
   };
 }
 
-export async function editMessage(client: Client, target: ViewTarget, message: ViewMessage) {
+async function editMessage(client: Client, target: ViewTarget, message: ViewMessage) {
   const channel = await client.channels.fetch(target.channelId);
   if (!channel?.isTextBased() || !("messages" in channel))
     throw new Error("The view's channel is unavailable");

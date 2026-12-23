@@ -1,129 +1,30 @@
 import {
   Events,
-  GuildMember,
-  MessageFlags,
-  MessageFlagsBitField,
-  type APIApplicationCommand,
-  type APIModalInteractionResponseCallbackData,
-  type AutocompleteInteraction,
-  type ChatInputCommandInteraction,
   type Client,
-  type CommandInteractionOption,
   type Interaction,
-  type InteractionEditReplyOptions,
-  type InteractionReplyOptions,
-  type InteractionUpdateOptions,
-  type MessageContextMenuCommandInteraction,
-  type MessageFlagsResolvable,
-  type ModalSubmitInteraction,
-  type RepliableInteraction,
   type RESTPostAPIApplicationCommandsJSONBody,
-  type UserContextMenuCommandInteraction,
 } from "discord.js";
-
+import { serializeCommand } from "./commands.js";
 import {
-  type AnyCommandDefinition,
-  type AutocompleteChoice,
-  type AutocompleteContext,
-  type CommandResponse,
-  type ContextCommandDefinition,
-  type InteractionTarget,
-  type OptionMap,
-  type SlashCommandDefinition,
-  serializeCommand,
-} from "./commands.js";
-import { CommandRegistry } from "./internal/command-registry.js";
-import { findSuggester, readPartialOptions } from "./internal/autocomplete.js";
-import { readOptions } from "./option-descriptor.js";
-import {
-  type AnyComponentDefinition,
-  type BoundMake,
-  type BoundOpen,
-  type ComponentContext,
-  type ComponentDefinitionBase,
-  type ComponentErrorHandler,
-  type ComponentInteractionContext,
-  type ComponentMaker,
-  type ComponentOpener,
-  type ComponentOwnership,
-  type ComponentResponse,
-  type ComponentState,
-  type ComponentStateInputValue,
-  type OptionalArguments,
   bindComponent,
+  type ComponentDefinitionBase,
+  type ComponentOwnership,
+  type ComponentStateInputValue,
 } from "./components.js";
-import type { FieldMap, InferFields } from "./fields.js";
+import type { AnyGuard } from "./guards.js";
+import type { ViewDefinition, ViewHandle } from "./integrations.js";
+import { CommandRegistry } from "./internal/command-registry.js";
+import { mintComponent } from "./internal/component-state.js";
 import {
-  allow,
-  deny,
-  isGuardDenied,
-  type AnyGuard,
-  type GuardAllow,
-  type GuardBaseContext,
-  type GuardDeny,
-  type GuardExtensions,
-} from "./guards.js";
-import { isPrimitive, toError } from "./internal/values.js";
-import {
-  componentKey,
-  mintComponent,
-  parseInstance,
-  parseComponentState,
-  parseSelectValues,
-  type ComponentInstance,
-} from "./internal/component-state.js";
-import { defaultLoggerFactory, type Logger, type LoggerFactory } from "./logger.js";
+  dispatch,
+  type RegisteredCommand,
+  type RegisteredComponent,
+} from "./internal/gateway-dispatch.js";
+import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
+import { defaultLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
-import { isWrappedResponse, responseData } from "./responses.js";
 import type { StandardSchemaV1 } from "./schema.js";
 import type { StateStore } from "./store.js";
-import {
-  isViewResponse,
-  ownerOf,
-  type Integration,
-  type IntegrationRuntime,
-  type BoundMount,
-  type ViewDefinition,
-  type ViewHandle,
-  type ViewResponse,
-} from "./integrations.js";
-import { editMessage, gatewayClick, gatewayMount } from "./internal/gateway-views.js";
-
-type RoutedComponentInteraction = ComponentInteractionContext["interaction"];
-type CompletionResponse = CommandResponse | ComponentResponse;
-type ErrorBoundary = (error: Error) => ComponentResponse | Promise<ComponentResponse>;
-
-interface RegisteredCommand {
-  definition: AnyCommandDefinition;
-  module: HarmoniaModule;
-}
-
-interface RegisteredComponent {
-  definition: AnyComponentDefinition;
-  module: HarmoniaModule;
-}
-
-interface ResponsePolicy {
-  defer?: boolean;
-  update?: boolean;
-  ephemeral?: boolean;
-}
-
-interface RunnableComponentDefinition<
-  Schema extends StandardSchemaV1 | undefined,
-  Guards extends readonly AnyGuard[] | undefined,
-  ComponentInteraction extends RoutedComponentInteraction,
-  Extra extends object,
-> extends ComponentDefinitionBase<Schema, Guards> {
-  run(
-    context: ComponentContext<Schema, Guards, ComponentInteraction, Extra>,
-  ): ComponentResponse | Promise<ComponentResponse>;
-  readonly onError?: ComponentErrorHandler<Schema, ComponentInteraction, Extra>;
-}
-
-type RuntimeAutocompleteHandler = (
-  context: AutocompleteContext<OptionMap>,
-) => readonly AutocompleteChoice[] | Promise<readonly AutocompleteChoice[]>;
 
 /** Options for {@link Harmonia}. */
 export interface HarmoniaConfig {
@@ -157,14 +58,12 @@ export class Harmonia {
   readonly modules: readonly HarmoniaModule[];
 
   private readonly state: StateStore;
-  private readonly loggerFactory: LoggerFactory;
+  private readonly logger: LoggerFactory;
   private readonly onError?: InteractionErrorHandler;
   private readonly commands = new CommandRegistry<RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
+  private readonly mounted: GatewayViews;
   private attached = false;
-  private client?: Client;
-  private readonly runtimes = new Map<Integration, IntegrationRuntime>();
-  private readonly viewDefinitions = new Map<string, ViewDefinition>();
 
   /** Finds durable views from outside their handlers. */
   readonly views = {
@@ -176,25 +75,34 @@ export class Harmonia {
      * @returns The view's handle, or `undefined` if the view has ended or expired.
      * @throws Error if the app isn't attached or the definition isn't registered.
      */
-    get: async <Definition extends ViewDefinition>(
+    get: <Definition extends ViewDefinition>(
       definition: Definition,
       id: string,
-    ): Promise<ViewHandle<Definition> | undefined> => {
-      const key = viewKey(definition);
-      if (this.viewDefinitions.get(key) !== definition)
-        throw new Error(`Register ${definition.id} in module.views before using it`);
-      return (await this.runtime(definition.integration).get(definition, id)) as
-        | ViewHandle<Definition>
-        | undefined;
-    },
+    ): Promise<ViewHandle<Definition> | undefined> => this.mounted.get(definition, id),
   };
 
   constructor(config: HarmoniaConfig) {
     this.modules = config.modules;
     this.state = config.state;
-    this.loggerFactory = config.logger ?? defaultLoggerFactory;
+    this.logger = config.logger ?? defaultLoggerFactory;
     this.onError = config.onError;
-    this.register();
+
+    const views = new Map<string, ViewDefinition>();
+    for (const module of this.modules) {
+      for (const definition of module.views ?? []) {
+        const key = viewKey(definition);
+        if (views.has(key)) throw new Error(`Duplicate view: ${definition.id}`);
+        views.set(key, definition);
+      }
+      for (const definition of module.commands ?? []) this.commands.add({ definition, module });
+      for (const definition of module.components ?? []) {
+        if (this.components.has(definition.id))
+          throw new Error(`Duplicate component ID: ${definition.id}`);
+        this.components.set(definition.id, { definition, module });
+        bindComponent(definition, this);
+      }
+    }
+    this.mounted = createGatewayViews(views, this.state, this.logger);
   }
 
   /**
@@ -219,49 +127,41 @@ export class Harmonia {
     if (this.attached) throw new Error("This Harmonia instance is already attached");
     this.attached = true;
 
-    let detached = false;
-    const cleanups: ModuleCleanup[] = [];
+    const { commands, components, mounted: views, state, logger, onError } = this;
+    const app = { commands, components, views, state, logger, onError };
     const listener = (interaction: Interaction) => {
-      void this.dispatch(interaction).catch((cause) => {
-        this.loggerFactory("harmonia").error(
-          { error: cause, interactionId: interaction.id },
-          "dispatch failed",
-        );
+      dispatch(app, interaction).catch((error: unknown) => {
+        logger("harmonia").error({ error, interactionId: interaction.id }, "dispatch failed");
       });
+    };
+    const cleanups: ModuleCleanup[] = [() => views.detach()];
+    const stop = () => {
+      client.off(Events.InteractionCreate, listener);
+      this.attached = false;
+      return runCleanups(cleanups);
     };
 
     client.on(Events.InteractionCreate, listener);
     try {
-      this.client = client;
-      cleanups.push(() => this.detachRuntimes());
-      for (const definition of this.viewDefinitions.values()) this.runtime(definition.integration);
+      views.attach(client);
       for (const module of this.modules) {
-        if (!module.setup) continue;
-        const cleanup = await module.setup({
-          client,
-        });
+        const cleanup = await module.setup?.({ client });
         if (cleanup) cleanups.push(cleanup);
       }
     } catch (cause) {
-      client.off(Events.InteractionCreate, listener);
-      this.attached = false;
-      const cleanupErrors = await runCleanups(cleanups);
-      if (cleanupErrors.length) {
-        throw new AggregateError(
-          [cause, ...cleanupErrors],
-          "Harmonia attachment failed and rollback had errors",
-        );
-      }
-      throw cause;
+      const errors = await stop();
+      if (!errors.length) throw cause;
+      throw new AggregateError(
+        [cause, ...errors],
+        "Harmonia attachment failed and rollback had errors",
+      );
     }
 
+    let detached = false;
     return async () => {
       if (detached) return;
       detached = true;
-      client.off(Events.InteractionCreate, listener);
-      this.attached = false;
-
-      const errors = await runCleanups(cleanups);
+      const errors = await stop();
       if (errors.length) throw new AggregateError(errors, "Harmonia cleanup failed");
     };
   }
@@ -284,740 +184,12 @@ export class Harmonia {
   ): Promise<string> {
     return mintComponent(this.state, definition, stateInput, ownership);
   }
-
-  private register(): void {
-    for (const module of this.modules) {
-      for (const definition of module.views ?? []) {
-        const key = viewKey(definition);
-        if (this.viewDefinitions.has(key)) throw new Error(`Duplicate view: ${definition.id}`);
-        this.viewDefinitions.set(key, definition);
-      }
-      for (const definition of module.commands ?? []) {
-        this.commands.add({ definition, module });
-      }
-
-      for (const definition of module.components ?? []) {
-        if (this.components.has(definition.id)) {
-          throw new Error(`Duplicate component ID: ${definition.id}`);
-        }
-        this.components.set(definition.id, { definition, module });
-        bindComponent(definition, this);
-      }
-    }
-  }
-
-  private async dispatch(interaction: Interaction): Promise<void> {
-    if (interaction.isAutocomplete()) return this.dispatchAutocomplete(interaction);
-    if (interaction.isChatInputCommand()) return this.dispatchSlashCommand(interaction);
-    if (interaction.isUserContextMenuCommand()) return this.dispatchUserCommand(interaction);
-    if (interaction.isMessageContextMenuCommand()) return this.dispatchMessageCommand(interaction);
-    if (interaction.isMessageComponent()) {
-      const integration = ownerOf(interaction.customId, this.runtimes.keys());
-      if (integration) return this.runtime(integration).dispatch(gatewayClick(interaction));
-    }
-    if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) {
-      return this.dispatchComponent(interaction);
-    }
-  }
-
-  private async dispatchSlashCommand(interaction: ChatInputCommandInteraction): Promise<void> {
-    const registered = this.commands.get("slash", interaction.commandName);
-    if (!registered || registered.definition.commandKind !== "slash") return;
-    const route = resolveSlashRoute(registered.definition, interaction);
-    if (!route || !hasSlashRun(route)) return;
-    await this.dispatchSlashRoute(route, interaction, registered.module);
-  }
-
-  private async dispatchSlashRoute<
-    Options extends OptionMap,
-    Guards extends readonly AnyGuard[] | undefined,
-  >(
-    route: SlashCommandDefinition<Options, Guards> & {
-      run: NonNullable<SlashCommandDefinition<Options, Guards>["run"]>;
-    },
-    interaction: ChatInputCommandInteraction,
-    module: HarmoniaModule,
-  ): Promise<void> {
-    const log = this.routeLogger(module, route.name, interaction.id);
-    await this.defer(interaction, route);
-
-    let options;
-    try {
-      options = readOptions(route.options, interaction);
-    } catch (cause) {
-      await this.handleError(cause, interaction, module, log);
-      return;
-    }
-
-    const context = this.commandContext(interaction, { options }, route);
-    let guarded;
-    try {
-      guarded = await this.runGuards<Guards, typeof context>(module.guards, route.guards, context);
-    } catch (cause) {
-      await this.handleRouteError(
-        cause,
-        interaction,
-        module,
-        log,
-        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
-      );
-      return;
-    }
-    if (isGuardDenied(guarded)) {
-      if (guarded.response !== undefined) await this.complete(interaction, guarded.response, route);
-      return;
-    }
-
-    let response: CommandResponse;
-    try {
-      response = await route.run(applyGuardExtensions(context, guarded.extension));
-    } catch (cause) {
-      await this.handleRouteError(
-        cause,
-        interaction,
-        module,
-        log,
-        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
-      );
-      return;
-    }
-    await this.complete(interaction, response, route);
-  }
-
-  private async dispatchUserCommand(interaction: UserContextMenuCommandInteraction): Promise<void> {
-    const registered = this.commands.get("user", interaction.commandName);
-    if (!registered || registered.definition.commandKind !== "user") return;
-    await this.dispatchContextRoute(
-      registered.definition,
-      interaction,
-      interaction.targetUser,
-      registered.module,
-    );
-  }
-
-  private async dispatchMessageCommand(
-    interaction: MessageContextMenuCommandInteraction,
-  ): Promise<void> {
-    const registered = this.commands.get("message", interaction.commandName);
-    if (!registered || registered.definition.commandKind !== "message") return;
-    await this.dispatchContextRoute(
-      registered.definition,
-      interaction,
-      interaction.targetMessage,
-      registered.module,
-    );
-  }
-
-  private async dispatchContextRoute<
-    Kind extends "user" | "message",
-    ContextInteraction extends
-      | UserContextMenuCommandInteraction
-      | MessageContextMenuCommandInteraction,
-    Guards extends readonly AnyGuard[] | undefined,
-  >(
-    route: ContextCommandDefinition<Kind, ContextInteraction, Guards>,
-    interaction: ContextInteraction,
-    target: InteractionTarget<ContextInteraction>,
-    module: HarmoniaModule,
-  ): Promise<void> {
-    const log = this.routeLogger(module, route.name, interaction.id);
-    await this.defer(interaction, route);
-    const context = this.commandContext(interaction, { target }, route);
-
-    let guarded;
-    try {
-      guarded = await this.runGuards<Guards, typeof context>(module.guards, route.guards, context);
-    } catch (cause) {
-      await this.handleRouteError(
-        cause,
-        interaction,
-        module,
-        log,
-        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
-      );
-      return;
-    }
-    if (isGuardDenied(guarded)) {
-      if (guarded.response !== undefined) await this.complete(interaction, guarded.response, route);
-      return;
-    }
-
-    let response: CommandResponse;
-    try {
-      response = await route.run(applyGuardExtensions(context, guarded.extension));
-    } catch (cause) {
-      await this.handleRouteError(
-        cause,
-        interaction,
-        module,
-        log,
-        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
-      );
-      return;
-    }
-    await this.complete(interaction, response, route);
-  }
-
-  private async dispatchAutocomplete(interaction: AutocompleteInteraction): Promise<void> {
-    const registered = this.commands.get("slash", interaction.commandName);
-    if (!registered || registered.definition.commandKind !== "slash") return;
-    const route = resolveSlashRoute(registered.definition, interaction);
-    const focused = interaction.options.getFocused(true);
-    const suggest =
-      route &&
-      findSuggester<RuntimeAutocompleteHandler>(focused.name, route.options, route.autocomplete);
-    if (!suggest) return interaction.respond([]);
-
-    const log = this.routeLogger(registered.module, route.name, interaction.id);
-    try {
-      const choices = await suggest({
-        interaction,
-        options: readPartialOptions(route.options, leafOptions(interaction.options.data)),
-        value: String(focused.value),
-      });
-      await interaction.respond(choices.slice(0, 25));
-    } catch (cause) {
-      log.error({ error: cause, interactionId: interaction.id }, "autocomplete failed");
-      if (!interaction.responded) await interaction.respond([]);
-    }
-  }
-
-  private async dispatchComponent(interaction: RoutedComponentInteraction): Promise<void> {
-    const key = componentKey(interaction.customId);
-    if (!key) return;
-    const serialized = await this.state.get(key);
-    if (!serialized) return this.unavailable(interaction);
-
-    let instance: ComponentInstance;
-    try {
-      instance = parseInstance(serialized);
-    } catch (cause) {
-      await this.state.delete(key);
-      this.loggerFactory("harmonia").error(
-        { error: cause, customId: interaction.customId },
-        "invalid component state",
-      );
-      return this.unavailable(interaction);
-    }
-
-    const registered = this.components.get(instance.definitionId);
-    if (!registered) return this.unavailable(interaction);
-    if (!instance.shared && instance.ownerId !== interaction.user.id) {
-      return this.unavailable(interaction);
-    }
-
-    const route = registered.definition;
-    const log = this.routeLogger(registered.module, route.id, interaction.id);
-    await this.defer(interaction, route);
-
-    if (route.componentKind === "button" && interaction.isButton()) {
-      return this.dispatchComponentRoute(
-        route,
-        interaction,
-        instance,
-        {},
-        registered.module,
-        log,
-        key,
-      );
-    }
-    if (route.componentKind === "string-select" && interaction.isStringSelectMenu()) {
-      return this.prepareComponentRoute(
-        route,
-        interaction,
-        instance,
-        registered.module,
-        log,
-        key,
-        async () => ({ values: await parseSelectValues(route.value, interaction.values) }),
-      );
-    }
-    if (route.componentKind === "user-select" && interaction.isUserSelectMenu()) {
-      return this.prepareComponentRoute(
-        route,
-        interaction,
-        instance,
-        registered.module,
-        log,
-        key,
-        () => ({
-          values: interaction.values.map((id) => {
-            const member = interaction.members.get(id);
-            if (member instanceof GuildMember) return member;
-            return requiredCollectionValue(interaction.users.get(id), "user", id);
-          }),
-        }),
-      );
-    }
-    if (route.componentKind === "role-select" && interaction.isRoleSelectMenu()) {
-      return this.prepareComponentRoute(
-        route,
-        interaction,
-        instance,
-        registered.module,
-        log,
-        key,
-        () => ({
-          values: interaction.values.map((id) =>
-            requiredCollectionValue(interaction.roles.get(id), "role", id),
-          ),
-        }),
-      );
-    }
-    if (route.componentKind === "channel-select" && interaction.isChannelSelectMenu()) {
-      return this.prepareComponentRoute(
-        route,
-        interaction,
-        instance,
-        registered.module,
-        log,
-        key,
-        () => ({
-          values: interaction.values.map((id) =>
-            requiredCollectionValue(interaction.channels.get(id), "channel", id),
-          ),
-        }),
-      );
-    }
-    if (route.componentKind === "mentionable-select" && interaction.isMentionableSelectMenu()) {
-      return this.prepareComponentRoute(
-        route,
-        interaction,
-        instance,
-        registered.module,
-        log,
-        key,
-        () => ({
-          values: interaction.values.map((id) => {
-            const member = interaction.members.get(id);
-            if (member instanceof GuildMember) return member;
-            return requiredCollectionValue(
-              interaction.users.get(id) ?? interaction.roles.get(id),
-              "mentionable",
-              id,
-            );
-          }),
-        }),
-      );
-    }
-    if (route.componentKind === "modal" && interaction.isModalSubmit()) {
-      return this.prepareComponentRoute(
-        route,
-        interaction,
-        instance,
-        registered.module,
-        log,
-        key,
-        () => ({ fields: extractFields(route.fields, interaction) }),
-      );
-    }
-
-    await this.unavailable(interaction);
-  }
-
-  private async prepareComponentRoute<
-    Schema extends StandardSchemaV1 | undefined,
-    Guards extends readonly AnyGuard[] | undefined,
-    ComponentInteraction extends RoutedComponentInteraction,
-    Extra extends object,
-  >(
-    route: RunnableComponentDefinition<Schema, Guards, ComponentInteraction, Extra>,
-    interaction: ComponentInteraction,
-    instance: ComponentInstance,
-    module: HarmoniaModule,
-    log: Logger,
-    key: string,
-    prepare: () => Extra | Promise<Extra>,
-  ): Promise<void> {
-    let extra: Extra;
-    try {
-      extra = await prepare();
-    } catch (cause) {
-      await this.handleError(cause, interaction, module, log);
-      return;
-    }
-    await this.dispatchComponentRoute(route, interaction, instance, extra, module, log, key);
-  }
-
-  private async dispatchComponentRoute<
-    Schema extends StandardSchemaV1 | undefined,
-    Guards extends readonly AnyGuard[] | undefined,
-    ComponentInteraction extends RoutedComponentInteraction,
-    Extra extends object,
-  >(
-    route: RunnableComponentDefinition<Schema, Guards, ComponentInteraction, Extra>,
-    interaction: ComponentInteraction,
-    instance: ComponentInstance,
-    extra: Extra,
-    module: HarmoniaModule,
-    log: Logger,
-    key: string,
-  ): Promise<void> {
-    let state: ComponentState<Schema>;
-    try {
-      state = await parseComponentState(route, instance.state);
-    } catch (cause) {
-      await this.state.delete(key);
-      await this.handleError(cause, interaction, module, log);
-      return;
-    }
-
-    const context = this.commandContext(interaction, { state, ...extra }, route);
-    let guarded;
-    try {
-      guarded = await this.runGuards<Guards, typeof context>(module.guards, route.guards, context);
-    } catch (cause) {
-      await this.handleRouteError(
-        cause,
-        interaction,
-        module,
-        log,
-        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
-      );
-      return;
-    }
-    if (isGuardDenied(guarded)) {
-      if (guarded.response !== undefined) await this.complete(interaction, guarded.response, route);
-      return;
-    }
-
-    if (route.consume === "once") {
-      const consumed = await this.state.take(key);
-      if (!consumed) return this.unavailable(interaction);
-    }
-
-    let response: ComponentResponse;
-    try {
-      response = await route.run(applyGuardExtensions(context, guarded.extension));
-    } catch (cause) {
-      await this.handleRouteError(
-        cause,
-        interaction,
-        module,
-        log,
-        route.onError ? (error) => route.onError?.({ ...context, error }) : undefined,
-      );
-      return;
-    }
-    await this.complete(interaction, response, route);
-  }
-
-  private commandContext<ContextInteraction extends Interaction, Extra extends object>(
-    interaction: ContextInteraction,
-    extra: Extra,
-    policy: ResponsePolicy,
-  ) {
-    const make: BoundMake = <Options extends object, Result>(
-      definition: ComponentMaker<Options, Result>,
-      ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.make({ ...(options as Options), ownerId: interaction.user.id });
-    const open: BoundOpen = <Options extends object, Result>(
-      definition: ComponentOpener<Options, Result>,
-      ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.open({ ...(options as Options), ownerId: interaction.user.id });
-    const mount: BoundMount = (view) => {
-      if (!interaction.isRepliable()) throw new Error("This interaction cannot mount a view");
-      return this.mountView(view, interaction, policy);
-    };
-    return { interaction, make, open, mount, ...extra };
-  }
-
-  private runtime(integration: Integration): IntegrationRuntime {
-    const existing = this.runtimes.get(integration);
-    if (existing) return existing;
-    const { client } = this;
-    if (!client) throw new Error("Attach Harmonia before using views");
-    const log = this.loggerFactory(integration.name);
-    const runtime = integration.create({
-      state: this.state,
-      views: [...this.viewDefinitions.values()].filter(
-        (definition) => definition.integration === integration,
-      ),
-      resident: true,
-      edit: (target, message) => editMessage(client, target, message),
-      report: (cause) => log.error({ error: toError(cause) }, "view failed"),
-    });
-    this.runtimes.set(integration, runtime);
-    return runtime;
-  }
-
-  private async detachRuntimes(): Promise<void> {
-    const runtimes = [...this.runtimes.values()];
-    this.runtimes.clear();
-    this.client = undefined;
-    const results = await Promise.allSettled(runtimes.map((runtime) => runtime.detach()));
-    const errors = results.flatMap((result) =>
-      result.status === "rejected" ? [result.reason] : [],
-    );
-    if (errors.length) throw new AggregateError(errors, "View cleanup failed");
-  }
-
-  private async mountView<View extends ViewResponse>(
-    view: View,
-    interaction: RepliableInteraction,
-    policy: ResponsePolicy,
-  ): Promise<ViewHandle<View>> {
-    const mount = gatewayMount(interaction, policy);
-    return (await this.runtime(view.integration).mount(view, mount)) as ViewHandle<View>;
-  }
-
-  private async runGuards<
-    Guards extends readonly AnyGuard[] | undefined,
-    Context extends GuardBaseContext,
-  >(
-    moduleGuards: readonly AnyGuard[] | undefined,
-    routeGuards: Guards | undefined,
-    context: Context,
-  ): Promise<GuardAllow<GuardExtensions<Guards>> | GuardDeny> {
-    const extension = {};
-    for (const current of [...(moduleGuards ?? []), ...(routeGuards ?? [])]) {
-      const result = await current.callback({
-        ...context,
-        ...extension,
-        allow,
-        deny,
-      });
-      if (isGuardDenied(result)) return result;
-      Object.assign(extension, result.extension);
-    }
-
-    return allow(extension as GuardExtensions<Guards>);
-  }
-
-  private async defer(interaction: RepliableInteraction, policy: ResponsePolicy): Promise<void> {
-    if (!policy.defer || interaction.deferred || interaction.replied) return;
-    if (policy.update && interaction.isMessageComponent()) {
-      await interaction.deferUpdate();
-      return;
-    }
-    await interaction.deferReply({ flags: policy.ephemeral ? MessageFlags.Ephemeral : undefined });
-  }
-
-  private async complete(
-    interaction: RepliableInteraction,
-    response: CompletionResponse,
-    policy: ResponsePolicy,
-  ): Promise<void> {
-    if (response === undefined) return;
-    if (isViewResponse(response)) {
-      await this.mountView(response, interaction, policy);
-      return;
-    }
-    if (isModalResponse(response)) {
-      if (!("showModal" in interaction)) throw new Error("This interaction cannot open a modal");
-      await interaction.showModal(response);
-      return;
-    }
-
-    const data = responseData(response, policy.ephemeral);
-    const privateReply = (replyFlags(data.flags) & MessageFlags.Ephemeral) !== 0;
-    if (privateReply && interaction.deferred && interaction.ephemeral !== true) {
-      // Discord can treat the first follow-up after deferReply as a public edit.
-      // deferUpdate leaves ephemeral null and must never overwrite the source message.
-      if (!interaction.replied && interaction.ephemeral === false)
-        await interaction.editReply({ content: "Responded privately." });
-      await interaction.followUp(data);
-      return;
-    }
-    if (privateReply && policy.update && !interaction.replied) {
-      await interaction.reply(data);
-      return;
-    }
-    if (policy.update && interaction.isMessageComponent()) {
-      if (interaction.deferred) await interaction.editReply(editResponseData(data));
-      else if (interaction.replied) await interaction.followUp(data);
-      else await interaction.update(updateResponseData(data));
-      return;
-    }
-    if (interaction.deferred) await interaction.editReply(editResponseData(data));
-    else if (interaction.replied) await interaction.followUp(data);
-    else await interaction.reply(data);
-  }
-
-  private async handleRouteError(
-    cause: unknown,
-    interaction: Interaction,
-    module: HarmoniaModule,
-    log: Logger,
-    boundary?: ErrorBoundary,
-  ): Promise<void> {
-    const error = toError(cause);
-    if (boundary && (await this.runErrorBoundary(error, interaction, log, boundary))) return;
-    await this.handleError(error, interaction, module, log);
-  }
-
-  private async handleError(
-    cause: unknown,
-    interaction: Interaction,
-    module: HarmoniaModule,
-    log: Logger,
-  ): Promise<void> {
-    const error = toError(cause);
-    for (const handler of [module.onError, this.onError]) {
-      if (!handler) continue;
-      const handled = await this.runErrorBoundary(error, interaction, log, () =>
-        handler({ error, interaction, module }),
-      );
-      if (handled) return;
-    }
-
-    log.error({ error, interactionId: interaction.id }, "unhandled interaction error");
-    if (!interaction.isRepliable()) return;
-    try {
-      await this.complete(interaction, "Something went wrong.", { ephemeral: true });
-    } catch (responseError) {
-      log.error({ error: responseError, originalError: error }, "failed to send error response");
-    }
-  }
-
-  private async runErrorBoundary(
-    error: Error,
-    interaction: Interaction,
-    log: Logger,
-    boundary: ErrorBoundary,
-  ): Promise<boolean> {
-    const acknowledgedBefore = isAcknowledged(interaction);
-    let response: ComponentResponse;
-    try {
-      response = await boundary(error);
-    } catch (boundaryError) {
-      log.error({ error: boundaryError, originalError: error }, "error boundary failed");
-      return false;
-    }
-
-    if (response !== undefined && interaction.isRepliable()) {
-      await this.complete(interaction, response, {});
-      return true;
-    }
-    return !acknowledgedBefore && isAcknowledged(interaction);
-  }
-
-  private async unavailable(interaction: RepliableInteraction): Promise<void> {
-    await this.complete(interaction, "This interaction is no longer available.", {
-      ephemeral: true,
-    });
-  }
-
-  private routeLogger(module: HarmoniaModule, route: string, interactionId: string): Logger {
-    const log = this.loggerFactory(module.name ?? route);
-    log.debug({ interactionId, route }, "dispatching interaction");
-    return log;
-  }
 }
 
-function applyGuardExtensions<
-  Context extends object,
-  Guards extends readonly AnyGuard[] | undefined,
->(context: Context, extension: GuardExtensions<Guards>): Context & GuardExtensions<Guards> {
-  return { ...context, ...extension };
-}
-
-function resolveSlashRoute(
-  root: SlashCommandDefinition,
-  interaction: ChatInputCommandInteraction | AutocompleteInteraction,
-): SlashCommandDefinition | undefined {
-  const groupName = interaction.options.getSubcommandGroup(false);
-  const commandName = interaction.options.getSubcommand(false);
-  if (!commandName) return root.run || root.autocomplete ? root : undefined;
-  if (groupName) {
-    return root.groups
-      ?.find((group) => group.name === groupName)
-      ?.commands.find((command) => command.name === commandName);
-  }
-  return root.commands?.find((command) => command.name === commandName);
-}
-
-function hasSlashRun<Options extends OptionMap, Guards extends readonly AnyGuard[] | undefined>(
-  route: SlashCommandDefinition<Options, Guards>,
-): route is SlashCommandDefinition<Options, Guards> & {
-  run: NonNullable<SlashCommandDefinition<Options, Guards>["run"]>;
-} {
-  return route.run !== undefined;
-}
-
-/** The options inside any subcommand. */
-function leafOptions(options: readonly CommandInteractionOption[]): CommandInteractionOption[] {
-  return options.flatMap((option) => (option.options ? leafOptions(option.options) : option));
-}
-
-function extractFields<Fields extends FieldMap>(
-  fields: Fields,
-  interaction: ModalSubmitInteraction,
-): InferFields<Fields> {
-  const entries = Object.entries(fields).map(([name, field]) => [
-    name,
-    field.extract(interaction, name),
-  ]);
-  return Object.fromEntries(entries) as InferFields<Fields>;
-}
-
-function requiredCollectionValue<Value>(value: Value | undefined, kind: string, id: string): Value {
-  if (value === undefined) throw new Error(`Discord did not resolve ${kind} ${id}`);
-  return value;
-}
-
-function isModalResponse(
-  response: CompletionResponse,
-): response is APIModalInteractionResponseCallbackData {
-  if (response === undefined || isPrimitive(response, "string") || isWrappedResponse(response)) {
-    return false;
-  }
-  return "custom_id" in response && "title" in response && "components" in response;
-}
-
-// Discord rejects an edit that switches a message to Components V2 without clearing these:
-// https://docs.discord.com/developers/resources/message#edit-message
-function editedBody(data: InteractionReplyOptions) {
-  if ((replyFlags(data.flags) & MessageFlags.IsComponentsV2) === 0) {
-    return { content: data.content, embeds: data.embeds };
-  }
-  return { content: null, embeds: [] };
-}
-
-function editResponseData(data: InteractionReplyOptions): InteractionEditReplyOptions {
-  return {
-    ...editedBody(data),
-    allowedMentions: data.allowedMentions,
-    files: data.files,
-    components: data.components,
-    poll: data.poll,
-    flags: editableFlags(data.flags),
-  };
-}
-
-function updateResponseData(data: InteractionReplyOptions): InteractionUpdateOptions {
-  return {
-    ...editedBody(data),
-    allowedMentions: data.allowedMentions,
-    files: data.files,
-    components: data.components,
-    flags: editableFlags(data.flags),
-  };
-}
-
-function replyFlags(flags: InteractionReplyOptions["flags"]): number {
-  if (flags === undefined) return 0;
-  return MessageFlagsBitField.resolve(flags as MessageFlagsResolvable);
-}
-
-function editableFlags(
-  flags: InteractionReplyOptions["flags"],
-): InteractionEditReplyOptions["flags"] {
-  if (flags === undefined) return undefined;
-  return replyFlags(flags) & (MessageFlags.SuppressEmbeds | MessageFlags.IsComponentsV2);
-}
-
-function isAcknowledged(interaction: Interaction): boolean {
-  return interaction.isRepliable() && (interaction.deferred || interaction.replied);
-}
-
-function viewKey(definition: ViewDefinition): string {
-  return `${definition.integration.name}:${definition.id}`;
-}
-
-async function runCleanups(cleanups: readonly ModuleCleanup[]): Promise<unknown[]> {
+/** Runs cleanups from last to first, and returns the errors. */
+async function runCleanups(cleanups: readonly ModuleCleanup[]) {
   const errors: unknown[] = [];
-  for (const cleanup of [...cleanups].reverse()) {
+  for (const cleanup of cleanups.toReversed()) {
     try {
       await cleanup();
     } catch (cause) {
@@ -1026,5 +198,3 @@ async function runCleanups(cleanups: readonly ModuleCleanup[]): Promise<unknown[
   }
   return errors;
 }
-
-export type { APIApplicationCommand };
