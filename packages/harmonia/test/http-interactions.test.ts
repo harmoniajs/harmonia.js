@@ -92,6 +92,42 @@ test("a one-use button runs once, and only after its guards allow it", async () 
   expect(contents).toEqual(["This interaction is no longer available.", "cake 1"]);
 });
 
+test("a button whose state no longer fits is unavailable until the change is undone", async () => {
+  const state = createMemoryStore();
+  const ship = { id: "ship", defer: true, onError: () => "unreachable" };
+  const before = button({
+    ...ship,
+    state: z.object({ order: z.string() }),
+    run: ({ state }) => `Shipped ${state.order}`,
+  });
+  const after = button({
+    ...ship,
+    state: z.object({ orderId: z.string() }),
+    run: ({ state }) => `Shipped ${state.orderId}`,
+  });
+  const old = httpDiscord({
+    state,
+    components: [before],
+    commands: [
+      reply(async ({ make }) => ({
+        components: [ui.row(await make(before, { label: "Ship", state: { order: "7" } }))],
+      })),
+    ],
+  });
+  const id = await control(old);
+  const bot = httpDiscord({ state, components: [after], onError: () => "unreachable" });
+
+  expect(await bot.click(id)).toMatchObject({
+    type: 4,
+    data: { content: "This interaction is no longer available.", flags: 64 },
+  });
+  expect(bot.logged).toMatchObject([{ handler: "ship" }]);
+  expect(bot.logged[0]?.error.message).toContain("orderId");
+
+  expect(await old.click(id)).toMatchObject({ type: 5 });
+  expect(old.calls).toMatchObject([{ method: "PATCH", body: { content: "Shipped 7" } }]);
+});
+
 test("a control can update its message, reply privately or finish silently", async () => {
   const results = {
     text: "Saved",

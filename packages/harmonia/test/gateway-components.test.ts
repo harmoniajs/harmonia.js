@@ -5,6 +5,7 @@ import { allow, button, command, deny, field, guard, modal } from "../src/index.
 import { createMemoryStore } from "../src/stores/memory.js";
 import * as ui from "../src/ui.js";
 import {
+  deferred,
   deferredUpdate,
   edited,
   gatewayDiscord,
@@ -150,26 +151,42 @@ test("a saved button can't be used as another kind of component", async () => {
   expect(await bot.submit(custom_id, {})).toMatchObject([gone]);
 });
 
-test("a malformed record is deleted, logged and unavailable", async () => {
-  let record: string | null = null;
-  const bot = await gatewayDiscord({
-    state: {
-      get: async () => record,
-      set: async () => {},
-      delete: async () => {
-        record = null;
-      },
-      take: async () => record,
-    },
-    modules: [],
-  });
+test("a malformed record is logged and unavailable", async () => {
+  const state = createMemoryStore();
+  const bot = await gatewayDiscord({ state, modules: [] });
 
   for (const malformed of ["not json", '{"definitionId":"vote","shared":false}']) {
-    record = malformed;
+    state.get = async () => malformed;
     expect(await bot.click(`h:${"0".repeat(32)}`)).toMatchObject([gone]);
-    expect(record).toBeNull();
   }
   expect(bot.logged).toHaveLength(2);
+});
+
+test("a button whose state no longer fits is unavailable until the change is undone", async () => {
+  const state = createMemoryStore();
+  const ship = { id: "ship", defer: true, onError: () => "unreachable" };
+  const before = button({
+    ...ship,
+    state: z.object({ order: z.string() }),
+    run: ({ state }) => `Shipped ${state.order}`,
+  });
+  const after = button({
+    ...ship,
+    state: z.object({ orderId: z.string() }),
+    run: ({ state }) => `Shipped ${state.orderId}`,
+  });
+  const old = await gatewayDiscord({ state, modules: [{ components: [before] }] });
+  const { custom_id } = await before.make({ label: "Ship", shared: true, state: { order: "7" } });
+  const bot = await gatewayDiscord({
+    state,
+    modules: [{ components: [after], onError: () => "unreachable" }],
+  });
+
+  expect(await bot.click(custom_id)).toMatchObject([gone]);
+  expect(bot.logged).toMatchObject([{ handler: "ship" }]);
+  expect(bot.logged[0]?.error.message).toContain("orderId");
+
+  expect(await old.click(custom_id)).toMatchObject([deferred, edited("Shipped 7")]);
 });
 
 test("custom IDs that aren't Harmonia's are left for other listeners", async () => {

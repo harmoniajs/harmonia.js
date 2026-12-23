@@ -1,5 +1,6 @@
 import {
   lifetimeMs,
+  type ComponentConsume,
   type ComponentLifetime,
   type ComponentOwnership,
   type ComponentState,
@@ -12,16 +13,32 @@ import {
   type SchemaOutput,
   type StandardSchemaV1,
 } from "../schema.js";
+import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
-import { isObject, isPrimitive } from "./values.js";
+import { isObject, isPrimitive, toError } from "./values.js";
 
 interface Definition<Schema extends StandardSchemaV1 | undefined> {
   id: string;
   state?: Schema;
   lifetime?: ComponentLifetime;
+  consume?: ComponentConsume;
 }
 
-export interface ComponentInstance extends ComponentOwnership {
+/** A component as the app has it now. */
+interface Registered {
+  readonly definition: Definition<StandardSchemaV1 | undefined>;
+  readonly module?: { readonly name?: string };
+}
+
+interface LoadOptions<Entry> {
+  readonly components: ReadonlyMap<string, Entry>;
+  readonly store: StateStore;
+  readonly logger: LoggerFactory;
+  readonly interactionId: string;
+  readonly userId?: string;
+}
+
+interface ComponentInstance extends ComponentOwnership {
   definitionId: string;
   state?: JsonValue;
 }
@@ -31,7 +48,35 @@ export function componentKey(customId: string) {
   return token && `harmonia:component:${token}`;
 }
 
-export function parseInstance(serialized: string): ComponentInstance {
+/** Loads a component and its saved state. Returns nothing if the user can't use it (anymore). */
+export async function loadComponent<Entry extends Registered>(
+  key: string,
+  { components, store, logger, interactionId, userId }: LoadOptions<Entry>,
+) {
+  const saved = await store.get(key);
+  if (!saved) return undefined;
+  let entry: Entry | undefined;
+  try {
+    const instance = parseInstance(saved);
+    entry = components.get(instance.definitionId);
+    if (!entry || !(instance.shared || instance.ownerId === userId)) return undefined;
+    const { definition } = entry;
+    return {
+      ...entry,
+      state: await parseComponentState(definition, instance.state),
+      /** Uses it up if it works once. Returns whether it was still there. */
+      claim: async () => definition.consume !== "once" || (await store.take(key)) !== null,
+    };
+  } catch (cause) {
+    // The state stays saved, so that undoing the change makes the component work again.
+    const handler = entry?.definition.id;
+    const log = logger(entry?.module?.name ?? handler ?? "harmonia");
+    log.error({ error: toError(cause), handler, interactionId }, "saved state doesn't fit");
+    return undefined;
+  }
+}
+
+function parseInstance(serialized: string): ComponentInstance {
   const data = JSON.parse(serialized);
   if (!isObject(data) || !("definitionId" in data && isPrimitive(data.definitionId, "string")))
     throw new Error("Malformed component instance");
@@ -66,7 +111,7 @@ export async function mintComponent<Input>(
   return `h:${token}`;
 }
 
-export async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(
+async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(
   definition: Definition<Schema>,
   state: JsonValue | undefined,
 ): Promise<ComponentState<Schema>> {

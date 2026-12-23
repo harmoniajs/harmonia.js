@@ -158,42 +158,4 @@ describe("persisted components", () => {
     expect(store.values.has(key)).toBeFalse();
     await detach();
   });
-
-  test("revalidates persisted schema input before invoking a handler", async () => {
-    const store = new RecordingStore();
-    let ran = false;
-    const counter = button({
-      id: "validated-counter",
-      state: z.object({ count: z.string().transform(Number) }),
-      run() {
-        ran = true;
-        return "unexpected";
-      },
-    });
-    const app = new Harmonia({
-      state: store,
-      logger: () => quietLogger,
-      modules: [
-        defineModule({
-          components: [counter],
-          onError: () => "invalid persisted state",
-        }),
-      ],
-    });
-    const client = clientFixture();
-    const detach = await app.attach(client);
-    const component = await counter.make({ label: "Count", state: { count: "2" }, shared: true });
-    const key = `harmonia:component:${component.custom_id.slice(2)}`;
-    const persisted = JSON.parse(store.values.get(key) ?? "null");
-    persisted.state = { count: 2 };
-    store.values.set(key, JSON.stringify(persisted));
-
-    const fixture = interactionFixture(component.custom_id, "anyone");
-    client.emit(Events.InteractionCreate, fixture.interaction);
-
-    expect((await fixture.response).content).toBe("invalid persisted state");
-    expect(ran).toBeFalse();
-    expect(store.values.has(key)).toBeFalse();
-    await detach();
-  });
 });
