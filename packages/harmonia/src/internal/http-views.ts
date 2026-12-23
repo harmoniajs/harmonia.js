@@ -22,7 +22,7 @@ import {
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
 import { storeFor } from "./http-config.js";
-import { edited, encode, outgoing } from "./discord-request.js";
+import { edited, encode, outgoing, request } from "./discord-request.js";
 import type { ReplyPolicy, Responder } from "./http-responder.js";
 import { isPrimitive, toError } from "./values.js";
 
@@ -137,11 +137,12 @@ async function editMessage(
   const token = isPrimitive(config.token, "string") ? config.token : config.token(env);
   const { data, files } = outgoing(message);
   const { body, headers } = encode(data, files);
-  const response = await (config.fetch ?? fetch)(
+  await request(
+    config.fetch ?? fetch,
     `https://discord.com/api/v10/channels/${target.channelId}/messages/${target.messageId}`,
     { method: "PATCH", body, headers: { ...headers, Authorization: `Bot ${token}` } },
+    { action: "message edit" },
   );
-  if (!response.ok) throw new Error(`Discord message edit failed (${response.status})`);
 }
 
 export function httpMount(

@@ -277,13 +277,13 @@ test("a reply that can't be sent skips every onError", async () => {
 
 test("when Discord rejects the fallback too, both errors are logged", async () => {
   const { bot, refund } = await refundBot("slash command", { defer: true, run: fail });
-  bot.failure.status = 500;
+  bot.failure.status = 400;
   await refund();
 
   expect(JSON.stringify(bot.calls)).not.toContain(outage.message);
   expect(bot.logged).toMatchObject([
     { error: outage },
-    { error: { message: "Discord reply edit failed (500)" } },
+    { error: { message: "Discord reply edit failed (400)" } },
   ]);
 });
 

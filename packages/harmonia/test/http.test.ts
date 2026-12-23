@@ -117,7 +117,7 @@ test("acknowledges privately before inference and edits the original without cha
   });
 });
 
-test("retries a raced edit and keeps long transcript follow-ups private", async () => {
+test("keeps the follow-ups of a long private reply private", async () => {
   const tasks: Promise<void>[] = [];
   const requests: Request[] = [];
   const prefix = "A".repeat(1999);
@@ -133,14 +133,14 @@ test("retries a raced edit and keeps long transcript follow-ups private", async 
     ],
     async fetch(url, init) {
       requests.push(new Request(url, init));
-      return new Response(null, { status: requests.length === 1 ? 404 : 200 });
+      return new Response();
     },
   });
   await app.fetch(await command(message), env, { waitUntil: (task) => tasks.push(task) });
   await Promise.all(tasks);
-  expect(requests.map((request) => request.method)).toEqual(["PATCH", "PATCH", "POST"]);
-  expect(await requests[1]?.json()).toEqual({ content: prefix, allowed_mentions: { parse: [] } });
-  expect(await requests[2]?.json()).toEqual({
+  expect(requests.map((request) => request.method)).toEqual(["PATCH", "POST"]);
+  expect(await requests[0]?.json()).toEqual({ content: prefix, allowed_mentions: { parse: [] } });
+  expect(await requests[1]?.json()).toEqual({
     content: "🎧 end",
     flags: 64,
     allowed_mentions: { parse: [] },

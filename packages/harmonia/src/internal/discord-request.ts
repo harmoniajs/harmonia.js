@@ -11,9 +11,51 @@ export interface Upload {
   bytes: Blob;
 }
 
+interface RequestOptions {
+  /** What the request does, for the error. */
+  action: string;
+  /** Tries again after a 404, for something Discord might not have created yet. */
+  pending?: boolean;
+}
+
+/** How long to wait before each new attempt, in milliseconds. */
+const delays = [200, 400, 800, 1600];
+
+/** The longest rate limit to wait out. Workers stop 30 seconds after the first response. */
+const longestLimit = 5000;
+
 export interface OutgoingMessage {
   data: MessageData;
   files: readonly Upload[];
+}
+
+/** Sends a request, and tries again if Discord is down, busy or can't be reached. */
+export async function request(
+  send: Send,
+  url: string,
+  init: RequestInit,
+  { action, pending = false }: RequestOptions,
+): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const delay = delays[attempt];
+    const response = await send(url, init).catch((error: unknown) => {
+      if (delay === undefined) throw error;
+      return undefined;
+    });
+    if (response?.ok) return response;
+    const wait = response ? waitAfter(response, delay, pending) : delay;
+    if (wait === undefined) throw new Error(`Discord ${action} failed (${response?.status})`);
+    await response?.body?.cancel();
+    await new Promise((done) => setTimeout(done, wait));
+  }
+}
+
+/** How long to wait after a failed request, or `undefined` if trying again won't help. */
+function waitAfter({ status, headers }: Response, delay: number | undefined, pending: boolean) {
+  if (delay === undefined) return undefined;
+  if (status >= 500 || (status === 404 && pending)) return delay;
+  const limit = Math.max(delay, Number(headers.get("Retry-After")) * 1000);
+  return status === 429 && limit <= longestLimit ? limit : undefined;
 }
 
 export function outgoing(reply: HttpReply): OutgoingMessage {
