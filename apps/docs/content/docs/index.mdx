@@ -18,7 +18,7 @@ const greet = command({
 
 Buttons, select menus and modals work the same way. TypeScript knows the type of every option, saved value and submitted field.
 
-Harmonia only handles interactions. The Discord.js client is still yours, along with its events and everything else in your bot.
+For Discord's other events, a module's `setup` gets your Discord.js client, so its [event listeners](./modules#listen-to-other-events) can live next to its commands.
 
 ## What you get
 

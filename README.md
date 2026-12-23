@@ -6,7 +6,7 @@
 
 <p align="center">
   <b>The TypeScript metaframework for Discord bots.</b><br>
-  Discord.js or plain HTTP underneath, everything else on top. What your functions return is the reply.
+  Write commands, buttons and modals as typed functions that return the reply, and messages as JSX components. It runs on your Discord.js client, or over HTTP on Workers.
 </p>
 
 <p align="center">
@@ -55,46 +55,51 @@ export const app = new Harmonia({
 });
 ```
 
-Only the invited person can press Accept. The button works for 24 hours, restarts included, and you didn't write a custom ID, an ownership check or a database table. To try it, hand `app` your Discord.js client and publish the command, as the [quickstart](apps/docs/content/docs/quickstart.mdx#publish-it-to-discord) shows.
+Only the invited person can press Accept. The button works for 24 hours, restarts included, and you didn't write a custom ID, an ownership check or a database table. To try it, attach `app` to your Discord.js client and publish the command. The [quickstart](apps/docs/content/docs/quickstart.mdx#publish-it-to-discord) shows both.
 
 ## Messages in JSX
 
-With [`@harmonia.js/solid`](packages/solid), a message is a [Solid](https://www.solidjs.com) component. Change a signal and Discord gets the edit:
+With [`@harmonia.js/solid`](packages/solid), you can write a message as a [Solid](https://www.solidjs.com) component. When a signal changes, Harmonia edits the message:
 
 ```tsx
-import { Button, Row, view } from "@harmonia.js/solid";
+import { Button, Container, Heading, Mention, Row, Text, view } from "@harmonia.js/solid";
 import { command } from "harmonia.js";
-import { createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
-function Raid() {
-  const [players, setPlayers] = createSignal<string[]>([]);
+function BrokenBuild() {
+  const [fixer, setFixer] = createSignal<string>();
   return (
-    <>
-      Raid tonight: {players().map((id) => `<@${id}> `)}
+    <Container accentColor={fixer() ? "#57f287" : "#ed4245"}>
+      <Heading level={2}>The build is broken</Heading>
+      <Show when={fixer()} fallback="Nobody is on it.">
+        {(id) => (
+          <Text>
+            <Mention user={id()} /> is on it.
+          </Text>
+        )}
+      </Show>
       <Row>
-        <Button onClick={({ userId }) => setPlayers((ids) => [...new Set([...ids, userId])])}>
-          I'm in
-        </Button>
+        <Button onClick={({ userId }) => setFixer(userId)}>I've got it</Button>
       </Row>
-    </>
+    </Container>
   );
 }
 
-export const raid = command({
-  name: "raid",
-  description: "Gather a raid party",
-  run: () => view(() => <Raid />, { shared: true }),
+export const broken = command({
+  name: "broken",
+  description: "Tell the channel the build is broken",
+  run: () => view(() => <BrokenBuild />, { shared: true }),
 });
 ```
 
-Anyone can join, and there's no code to edit the message. A `view()` lasts 15 minutes; a [`durable()`](apps/docs/content/docs/ui/durable.mdx) view saves its state and survives restarts. JSX needs a [bit of setup](apps/docs/content/docs/ui/solid.mdx#set-up).
+Press the button and the card turns green with your name on it. `shared: true` lets anyone press it, and you didn't write any code to edit the message. A `view()` lasts 15 minutes. A [`durable()`](apps/docs/content/docs/ui/durable.mdx) view saves its state and survives restarts. JSX needs [some setup](apps/docs/content/docs/ui/solid.mdx#set-up).
 
 ## Already handled
 
 - When two people click a durable view at once, even on different processes, the first change is saved and the other person is told to try again.
 - What a guard loads arrives in `run`, with its type.
 - A durable view's JSX runs on Workers, where nothing stays in memory between clicks.
-- Reply, edit, follow-up or update: you return a value, and Harmonia makes the right call.
+- You return a value, and Harmonia works out whether Discord needs a reply, an edit or a follow-up.
 - Replies don't ping anyone unless you ask.
 
 ## Install
@@ -109,16 +114,17 @@ Harmonia is in alpha, so APIs can change between releases.
 
 ## Guides
 
-| You want                                | Read                                                                                                                                                                                               |
+| Topic                                   | Guides                                                                                                                                                                                             |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Slash, user and message commands        | [Commands](apps/docs/content/docs/%28commands%29/commands.mdx), [options](apps/docs/content/docs/%28commands%29/options.mdx), [publishing](apps/docs/content/docs/%28commands%29/deployment.mdx)   |
 | Buttons, select menus and modals        | [Buttons](apps/docs/content/docs/%28components%29/components.mdx), [menus](apps/docs/content/docs/%28components%29/select-menus.mdx), [modals](apps/docs/content/docs/%28components%29/modals.mdx) |
 | Permission checks and error handling    | [Guards](apps/docs/content/docs/%28interactions%29/guards.mdx), [replies and errors](apps/docs/content/docs/%28interactions%29/responses.mdx)                                                      |
-| State in SQLite, Redis or your own DB   | [State stores](apps/docs/content/docs/stores/index.mdx)                                                                                                                                            |
-| No Gateway: Workers or any Fetch server | [HTTP and Workers](apps/docs/content/docs/%28application%29/http.mdx)                                                                                                                              |
+| Saved state in SQLite, Redis and others | [State stores](apps/docs/content/docs/stores/index.mdx)                                                                                                                                            |
+| HTTP on Workers or any Fetch server     | [HTTP and Workers](apps/docs/content/docs/%28application%29/http.mdx)                                                                                                                              |
 | Live and durable JSX messages           | [Solid views](apps/docs/content/docs/ui/solid.mdx), [components](apps/docs/content/docs/ui/jsx.mdx), [a durable counter](packages/solid/examples/counter.tsx)                                      |
+| Modules and Discord.js events           | [Modules](apps/docs/content/docs/%28application%29/modules.mdx)                                                                                                                                    |
 
-Harmonia only handles interactions. The Discord.js client, its events and the rest of your bot stay yours.
+Harmonia answers interactions. For Discord's other events, a module's `setup` gets your Discord.js client, so its [event listeners](apps/docs/content/docs/%28application%29/modules.mdx#listen-to-other-events) can live next to its commands.
 
 ## Contributing
 
