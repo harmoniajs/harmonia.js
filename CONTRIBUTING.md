@@ -24,6 +24,10 @@ bun run typecheck
 bun run test
 ```
 
+`bun run typecheck` also checks the TypeScript examples in the guides and READMEs. They're checked
+inside the small app in [tools/examples](tools/examples), so if an example uses something it doesn't
+define, add it there.
+
 CI also builds both packages, checks them with publint, consumer type tests and Node and Bun smoke
 tests, and builds the docs site. The [autofix.ci app](https://github.com/apps/autofix-ci/installations/new)
 pushes formatting and lint fixes to pull requests.

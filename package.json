@@ -15,12 +15,13 @@
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
     "test": "bun test && bun test --conditions development packages/solid",
-    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck && tsc -p tools"
+    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck && tsc -p tools && bun tools/examples.ts"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.80.0",
     "@types/bun": "1.2.23",
     "discord.js": "14.22.1",
+    "ioredis": "6.2.0",
     "oxfmt": "0.51.0",
     "oxlint": "1.80.0",
     "solid-js": "2.0.6",
