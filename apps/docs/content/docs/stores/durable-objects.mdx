@@ -30,6 +30,7 @@ export class State extends DurableObject implements AtomicStateStore {
     else await this.ctx.storage.deleteAlarm();
   }
 
+  // Each key has its own object, so this only deletes one entry.
   async delete() {
     await this.ctx.storage.deleteAll();
   }
