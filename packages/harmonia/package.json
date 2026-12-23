@@ -75,7 +75,8 @@
     "discord-api-types": "0.38.54"
   },
   "devDependencies": {
-    "discord.js": "14.22.1"
+    "discord.js": "14.22.1",
+    "miniflare": "5.20261217.1"
   },
   "peerDependencies": {
     "discord.js": "^14.22.1"
