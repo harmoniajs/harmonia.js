@@ -56,12 +56,13 @@ process.once("SIGTERM", async () => {
 
 ## Logging
 
-By default, Harmonia prints every error that no `onError` handled, with the name of its module:
+By default, Harmonia prints every error, even if an `onError` replied to it. The name in brackets is the module's:
 
 ```
-[payments] unhandled interaction error {
+[payments] interaction failed {
   error: Error: Payments are down
       at refund (modules/payments.ts:12:9),
+  handler: 'refund',
   interactionId: '1187643190845030410'
 }
 ```
@@ -81,4 +82,4 @@ const app = new Harmonia({
 });
 ```
 
-`name` is the module's name, and `data` holds the `error` and the interaction's ID.
+`name` is the module's name, or the command's or component's if the module has none. `data` holds the `error`, the `handler`'s name and the `interactionId`.
