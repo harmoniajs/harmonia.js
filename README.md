@@ -6,13 +6,13 @@
 
 <p align="center">
   <b>The TypeScript metaframework for Discord bots.</b><br>
-  Write commands, buttons and modals as typed functions that return the reply, and messages as JSX components. It runs on your Discord.js client, or over HTTP on Workers.
+  Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.
 </p>
 
 <p align="center">
   <a href="https://www.npmjs.com/package/harmonia.js"><img src="https://img.shields.io/npm/v/harmonia.js/alpha?label=npm" alt="npm version"></a>
   <a href="https://github.com/harmoniajs/harmonia.js/actions/workflows/release.yml"><img src="https://github.com/harmoniajs/harmonia.js/actions/workflows/release.yml/badge.svg" alt="CI and release status"></a>
-  <a href="packages/harmonia/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
 <p align="center">
@@ -132,4 +132,4 @@ Contributions are very welcome, and alpha is the best time: an awkward API can s
 
 ## License
 
-[MIT](packages/harmonia/LICENSE)
+[MIT](LICENSE)
