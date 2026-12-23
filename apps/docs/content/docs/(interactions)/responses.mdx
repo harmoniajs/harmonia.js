@@ -101,7 +101,7 @@ const report = command({
 
 With `ephemeral: true`, replies from every `onError` are private too.
 
-If a button's saved data no longer fits its schema, its own `onError` is skipped and the module's runs.
+If a button's saved data no longer fits its schema, its own `onError` is skipped and the module's runs. If the data can't be loaded at all, because your database is down for example, Harmonia doesn't know which button it was, so only the app's runs.
 
 If the reply itself can't be sent, such as one that's too long, no `onError` runs. The error is logged and the user sees "Something went wrong."
 

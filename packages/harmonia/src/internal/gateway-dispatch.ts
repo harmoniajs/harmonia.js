@@ -86,7 +86,7 @@ type Suggest = (
 /** The handler that an interaction is for. */
 interface Route {
   readonly name: string;
-  readonly module: HarmoniaModule;
+  readonly module?: HarmoniaModule;
   readonly handler: Handler;
   /** Reads what only this kind of handler receives, such as `options` or `values`. */
   read(): object | Promise<object>;
@@ -95,6 +95,15 @@ interface Route {
 }
 
 const unavailable = ephemeral("This interaction is no longer available.");
+
+/** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
+const unreadable = (cause: unknown): Route => ({
+  name: "harmonia",
+  handler: { run() {} },
+  read() {
+    throw cause;
+  },
+});
 
 /** Runs the handler that an interaction is for, if it's one of the app's. */
 export async function dispatch(app: GatewayApp, interaction: Interaction): Promise<void> {
@@ -106,7 +115,7 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
   if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
     const key = componentKey(interaction.customId);
     if (!key) return;
-    const route = await componentRoute(app, interaction, key);
+    const route = await componentRoute(app, interaction, key).catch(unreadable);
     if (route) await answer(app, interaction, route);
     else await reply(interaction, unavailable);
   } else if (interaction.isCommand()) {
@@ -205,7 +214,7 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 /** Runs a handler and sends its reply, or the reply of the first `onError` that has one. */
 async function answer(app: GatewayApp, interaction: RepliableInteraction, route: Route) {
   const { name, module, handler } = route;
-  const log = app.logger(module.name ?? name);
+  const log = app.logger(module?.name ?? name);
   log.debug({ interactionId: interaction.id, route: name }, "dispatching interaction");
 
   let mounted: ViewInstance | undefined;
@@ -214,7 +223,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     response = await run();
   } catch (cause) {
     const error = toError(cause);
-    for (const { onError } of [module, app])
+    for (const onError of [module?.onError, app.onError])
       if (onError && (await handles(error, () => onError({ error, interaction, module })))) return;
     return fail(error, "unhandled interaction error");
   }
@@ -226,7 +235,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     if (handler.defer) await defer(interaction, handler);
     const context = { ...actions(), ...(await route.read()), interaction };
     try {
-      const guards = [...(module.guards ?? []), ...(handler.guards ?? [])];
+      const guards = [...(module?.guards ?? []), ...(handler.guards ?? [])];
       const guarded = await runGuards(guards, context);
       if (isGuardDenied(guarded)) return guarded.response;
       if (route.claim && !(await route.claim())) return unavailable;

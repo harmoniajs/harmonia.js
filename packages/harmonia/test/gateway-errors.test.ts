@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { ComponentType } from "discord.js";
 import { z } from "zod";
-import { button, command, guard, option, stringSelect } from "../src/index.js";
+import { button, command, guard, modal, option, stringSelect } from "../src/index.js";
+import { createMemoryStore } from "../src/stores/memory.js";
 import {
   deferred,
   deferredUpdate,
@@ -323,4 +324,59 @@ test("a reply from onError follows up on an update button's message", async () =
   const { custom_id } = await charge.make({ label: "Charge", shared: true });
 
   expect(await bot.click(custom_id)).toMatchObject([deferredUpdate, followedUp("Not charged.")]);
+});
+
+test("when saved data can't be loaded, only the app's onError runs", async () => {
+  const state = createMemoryStore();
+  const { get } = state;
+  const unreachable = () => "unreachable";
+  const refund = button({ id: "refund", run: () => "Refunded", onError: unreachable });
+  const appeal = modal({
+    id: "appeal",
+    title: "Appeal",
+    fields: {},
+    run: () => "Sent",
+    onError: unreachable,
+  });
+  const bot = await gatewayDiscord({
+    state,
+    modules: [{ components: [refund, appeal], onError: unreachable }],
+    onError: ({ error, module }) => `${error.message} (${module})`,
+  });
+  const clicked = await refund.make({ label: "Refund", shared: true });
+  const opened = await appeal.open({ shared: true });
+
+  state.get = fail;
+  const answer = replied("Payments are down (undefined)");
+  expect(await bot.click(clicked.custom_id)).toMatchObject([answer]);
+  expect(await bot.submit(opened.custom_id, {})).toMatchObject([answer]);
+
+  state.get = get;
+  expect(await bot.click(clicked.custom_id)).toMatchObject([replied("Refunded")]);
+});
+
+test("without an onError, a click that can't be loaded is logged and answered privately", async () => {
+  const bot = await gatewayDiscord({
+    state: { ...createMemoryStore(), get: fail },
+    modules: [],
+  });
+
+  expect(await bot.click(`h:${"0".repeat(32)}`)).toMatchObject([repliedPrivately(wentWrong)]);
+  expect(bot.logged).toMatchObject([{ error: outage }]);
+});
+
+test("a one-use button that can't be used up doesn't run", async () => {
+  const refund = button({
+    id: "refund",
+    consume: "once",
+    run: () => "Refunded",
+    onError: ({ error }) => error.message,
+  });
+  const bot = await gatewayDiscord({
+    state: { ...createMemoryStore(), take: fail },
+    modules: [{ components: [refund] }],
+  });
+  const { custom_id } = await refund.make({ label: "Refund", shared: true });
+
+  expect(await bot.click(custom_id)).toMatchObject([replied("Payments are down")]);
 });
