@@ -41,10 +41,10 @@ Only the invited person can click the button. It still knows which game it's for
 ## Install
 
 ```sh
-npm install harmonia.js@alpha discord.js
+npm install harmonia.js@alpha discord.js zod
 ```
 
-You need Node.js 24.15 or Bun 1.4, or later. Harmonia is in alpha, so APIs can change between releases.
+`zod` is for the example's saved data, and any [Standard Schema](https://standardschema.dev) library works. You need Node.js 24.15 or Bun 1.4, or later. Harmonia is in alpha, so APIs can change between releases.
 
 ## Run it
 
