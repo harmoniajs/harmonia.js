@@ -55,7 +55,7 @@ export type {
 } from "./fields.js";
 export type { AnyGuard, GuardBaseContext, GuardContext, GuardExtensions } from "./guards.js";
 export type { HarmoniaConfig } from "./harmonia.js";
-export type { Logger, LoggerFactory } from "./logger.js";
+export type { ErrorLog, Logger, LoggerFactory } from "./logger.js";
 export type {
   HarmoniaModule,
   InteractionErrorContext,

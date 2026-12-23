@@ -80,11 +80,19 @@ test.each(everyWay)(
   },
 );
 
-test.each(everyWay)("an error is logged once, even if an onError replies (%s)", async (way) => {
-  const { bot, refund } = await refundBot(way, { run: fail, onError: () => "Refund failed." });
+test.each(everyWay)("an error is logged once, before any onError runs (%s)", async (way) => {
+  const before: unknown[] = [];
+  const { bot, refund } = await refundBot(way, {
+    run: fail,
+    onError() {
+      before.push(...bot.logged);
+      return "Refund failed.";
+    },
+  });
 
   expect(await refund()).toMatchObject([replied("Refund failed.")]);
-  expect(bot.logged).toMatchObject([{ error: outage, handler: "refund" }]);
+  expect(before).toMatchObject([{ error: outage, handler: "refund" }]);
+  expect(bot.logged).toEqual(before as typeof bot.logged);
 });
 
 test.each(everyWay)(
@@ -111,7 +119,7 @@ test.each(everyWay)("an onError that throws passes the original error on (%s)", 
   );
 
   expect(await refund()).toMatchObject([replied("Payments are down")]);
-  expect(bot.logged).toMatchObject([{ error: outage }, { error: bug }]);
+  expect(bot.logged.map(({ error }) => error.message)).toEqual([outage.message, bug.message]);
 });
 
 test.each(everyWay)("a thrown value that isn't an error is wrapped once (%s)", async (way) => {

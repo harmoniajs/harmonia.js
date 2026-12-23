@@ -160,9 +160,10 @@ async function componentRoute(
   let instance: ComponentInstance;
   try {
     instance = parseInstance(saved);
-  } catch (error) {
+  } catch (cause) {
     await state.delete(key);
-    logger("harmonia").error({ error, customId: interaction.customId }, "invalid component state");
+    const data = { error: toError(cause), interactionId: interaction.id };
+    logger("harmonia").error(data, "invalid component state");
     return undefined;
   }
 
@@ -204,9 +205,10 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
       value: String(focused.value),
     });
     await interaction.respond(choices.slice(0, 25));
-  } catch (error) {
-    const log = app.logger(found.module.name ?? route.path);
-    log.error({ error, handler: route.path, interactionId: interaction.id }, "autocomplete failed");
+  } catch (cause) {
+    const { path: handler } = route;
+    const data = { error: toError(cause), handler, interactionId: interaction.id };
+    app.logger(found.module.name ?? handler).error(data, "autocomplete failed");
     if (!interaction.responded) await interaction.respond([]);
   }
 }

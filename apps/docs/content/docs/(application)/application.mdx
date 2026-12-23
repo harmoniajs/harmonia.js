@@ -56,7 +56,7 @@ process.once("SIGTERM", async () => {
 
 ## Logging
 
-By default, Harmonia prints every error, even if an `onError` replied to it. The name in brackets is the module's:
+By default, Harmonia prints every error as soon as it happens, before any `onError` runs. The name in brackets is the module's:
 
 ```
 [payments] interaction failed {
@@ -67,7 +67,7 @@ By default, Harmonia prints every error, even if an `onError` replied to it. The
 }
 ```
 
-Pass your own logger to print more, or to send errors somewhere else:
+Pass your own logger to print more, send errors somewhere else, or skip the ones you throw on purpose:
 
 ```ts
 const app = new Harmonia({
@@ -77,7 +77,10 @@ const app = new Harmonia({
     debug: (data, message) => console.debug(name, message, data),
     info: (data, message) => console.info(name, message, data),
     warn: (data, message) => console.warn(name, message, data),
-    error: (data, message) => console.error(name, message, data),
+    error(data, message) {
+      if (data.error instanceof NotEnoughCoins) return;
+      console.error(name, message, data);
+    },
   }),
 });
 ```

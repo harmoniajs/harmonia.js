@@ -21,6 +21,7 @@ import {
   type RegisteredComponent,
 } from "./internal/gateway-dispatch.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
+import { toError } from "./internal/values.js";
 import { createLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
 import type { StandardSchemaV1 } from "./schema.js";
@@ -130,8 +131,9 @@ export class Harmonia {
     const { commands, components, mounted: views, state, logger, onError } = this;
     const app = { commands, components, views, state, logger, onError };
     const listener = (interaction: Interaction) => {
-      dispatch(app, interaction).catch((error: unknown) => {
-        logger("harmonia").error({ error, interactionId: interaction.id }, "dispatch failed");
+      dispatch(app, interaction).catch((cause: unknown) => {
+        const data = { error: toError(cause), interactionId: interaction.id };
+        logger("harmonia").error(data, "dispatch failed");
       });
     };
     const cleanups: ModuleCleanup[] = [() => views.detach()];
