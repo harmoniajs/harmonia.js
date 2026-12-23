@@ -10,7 +10,8 @@ Return the reply from `run`. It can be:
 - A [Components V2 message](../ui#components-v2) from `ui.message()`.
 - A [modal](../modals) from `open()`.
 - A [Solid view](../ui/solid).
-- Nothing, if you've already replied through `interaction` yourself.
+
+A command always has to return one, and TypeScript tells you if a branch doesn't. Buttons and select menus can also return nothing, which leaves their message as it is. So can a modal that was opened from a message.
 
 Replies don't ping anyone unless you ask for it with `allowedMentions`:
 
@@ -62,6 +63,21 @@ const confirm = button({
 ```
 
 Add `defer: true` if it's slow. The message stays as it is until the edit.
+
+## Reply yourself
+
+You can still use `interaction` for anything Discord.js can do. Return what it gives you, and Harmonia knows the reply is sent:
+
+```ts
+async run({ interaction }) {
+  await interaction.reply("Rolling...");
+  return interaction.editReply(`You rolled ${1 + Math.floor(Math.random() * 6)}.`);
+}
+```
+
+If you return something new instead, it's sent as a follow-up. After `mount()`, return the view.
+
+`deferReply()` isn't a reply, so return one after it, or set `defer: true` and leave the deferring to Harmonia.
 
 ## Errors
 

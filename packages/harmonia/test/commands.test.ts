@@ -23,12 +23,12 @@ describe("command serialization", () => {
       autocomplete: {
         userId: ({ value }) => [{ name: value, value }],
       },
-      run: () => undefined,
+      run: () => "unused",
     });
     const ban = command({
       name: "ban",
       description: "Ban a user",
-      run: () => undefined,
+      run: () => "unused",
     });
     const root = command({
       name: "admin",
@@ -99,8 +99,8 @@ describe("command serialization", () => {
       modules: [
         defineModule({
           commands: [
-            userCommand({ name: "User details", run: () => undefined }),
-            messageCommand({ name: "Quote", run: () => undefined }),
+            userCommand({ name: "User details", run: () => "unused" }),
+            messageCommand({ name: "Quote", run: () => "unused" }),
           ],
         }),
       ],
@@ -113,7 +113,7 @@ describe("command serialization", () => {
   });
 
   test("rejects duplicate and over-limit registries", () => {
-    const duplicate = command({ name: "same", description: "Same", run: () => undefined });
+    const duplicate = command({ name: "same", description: "Same", run: () => "unused" });
     expect(
       () =>
         new Harmonia({
@@ -123,7 +123,7 @@ describe("command serialization", () => {
     ).toThrow("Duplicate application command");
 
     const commands = Array.from({ length: 101 }, (_, index) =>
-      command({ name: `command-${index}`, description: "Command", run: () => undefined }),
+      command({ name: `command-${index}`, description: "Command", run: () => "unused" }),
     );
     const app = new Harmonia({
       state: createMemoryStore(),

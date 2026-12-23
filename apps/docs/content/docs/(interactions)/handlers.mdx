@@ -11,12 +11,12 @@ run: ({ interaction, options }) => `${interaction.user.displayName} said ${optio
 
 These are always there:
 
-| Name          | What it is                                                                            |
-| ------------- | ------------------------------------------------------------------------------------- |
-| `interaction` | The Discord.js interaction.                                                           |
-| `make()`      | Creates a [button](../components) or [select menu](../select-menus).                  |
-| `open()`      | Creates a [modal](../modals). Return it to show it.                                   |
-| `mount()`     | Sends a [Solid view](../ui/durable#update-it-from-other-code) and returns its handle. |
+| Name          | What it is                                                                              |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `interaction` | The Discord.js interaction.                                                             |
+| `make()`      | Creates a [button](../components) or [select menu](../select-menus).                    |
+| `open()`      | Creates a [modal](../modals). Return it to show it.                                     |
+| `mount()`     | Sends a [Solid view](../ui/durable#update-it-from-other-code) and gives you its handle. |
 
 The rest depends on the handler:
 

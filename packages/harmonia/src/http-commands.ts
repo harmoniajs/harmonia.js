@@ -8,6 +8,7 @@ import type {
 import type { GuardCheck } from "./http-guards.js";
 import type { Handler, HandlerContext, HttpEnv } from "./http-handlers.js";
 import type { HttpOptionMap } from "./http-options.js";
+import type { HttpResult } from "./http-replies.js";
 import type {
   AutocompleteKey,
   AutocompleteOptionValues,
@@ -61,7 +62,8 @@ export interface Availability {
   readonly contexts?: readonly InteractionContext[];
 }
 
-interface CommandConfig<Context, Guards> extends Availability, Handler<Context, Guards> {
+interface CommandConfig<Context, Guards>
+  extends Availability, Handler<Context, Guards, HttpResult> {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
 }

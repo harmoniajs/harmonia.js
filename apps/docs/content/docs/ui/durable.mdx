@@ -49,12 +49,13 @@ If something fails before the state is saved, the view goes back to how it was. 
 
 ## Update it from other code
 
-`mount()` sends a view and gives you a handle. Save its `id`:
+`mount()` sends a view and gives you a handle. Save its `id`, and return the handle as the reply:
 
 ```ts
 async run({ mount }) {
   const view = await mount(order({ status: "packing" }));
   await db.orders.update(orderId, { viewId: view.id });
+  return view;
 }
 ```
 

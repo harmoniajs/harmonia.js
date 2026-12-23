@@ -19,13 +19,11 @@ import type {
   AutocompleteValue,
 } from "./option-descriptor.js";
 import type { OptionDescriptor, OptionValues } from "./options.js";
-import type { ResponseValue, WrappedResponse } from "./responses.js";
-import type { BoundMount, ViewResponse } from "./integrations.js";
+import type { CommandResponse, ComponentResponse } from "./responses.js";
+import type { BoundMount } from "./integrations.js";
 
 /** A command's options by handler key. */
 export type OptionMap = Record<string, OptionDescriptor<any>>;
-/** What a command handler returns: a reply, a modal from `open()`, a view, or nothing. */
-export type CommandResponse = ResponseValue | WrappedResponse | ViewResponse;
 
 /** What every command handler receives. */
 export interface CommandBaseContext<Interaction> {
@@ -113,7 +111,7 @@ export interface SlashLeafConfig<
       /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
       error: Error;
     },
-  ) => CommandResponse | Promise<CommandResponse>;
+  ) => ComponentResponse | Promise<ComponentResponse>;
   /** Handles the command and returns its reply. */
   run(context: SlashCommandContext<Options, Guards>): CommandResponse | Promise<CommandResponse>;
   commands?: never;
@@ -279,7 +277,7 @@ interface ContextCommandConfig<
       /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
       error: Error;
     },
-  ) => CommandResponse | Promise<CommandResponse>;
+  ) => ComponentResponse | Promise<ComponentResponse>;
   /** Handles the command and returns its reply. `target` is the selected user or message. */
   run(
     context: CommandBaseContext<Interaction> &

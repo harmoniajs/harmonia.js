@@ -19,8 +19,8 @@ export type GuardContext<Previous extends object = object> = GuardBaseContext &
   Previous & {
     /** Runs the handler, with these values added to its context. */
     allow<Extension extends object>(extension?: Extension): GuardAllow<Extension>;
-    /** Stops the handler and sends a reply. Always pass one if the interaction is deferred. */
-    deny(response?: Exclude<ResponseValue, void> | WrappedResponse): GuardDeny;
+    /** Stops the handler and sends a reply. */
+    deny(response: ResponseValue | WrappedResponse): GuardDeny;
   };
 
 /** A result that lets the handler run. Create one with {@link allow}. */
@@ -34,7 +34,7 @@ export interface GuardAllow<Extension extends object> {
 export interface GuardDeny {
   readonly [guardResult]: "deny";
   /** The reply to send. */
-  readonly response?: Exclude<ResponseValue, void> | WrappedResponse;
+  readonly response: ResponseValue | WrappedResponse;
 }
 
 interface GuardExtensionData {}
@@ -146,10 +146,10 @@ export function allow(extension: GuardExtensionData = {}): GuardAllow<GuardExten
 /**
  * Stops the handler.
  *
- * @param response - The reply to send. Always pass one if the interaction is deferred.
+ * @param response - The reply to send.
  * @returns The result, for a guard to return.
  */
-export function deny(response?: Exclude<ResponseValue, void> | WrappedResponse): GuardDeny {
+export function deny(response: ResponseValue | WrappedResponse): GuardDeny {
   return { [guardResult]: "deny", response };
 }
 

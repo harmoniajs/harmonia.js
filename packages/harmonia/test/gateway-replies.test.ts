@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ComponentType, MessageFlags } from "discord.js";
-import { button, ephemeral, guard } from "../src/index.js";
+import { button, ephemeral, guard, modal } from "../src/index.js";
 import * as ui from "../src/ui.js";
 import {
   deferred,
@@ -81,6 +81,84 @@ test("an update button that already replied follows up instead of updating", asy
   expect(await bot.click(custom_id)).toMatchObject([
     replied("Confirming…"),
     followedUp("Confirmed"),
+  ]);
+});
+
+const reply = "Return a reply, a modal or a view";
+
+test.each(everyWay)("a handler that replied by itself can return that reply (%s)", async (way) => {
+  const byReply = await refundBot(way, {
+    run: ({ interaction }) => interaction.reply("Refunded"),
+  });
+  const byCallback = await refundBot(way, {
+    run: ({ interaction }) => interaction.reply({ content: "Refunded", withResponse: true }),
+  });
+  const byEdit = await refundBot(way, {
+    defer: true,
+    run: ({ interaction }) => interaction.editReply("Refunded"),
+  });
+
+  expect(await byReply.refund()).toMatchObject([replied("Refunded")]);
+  expect(await byCallback.refund()).toMatchObject([replied("Refunded")]);
+  expect(await byEdit.refund()).toMatchObject([deferred, edited("Refunded")]);
+});
+
+test.each(everyWay)("returning a deferral isn't a reply (%s)", async (way) => {
+  const { bot, refund } = await refundBot(way, {
+    run: ({ interaction }) => interaction.deferReply(),
+  });
+
+  expect(await refund()).toMatchObject([
+    deferred,
+    edited("Responded privately."),
+    followedUpPrivately("Something went wrong."),
+  ]);
+  expect(bot.logged).toMatchObject([{ error: { message: reply } }]);
+});
+
+test.each(everyWay.filter((way) => way !== "button"))(
+  "a command that returns nothing is an error (%s)",
+  async (way) => {
+    const { bot, refund } = await refundBot(way, { run() {} });
+
+    expect(await refund()).toMatchObject([repliedPrivately("Something went wrong.")]);
+    expect(bot.logged).toMatchObject([{ error: { message: reply } }]);
+  },
+);
+
+test("a button that returns nothing leaves its message as it is", async () => {
+  const quiet = [
+    button({ id: "nothing", run() {} }),
+    button({ id: "update", update: true, defer: true, run() {} }),
+    button({ id: "by-hand", run: ({ interaction }) => interaction.deferUpdate() }),
+  ];
+  const bot = await gatewayDiscord({ modules: [{ components: quiet }] });
+
+  for (const { make } of quiet) {
+    const { custom_id } = await make({ label: "Seen", shared: true });
+    expect(await bot.click(custom_id)).toMatchObject([deferredUpdate]);
+  }
+});
+
+test("a deferred button that returns nothing is an error", async () => {
+  const { bot, refund } = await refundBot("button", { defer: true, run() {} });
+
+  expect(await refund()).toMatchObject([
+    deferred,
+    edited("Responded privately."),
+    followedUpPrivately("Something went wrong."),
+  ]);
+  expect(bot.logged).toMatchObject([{ error: { message: reply } }]);
+});
+
+test("a modal can return nothing only if it was opened from a message", async () => {
+  const report = modal({ id: "report", title: "Report", fields: {}, run() {} });
+  const bot = await gatewayDiscord({ modules: [{ components: [report] }] });
+  const { custom_id } = await report.open({ shared: true });
+
+  expect(await bot.submit(custom_id, {}, { fromMessage: true })).toMatchObject([deferredUpdate]);
+  expect(await bot.submit(custom_id, {})).toMatchObject([
+    repliedPrivately("Something went wrong."),
   ]);
 });
 

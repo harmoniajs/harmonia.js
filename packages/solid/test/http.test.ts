@@ -61,10 +61,12 @@ test("updates and expires views from other code with the bot token", async () =>
     async ({ mount }) => {
       const handle: ViewHandle = await mount(definition(initial));
       id = handle.id;
+      return handle;
     },
     { views: [definition], token: () => "secret", schedule: (id) => void scheduled.push(id) },
   );
   await bot.command("open");
+  expect(bot.calls).toMatchObject([{ method: "GET", path: "/messages/@original" }]);
   expect(scheduled).toEqual([id]);
   const { views } = bot.app;
   const updated = await views.with({}, definition, id, (view) =>

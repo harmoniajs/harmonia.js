@@ -1,15 +1,18 @@
 import { expect, test } from "bun:test";
 
 import {
+  button,
   channelSelect,
   command,
   field,
+  guard,
   mentionableSelect,
   messageCommand,
   modal,
   option,
   roleSelect,
   stringSelect,
+  userCommand,
   userSelect,
 } from "../src/index.js";
 import { z } from "zod";
@@ -116,4 +119,32 @@ const message = messageCommand({
 
 test("public callback and bound component types compile", () => {
   expect([autocomplete.name, message.name]).toEqual(["typed-autocomplete", "Typed target"]);
+});
+
+test("a command has to return a reply, and a component doesn't", () => {
+  const name = "ping";
+  const description = "Ping";
+
+  command({ name, description, run: ({ interaction }) => interaction.reply("Pong") });
+  command({ name, description, run: ({ interaction }) => interaction.editReply("Pong") });
+  command({ name, description, run: () => "Pong", onError() {} });
+  button({ id: "ping", run() {} });
+  modal({ id: "ping", title: "Ping", fields: {}, run() {} });
+
+  // @ts-expect-error nothing is returned
+  command({ name, description, run() {} });
+  // @ts-expect-error nothing is returned
+  command({ name, description, async run() {} });
+  // @ts-expect-error one branch returns nothing
+  command({
+    name,
+    description,
+    run: ({ interaction }) => (interaction.guild ? "Pong" : undefined),
+  });
+  // @ts-expect-error nothing is returned
+  messageCommand({ name, run() {} });
+  // @ts-expect-error a user isn't a reply
+  userCommand({ name, run: ({ target }) => target });
+  // @ts-expect-error a denial needs a reply
+  guard(({ deny }) => deny());
 });

@@ -5,7 +5,7 @@ import type {
   APIModalInteractionResponseCallbackData,
   MessageFlags,
 } from "discord-api-types/v10";
-import type { ViewMessage, ViewResponse } from "./integrations.js";
+import type { MountedView, ViewMessage, ViewResponse } from "./integrations.js";
 import { hasProperty, isObject } from "./internal/values.js";
 
 const ephemeralReply = Symbol("harmonia.http.ephemeral");
@@ -49,16 +49,13 @@ export interface EphemeralReply {
   readonly reply: HttpReply;
 }
 
-/**
- * What a handler returns: a reply, a modal from `open()`, a view, or nothing to leave a component's
- * message as it is.
- */
+/** What a handler returns: a reply, a modal from `open()`, a view, or the view it mounted. */
 export type HttpResult =
   | HttpReply
   | EphemeralReply
   | APIModalInteractionResponseCallbackData
   | ViewResponse
-  | void;
+  | MountedView;
 
 /**
  * Makes a reply visible only to the user.
@@ -70,12 +67,12 @@ export function ephemeral(reply: HttpReply): EphemeralReply {
   return { [ephemeralReply]: true, reply };
 }
 
-export function isEphemeral(reply: HttpResult): reply is EphemeralReply {
+export function isEphemeral(reply: HttpReply | EphemeralReply): reply is EphemeralReply {
   return hasProperty(reply, ephemeralReply, (marker): marker is true => marker === true);
 }
 
 export function isModal(
-  result: Exclude<HttpResult, ViewResponse>,
+  result: Exclude<HttpResult, ViewResponse | MountedView>,
 ): result is APIModalInteractionResponseCallbackData {
   return isObject(result) && "custom_id" in result;
 }

@@ -22,10 +22,10 @@ import {
 import type { FieldMap, InferFields } from "./fields.js";
 import type { AnyGuard, GuardExtensions } from "./guards.js";
 import { isPrimitive } from "./internal/values.js";
-import type { ResponseValue, WrappedResponse } from "./responses.js";
+import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 import { assertLifetime } from "./store.js";
-import type { BoundMount, ViewResponse } from "./integrations.js";
+import type { BoundMount } from "./integrations.js";
 
 /** Milliseconds, a duration such as `"10m"` or `"7d"`, or `null` for no expiry. */
 export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | null;
@@ -129,13 +129,6 @@ export type DirectButtonMakeOptions<Schema extends StandardSchemaV1 | undefined>
 
 export type BoundButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
   ButtonMakeOptions & ComponentStateInput<Schema>;
-
-/** What a component handler returns: a reply, a modal from `open()`, a view, or nothing. */
-export type ComponentResponse =
-  | ResponseValue
-  | WrappedResponse
-  | ViewResponse
-  | APIModalInteractionResponseCallbackData;
 
 /** What a component handler receives, before guards add their values. */
 export type ComponentRouteContext<

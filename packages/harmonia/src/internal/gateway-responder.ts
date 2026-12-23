@@ -24,7 +24,7 @@ export async function defer(interaction: RepliableInteraction, policy: ReplyPoli
 /** Sends a message in whichever way the interaction still allows. */
 export async function reply(
   interaction: RepliableInteraction,
-  response: Exclude<ResponseValue, void> | WrappedResponse,
+  response: ResponseValue | WrappedResponse,
   policy: ReplyPolicy = {},
 ) {
   const { deferred, replied } = interaction;
@@ -48,6 +48,18 @@ export async function reply(
   if (deferred && !replied && ephemeral === false)
     await interaction.editReply({ content: "Responded privately." });
   await interaction.followUp(data);
+}
+
+/** Ends an interaction with nothing left to send. A component's message can stay as it is. */
+export async function finish(interaction: RepliableInteraction) {
+  if (interaction.replied) return;
+  const hasMessage =
+    interaction.isMessageComponent() ||
+    (interaction.isModalSubmit() && interaction.isFromMessage());
+  // A deferred reply shows "thinking..." until it's sent.
+  if (!hasMessage || interaction.ephemeral !== null)
+    throw new Error("Return a reply, a modal or a view");
+  if (!interaction.deferred) await interaction.deferUpdate();
 }
 
 function updates(

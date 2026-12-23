@@ -33,7 +33,6 @@ export type {
   AnyCommandDefinition,
   AutocompleteChoice,
   AutocompleteContext,
-  CommandResponse,
   MessageCommandDefinition,
   SlashCommandContext,
   SlashCommandDefinition,
@@ -59,7 +58,13 @@ export type {
   PartialOptionValues,
   StringOptionConfig,
 } from "./options.js";
-export type { ResponseValue, WrappedResponse } from "./responses.js";
+export type {
+  CommandResponse,
+  ComponentResponse,
+  ResponseValue,
+  SentResponse,
+  WrappedResponse,
+} from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 export type { StateStore, AtomicStateStore } from "./store.js";
 export { createViewResponse } from "./integrations.js";
@@ -67,6 +72,7 @@ export type {
   Integration,
   IntegrationContext,
   IntegrationRuntime,
+  MountedView,
   ViewDefinition,
   ViewInstance,
   ViewResponse,

@@ -66,12 +66,21 @@ export interface HandlerContext {
   make: Create<APIComponentInMessageActionRow>;
   /** Creates a modal. Return it to show it. */
   open: Create<APIModalInteractionResponseCallbackData>;
-  /** Sends a view as the reply and returns its handle. */
+  /** Sends a view as the reply and returns its handle. Return the handle as well. */
   mount: BoundMount;
 }
 
-/** Settings that commands, buttons, select menus and modals share. */
-export interface Handler<Context, Guards = readonly GuardCheck<Context>[]> {
+/**
+ * Settings that commands, buttons, select menus and modals share.
+ *
+ * @typeParam Result - What `run` returns. A component can return nothing, which leaves its message
+ * as it is.
+ */
+export interface Handler<
+  Context,
+  Guards = readonly GuardCheck<Context>[],
+  Result = HttpResult | void,
+> {
   /**
    * Acknowledges the interaction after guards pass and before `run`, for work that takes over three
    * seconds.
@@ -88,7 +97,7 @@ export interface Handler<Context, Guards = readonly GuardCheck<Context>[]> {
   /** Checks that run in order before `run`, after the module's guards. */
   readonly guards?: Guards;
   /** Handles the interaction and returns the reply. */
-  run(context: Context & GuardExtensions<Guards>): HttpResult | Promise<HttpResult>;
+  run(context: Context & GuardExtensions<Guards>): Result | Promise<Result>;
   /**
    * Returns the reply when a guard or `run` throws.
    *
