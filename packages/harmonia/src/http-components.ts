@@ -1,6 +1,5 @@
 import {
   ComponentType,
-  InteractionType,
   type APIButtonComponentWithCustomId,
   type APIChannelSelectComponent,
   type APIInteractionDataResolvedChannel,
@@ -30,10 +29,13 @@ import {
   type ComponentLifetime,
   type ComponentState,
   type ComponentStateInput,
+  type ModalContent,
 } from "./components.js";
-import type { FieldMap, InferFields } from "./fields.js";
+import { readFields, type InferFields, type SubmittedModal } from "./field-descriptor.js";
+import type { HttpFieldMap } from "./http-fields.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { Handler, HandlerContext } from "./http-handlers.js";
+import type { HttpOptionValues } from "./http-options.js";
 import { parseSelectValues } from "./internal/component-state.js";
 import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
@@ -291,29 +293,26 @@ function selection({ data }: Submission) {
   return data;
 }
 
-interface ModalConfig<
-  State extends Schema,
-  Fields extends FieldMap,
-  Guards extends ModalChecks,
-> extends ComponentConfig<
-  State,
-  APIModalSubmitInteraction,
-  {
-    /** One to five text inputs. Each key names the value in `run`'s `fields`. */
-    fields: InferFields<Fields>;
-  },
-  Guards
-> {
-  /** The modal's title, up to 45 characters. */
-  readonly title: string;
-  /** The text inputs. Their keys name the values in `run`'s `fields`. */
+interface ModalConfig<State extends Schema, Fields extends HttpFieldMap, Guards extends ModalChecks>
+  extends
+    ModalContent,
+    ComponentConfig<
+      State,
+      APIModalSubmitInteraction,
+      {
+        /** What the user entered, by the keys of the modal's `fields`. */
+        fields: InferFields<Fields>;
+      },
+      Guards
+    > {
+  /** What the user fills in. Each key names the value in `run`'s `fields`. */
   readonly fields: Fields;
 }
 
 /**
  * Defines a modal. Register it in `components`, then return `open()` from a handler.
  *
- * @param config - The modal's ID, title, text inputs and submission handler.
+ * @param config - The modal's ID, title, fields and submission handler.
  * @returns The definition.
  *
  * @example
@@ -330,33 +329,34 @@ interface ModalConfig<
  * ```
  */
 export function modal<
-  const Fields extends FieldMap,
+  const Fields extends HttpFieldMap,
   State extends Schema = undefined,
   const Guards extends ModalChecks = ModalChecks,
 >(
   config: ModalConfig<State, Fields, Guards>,
 ): HttpComponent<ComponentStateInput<State>, APIModalInteractionResponseCallbackData> {
-  const { title, fields } = config;
   return define(
     config,
     "modal",
-    (customId) => modalPayload(customId, title, fields),
-    (interaction) => ({ fields: parseFields(fields, interaction) }),
+    (customId) => modalPayload(customId, config),
+    (interaction) => ({ fields: readFields(config.fields, submittedModal(interaction)) }),
   );
 }
 
-function parseFields<Fields extends FieldMap>(fields: Fields, interaction: Submission) {
-  if (interaction.type !== InteractionType.ModalSubmit)
-    throw new Error("Expected a modal submission");
-  const inputs = new Map<string, string>();
-  for (const row of interaction.data.components) {
-    if (row.type !== ComponentType.ActionRow) continue;
-    for (const input of row.components) inputs.set(input.custom_id, input.value);
-  }
-  const values = Object.entries(fields).map(([name, field]) => {
-    const value = inputs.get(field.data.customId ?? name);
-    if (value === undefined && field.required) throw new Error(`Discord did not send ${name}`);
-    return [name, field.parse(value ?? "")];
-  });
-  return Object.fromEntries(values) as InferFields<Fields>;
+function submittedModal({ data }: Submission): SubmittedModal<HttpOptionValues> {
+  if (!("components" in data)) throw new Error("Expected a modal submission");
+  const { users, roles, channels, attachments } = data.resolved ?? {};
+  const components = data.components.flatMap((component) =>
+    component.type === ComponentType.Label ? component.component : [],
+  );
+  return {
+    component: (id) => components.find(({ custom_id }) => custom_id === id),
+    find: {
+      user: (id) => users?.[id],
+      role: (id) => roles?.[id],
+      channel: (id) => channels?.[id],
+      mentionable: (id) => users?.[id] ?? roles?.[id],
+      attachment: (id) => attachments?.[id],
+    },
+  };
 }

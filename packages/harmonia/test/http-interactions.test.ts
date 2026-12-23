@@ -238,7 +238,7 @@ test("a modal opens from a command and receives its fields and state", async () 
   });
   const opened = await bot.command("run");
   expect(opened).toMatchObject({ type: 9, data: { title: "Feedback" } });
-  expect(opened.data.components[0].components[0]).toMatchObject({ custom_id: "body", type: 4 });
+  expect(opened.data.components[0].component).toMatchObject({ custom_id: "body", type: 4 });
   const id = opened.data.custom_id;
   expect((await bot.submit(id, { body: "Nice", email: "" })).data.content).toBe(
     "Docs: Nice (none)",

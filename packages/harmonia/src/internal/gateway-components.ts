@@ -4,7 +4,8 @@ import {
   type ModalSubmitInteraction,
 } from "discord.js";
 import type { AnyComponentDefinition } from "../components.js";
-import type { FieldMap } from "../fields.js";
+import { readFields, type SubmittedModal } from "../field-descriptor.js";
+import type { GatewayFieldValues } from "../fields.js";
 import { parseSelectValues } from "./component-state.js";
 
 type Read = () => object | Promise<object>;
@@ -21,14 +22,7 @@ export function readerFor(
   const { componentKind: kind } = definition;
   if (kind === "button" && interaction.isButton()) return () => ({});
   if (kind === "modal" && interaction.isModalSubmit())
-    return () => {
-      const definitions: FieldMap = definition.fields;
-      const fields = Object.entries(definitions).map(([name, field]) => [
-        name,
-        field.extract(interaction, name),
-      ]);
-      return { fields: Object.fromEntries(fields) };
-    };
+    return () => ({ fields: readFields(definition.fields, submittedModal(interaction)) });
   if (kind === "string-select" && interaction.isStringSelectMenu())
     return async () => ({ values: await parseSelectValues(definition.value, interaction.values) });
   if (kind === "user-select" && interaction.isUserSelectMenu())
@@ -56,6 +50,20 @@ export function readerFor(
       };
     };
   return undefined;
+}
+
+function submittedModal({ fields }: ModalSubmitInteraction): SubmittedModal<GatewayFieldValues> {
+  const { members, users, roles, channels, attachments } = fields.resolved ?? {};
+  return {
+    component: (id) => fields.fields.get(id),
+    find: {
+      user: (id) => users?.get(id),
+      role: (id) => roles?.get(id),
+      channel: (id) => channels?.get(id),
+      mentionable: (id) => cached(members?.get(id)) ?? users?.get(id) ?? roles?.get(id),
+      attachment: (id) => attachments?.get(id),
+    },
+  };
 }
 
 /** A member is only a Discord.js object if the bot is in the server. */

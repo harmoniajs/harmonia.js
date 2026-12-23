@@ -10,6 +10,7 @@ import {
   type HarmoniaModule,
 } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
+import { submitted, type Submission } from "./modal-submission.js";
 
 interface Call {
   method: string;
@@ -162,18 +163,16 @@ export async function gatewayDiscord(
       }),
     submit: (
       customId: string,
-      fields: Record<string, string>,
-      { fromMessage = false, ...sender }: Sender & { fromMessage?: boolean } = {},
+      fields: Submission,
+      {
+        fromMessage = false,
+        resolved,
+        ...sender
+      }: Sender & { fromMessage?: boolean; resolved?: object } = {},
     ) =>
       send(
         5,
-        {
-          custom_id: customId,
-          components: Object.entries(fields).map(([custom_id, value]) => ({
-            type: 1,
-            components: [{ type: 4, custom_id, value }],
-          })),
-        },
+        { custom_id: customId, components: submitted(fields), resolved },
         sender,
         fromMessage ? { message: message("40") } : {},
       ),
