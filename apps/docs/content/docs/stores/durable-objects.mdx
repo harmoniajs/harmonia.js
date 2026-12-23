@@ -30,13 +30,13 @@ export class State extends DurableObject implements AtomicStateStore {
     else await this.ctx.storage.deleteAlarm();
   }
 
-  async delete(key: string) {
-    this.kv.delete(key);
+  async delete() {
+    await this.ctx.storage.deleteAll();
   }
 
   async take(key: string) {
     const value = await this.get(key);
-    this.kv.delete(key);
+    await this.delete();
     return value;
   }
 
@@ -47,13 +47,13 @@ export class State extends DurableObject implements AtomicStateStore {
     lifetimeMs: number | null,
   ) {
     if ((await this.get(key)) !== expected) return false;
-    if (next === null) this.kv.delete(key);
+    if (next === null) await this.delete();
     else await this.set(key, next, lifetimeMs);
     return true;
   }
 
   async alarm() {
-    await this.ctx.storage.deleteAll();
+    await this.delete();
   }
 }
 
@@ -62,13 +62,13 @@ const object = (key: string) => exports.State.getByName(key);
 export const state: AtomicStateStore = {
   get: (key) => object(key).get(key),
   set: (key, ...args) => object(key).set(key, ...args),
-  delete: (key) => object(key).delete(key),
+  delete: (key) => object(key).delete(),
   take: (key) => object(key).take(key),
   compareAndSet: (key, ...args) => object(key).compareAndSet(key, ...args),
 };
 ```
 
-Every button or view gets its own object, which deletes itself when it expires.
+Every button or view gets its own object, which keeps nothing once it's deleted or expires.
 
 Pass `state` to the handler and export the class:
 
