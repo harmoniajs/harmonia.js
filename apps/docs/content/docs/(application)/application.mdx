@@ -21,7 +21,7 @@ export const app = new Harmonia({
 | `modules` | The [modules](../modules) to register.                                                      |
 | `state`   | The [store](../stores) that saves components and views.                                     |
 | `onError` | Handles errors that no command, component or module did. See [Errors](../responses#errors). |
-| `logger`  | Replaces the default logger, which prints one line per error. See [Logging](#logging).      |
+| `logger`  | Replaces the default logger, which prints errors. See [Logging](#logging).                  |
 
 Creating an app doesn't connect to anything, so scripts and tests can import it.
 
@@ -56,14 +56,24 @@ process.once("SIGTERM", async () => {
 
 ## Logging
 
-By default, Harmonia prints a line like `[greetings] unhandled interaction error` and leaves out the details. Pass your own logger to see the error itself:
+By default, Harmonia prints every error that no `onError` handled, with the name of its module:
+
+```
+[payments] unhandled interaction error {
+  error: Error: Payments are down
+      at refund (modules/payments.ts:12:9),
+  interactionId: '1187643190845030410'
+}
+```
+
+Pass your own logger to print more, or to send errors somewhere else:
 
 ```ts
 const app = new Harmonia({
   modules: [greetings],
   state: createMemoryStore(),
   logger: (name) => ({
-    debug() {},
+    debug: (data, message) => console.debug(name, message, data),
     info: (data, message) => console.info(name, message, data),
     warn: (data, message) => console.warn(name, message, data),
     error: (data, message) => console.error(name, message, data),

@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { ComponentType } from "discord.js";
 import { z } from "zod";
 import { button, command, guard, modal, option, stringSelect } from "../src/index.js";
@@ -379,4 +379,25 @@ test("a one-use button that can't be used up doesn't run", async () => {
   const { custom_id } = await refund.make({ label: "Refund", shared: true });
 
   expect(await bot.click(custom_id)).toMatchObject([replied("Payments are down")]);
+});
+
+test("without a logger, an error is printed in full", async () => {
+  const refund = command({ name: "refund", description: "Refund an order", run: fail });
+  const bot = await gatewayDiscord({
+    logger: undefined,
+    modules: [{ name: "payments", commands: [refund] }],
+  });
+  const print = spyOn(console, "error").mockImplementation(() => {});
+
+  try {
+    await bot.command("refund");
+    expect(print.mock.calls).toEqual([
+      [
+        "[payments] unhandled interaction error",
+        { error: outage, interactionId: expect.any(String) },
+      ],
+    ]);
+  } finally {
+    print.mockRestore();
+  }
 });
