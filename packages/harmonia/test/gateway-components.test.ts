@@ -1,0 +1,193 @@
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { ComponentType } from "discord.js";
+import { z } from "zod";
+import { allow, button, command, deny, field, guard, modal } from "../src/index.js";
+import { createMemoryStore } from "../src/stores/memory.js";
+import * as ui from "../src/ui.js";
+import {
+  deferredUpdate,
+  edited,
+  gatewayDiscord,
+  replied,
+  repliedPrivately,
+  updated,
+} from "./gateway-discord.js";
+
+afterEach(() => {
+  setSystemTime();
+});
+
+const privateReply = { path: "/callback", body: { type: 4 }, private: true };
+const gone = repliedPrivately("This interaction is no longer available.");
+
+const feedbackModal = () =>
+  modal({
+    id: "feedback",
+    title: "Feedback",
+    state: z.object({ topic: z.string() }),
+    fields: {
+      details: field.paragraph("Details", { customId: "body" }),
+      email: field.text("Email").optional(),
+    },
+    run: ({ state, fields }) => `${state.topic}: ${fields.details} (${typeof fields.email})`,
+  });
+
+test("a modal opened from a command receives its state and fields", async () => {
+  const feedback = feedbackModal();
+  const open = command({
+    name: "feedback",
+    description: "Send feedback",
+    run: ({ open }) => open(feedback, { state: { topic: "Docs" } }),
+  });
+  const bot = await gatewayDiscord({ modules: [{ commands: [open], components: [feedback] }] });
+
+  const opened = await bot.command("feedback");
+  expect(opened).toMatchObject([{ body: { type: 9, data: { title: "Feedback" } } }]);
+  const id = opened[0]?.body.data.custom_id;
+
+  expect(await bot.submit(id, { body: "Nice", email: "" })).toMatchObject([
+    replied("Docs: Nice (undefined)"),
+  ]);
+  expect(await bot.submit(id, { body: "Nice", email: "a@b.c" })).toMatchObject([
+    replied("Docs: Nice (string)"),
+  ]);
+  expect(await bot.submit(id, { body: "Nice", email: "" }, { user: "3" })).toMatchObject([
+    privateReply,
+  ]);
+});
+
+test("a modal opened from a button gets the state that the button saved", async () => {
+  const feedback = feedbackModal();
+  const report = button({
+    id: "report",
+    state: z.object({ topic: z.string() }),
+    run: ({ open, state }) => open(feedback, { state }),
+  });
+  const bot = await gatewayDiscord({ modules: [{ components: [report, feedback] }] });
+  const { custom_id } = await report.make({
+    label: "Report",
+    shared: true,
+    state: { topic: "Bugs" },
+  });
+
+  const opened = await bot.click(custom_id);
+  const submitted = await bot.submit(opened[0]?.body.data.custom_id, {
+    body: "It broke",
+    email: "",
+  });
+
+  expect(submitted).toMatchObject([replied("Bugs: It broke (undefined)")]);
+});
+
+test("only the owner can use a button, unless it's shared", async () => {
+  const vote = button({ id: "vote", run: ({ interaction }) => `Vote by ${interaction.user.id}` });
+  const poll = command({
+    name: "poll",
+    description: "Start a poll",
+    run: async ({ make }) => ({ components: [ui.row(await make(vote, { label: "Vote" }))] }),
+  });
+  const bot = await gatewayDiscord({ modules: [{ commands: [poll], components: [vote] }] });
+  const sent = await bot.command("poll", { user: "5" });
+  const own = sent[0]?.body.data.components[0].components[0].custom_id;
+  const { custom_id: shared } = await vote.make({ label: "Vote", shared: true });
+
+  expect(await bot.click(own, { user: "6" })).toMatchObject([privateReply]);
+  expect(await bot.click(own, { user: "5" })).toMatchObject([replied("Vote by 5")]);
+  expect(await bot.click(shared, { user: "6" })).toMatchObject([replied("Vote by 6")]);
+});
+
+test("a one-use button is used up only by a click that its guards allow", async () => {
+  let open = false;
+  const claim = button({
+    id: "claim",
+    consume: "once",
+    guards: [guard(() => (open ? allow() : deny("Not yet.")))],
+    run: () => "Claimed",
+  });
+  const bot = await gatewayDiscord({ modules: [{ components: [claim] }] });
+  const { custom_id } = await claim.make({ label: "Claim", shared: true });
+
+  expect(await bot.click(custom_id)).toMatchObject([replied("Not yet.")]);
+  open = true;
+  await Promise.all([bot.click(custom_id), bot.click(custom_id)]);
+
+  const race = bot.calls.slice(1);
+  race.sort((a, b) => a.body.data.content.localeCompare(b.body.data.content));
+  expect(race).toMatchObject([replied("Claimed"), gone]);
+});
+
+test("a button stops working when its lifetime ends", async () => {
+  const vote = button({ id: "vote", lifetime: "1m", run: () => "Voted" });
+  const bot = await gatewayDiscord({ modules: [{ components: [vote] }] });
+  setSystemTime(new Date("2026-01-01T00:00:00Z"));
+  const { custom_id } = await vote.make({ label: "Vote", shared: true });
+
+  setSystemTime(new Date("2026-01-01T00:00:59Z"));
+  expect(await bot.click(custom_id)).toMatchObject([replied("Voted")]);
+  setSystemTime(new Date("2026-01-01T00:01:01Z"));
+  expect(await bot.click(custom_id)).toMatchObject([gone]);
+});
+
+test("a button that was never saved, or is no longer registered, is unavailable", async () => {
+  const state = createMemoryStore();
+  const retired = button({ id: "retired", run: () => "ran" });
+  await gatewayDiscord({ state, modules: [{ components: [retired] }] });
+  const { custom_id } = await retired.make({ label: "Old", shared: true });
+  const bot = await gatewayDiscord({ state, modules: [] });
+
+  expect(await bot.click(custom_id)).toMatchObject([gone]);
+  expect(await bot.click(`h:${"0".repeat(32)}`)).toMatchObject([gone]);
+});
+
+test("a saved button can't be used as another kind of component", async () => {
+  const vote = button({ id: "vote", run: () => "Voted" });
+  const bot = await gatewayDiscord({ modules: [{ components: [vote] }] });
+  const { custom_id } = await vote.make({ label: "Vote", shared: true });
+
+  expect(await bot.click(custom_id, { type: ComponentType.UserSelect, values: [] })).toMatchObject([
+    gone,
+  ]);
+  expect(await bot.submit(custom_id, {})).toMatchObject([gone]);
+});
+
+test("a malformed record is deleted, logged and unavailable", async () => {
+  let record: string | null = null;
+  const bot = await gatewayDiscord({
+    state: {
+      get: async () => record,
+      set: async () => {},
+      delete: async () => {
+        record = null;
+      },
+      take: async () => record,
+    },
+    modules: [],
+  });
+
+  for (const malformed of ["not json", '{"definitionId":"vote","shared":false}']) {
+    record = malformed;
+    expect(await bot.click(`h:${"0".repeat(32)}`)).toMatchObject([gone]);
+    expect(record).toBeNull();
+  }
+  expect(bot.logged).toHaveLength(2);
+});
+
+test("custom IDs that aren't Harmonia's are left for other listeners", async () => {
+  const bot = await gatewayDiscord({ modules: [] });
+
+  for (const id of ["confirm", "h:short", `h:${"0".repeat(32)}:page`]) {
+    expect(await bot.click(id)).toEqual([]);
+    expect(await bot.submit(id, {})).toEqual([]);
+  }
+});
+
+test("update: true edits the clicked message, after deferring if asked", async () => {
+  const confirm = button({ id: "confirm", update: true, run: () => "Confirmed" });
+  const charge = button({ id: "charge", update: true, defer: true, run: () => "Charged" });
+  const bot = await gatewayDiscord({ modules: [{ components: [confirm, charge] }] });
+  const quick = await confirm.make({ label: "Confirm", shared: true });
+  const slow = await charge.make({ label: "Charge", shared: true });
+
+  expect(await bot.click(quick.custom_id)).toMatchObject([updated("Confirmed")]);
+  expect(await bot.click(slow.custom_id)).toMatchObject([deferredUpdate, edited("Charged")]);
+});

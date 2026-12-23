@@ -1,0 +1,277 @@
+import { expect, test } from "bun:test";
+import { ComponentType } from "discord.js";
+import { z } from "zod";
+import { button, command, guard, option, stringSelect } from "../src/index.js";
+import {
+  deferred,
+  deferredUpdate,
+  edited,
+  everyWay,
+  followedUp,
+  followedUpPrivately,
+  gatewayDiscord,
+  refundBot,
+  replied,
+  repliedPrivately,
+} from "./gateway-discord.js";
+
+const outage = new Error("Payments are down");
+const fail = (): never => {
+  throw outage;
+};
+const wentWrong = "Something went wrong.";
+
+test.each(everyWay)(
+  "an error goes to the handler's onError, then the module's, then the app's (%s)",
+  async (way) => {
+    const seen: unknown[] = [];
+    const pass = (level: string) => (context: { error: Error }) => {
+      seen.push([level, context.error]);
+    };
+    const { refund } = await refundBot(
+      way,
+      { run: fail, onError: pass("handler") },
+      { onError: pass("module") },
+      (context) => {
+        pass("app")(context);
+        return "Try again later.";
+      },
+    );
+
+    expect(await refund()).toMatchObject([replied("Try again later.")]);
+    expect(seen).toEqual([
+      ["handler", outage],
+      ["module", outage],
+      ["app", outage],
+    ]);
+  },
+);
+
+test.each(everyWay)("the first onError that replies stops the others (%s)", async (way) => {
+  let asked = 0;
+  const other = () => {
+    asked++;
+    return "unreachable";
+  };
+  const { refund } = await refundBot(
+    way,
+    { run: fail, onError: () => "Refund failed." },
+    { onError: other },
+    other,
+  );
+
+  expect(await refund()).toMatchObject([replied("Refund failed.")]);
+  expect(asked).toBe(0);
+});
+
+test.each(everyWay)(
+  "an error from a guard takes the same path as one from run (%s)",
+  async (way) => {
+    const { refund } = await refundBot(
+      way,
+      { guards: [guard(fail)], run: () => "Refunded", onError() {} },
+      { onError: ({ error }) => error.message },
+    );
+
+    expect(await refund()).toMatchObject([replied("Payments are down")]);
+  },
+);
+
+test.each(everyWay)(
+  "an error nothing handles is logged and answered privately (%s)",
+  async (way) => {
+    const { bot, refund } = await refundBot(way, { run: fail });
+
+    expect(await refund()).toMatchObject([repliedPrivately(wentWrong)]);
+    expect(bot.logged).toMatchObject([{ error: outage }]);
+  },
+);
+
+test.each(everyWay)("an onError that throws passes the original error on (%s)", async (way) => {
+  const bug = new Error("Bug in onError");
+  const { bot, refund } = await refundBot(
+    way,
+    {
+      run: fail,
+      onError: () => {
+        throw bug;
+      },
+    },
+    { onError: ({ error }) => error.message },
+  );
+
+  expect(await refund()).toMatchObject([replied("Payments are down")]);
+  expect(bot.logged).toMatchObject([{ error: bug, originalError: outage }]);
+});
+
+test.each(everyWay)("an onError that replies by hand has handled the error (%s)", async (way) => {
+  const { bot, refund } = await refundBot(
+    way,
+    {
+      run: fail,
+      async onError({ interaction }) {
+        await interaction.reply("Ask support.");
+      },
+    },
+    { onError: () => "unreachable" },
+  );
+
+  expect(await refund()).toMatchObject([replied("Ask support.")]);
+  expect(bot.logged).toEqual([]);
+});
+
+// Decided, not implemented yet.
+test.failing.each(everyWay)(
+  "after deferring, an onError that edits the reply has handled the error (%s)",
+  async (way) => {
+    let asked = 0;
+    const { refund } = await refundBot(
+      way,
+      {
+        defer: true,
+        run: fail,
+        async onError({ interaction }) {
+          await interaction.editReply("Ask support.");
+        },
+      },
+      { onError: () => void asked++ },
+    );
+
+    expect(await refund()).toMatchObject([deferred, edited("Ask support.")]);
+    expect(asked).toBe(0);
+  },
+);
+
+// Decided, not implemented yet.
+for (const level of ["handler", "module", "app"] as const) {
+  test.failing.each(everyWay)(
+    `with ephemeral: true, a reply from the ${level}'s onError is private (%s)`,
+    async (way) => {
+      const at = (name: string) => (name === level ? () => "Refund failed." : undefined);
+      const { refund } = await refundBot(
+        way,
+        { ephemeral: true, run: fail, onError: at("handler") },
+        { onError: at("module") },
+        at("app"),
+      );
+
+      expect(await refund()).toMatchObject([repliedPrivately("Refund failed.")]);
+    },
+  );
+}
+
+// Decided, not implemented yet. These errors happen before `run`, so only module and app see them.
+test.failing("with ephemeral: true, the reply to a missing option is private", async () => {
+  const search = command({
+    name: "search",
+    description: "Search orders",
+    ephemeral: true,
+    options: { query: option.string("Query") },
+    run: ({ options }) => options.query,
+  });
+  const bot = await gatewayDiscord({
+    modules: [{ commands: [search], onError: () => "Search failed." }],
+  });
+
+  expect(await bot.command("search")).toMatchObject([repliedPrivately("Search failed.")]);
+});
+
+test.failing("with ephemeral: true, the reply to a rejected pick is private", async () => {
+  const sizes = stringSelect({
+    id: "sizes",
+    ephemeral: true,
+    value: z.enum(["small", "large"]),
+    run: ({ values }) => values.join(),
+  });
+  const bot = await gatewayDiscord({
+    modules: [{ components: [sizes], onError: () => "Pick again." }],
+  });
+  const { custom_id } = await sizes.make({
+    shared: true,
+    options: [{ label: "Small", value: "small" }],
+  });
+
+  const picked = await bot.click(custom_id, {
+    type: ComponentType.StringSelect,
+    values: ["huge"],
+  });
+
+  expect(picked).toMatchObject([repliedPrivately("Pick again.")]);
+});
+
+test.each(everyWay)("after deferring, a silent onError passes the error on (%s)", async (way) => {
+  const { refund } = await refundBot(
+    way,
+    { defer: true, run: fail, onError() {} },
+    { onError: () => "Refund failed." },
+  );
+
+  expect(await refund()).toMatchObject([deferred, edited("Refund failed.")]);
+});
+
+test.each(everyWay)("after a public deferral, the fallback stays private (%s)", async (way) => {
+  const { refund } = await refundBot(way, { defer: true, run: fail });
+
+  expect(await refund()).toMatchObject([
+    deferred,
+    edited("Responded privately."),
+    followedUpPrivately(wentWrong),
+  ]);
+});
+
+test("an error never overwrites the message that an update button is on", async () => {
+  const confirm = button({ id: "confirm", update: true, run: fail });
+  const charge = button({ id: "charge", update: true, defer: true, run: fail });
+  const bot = await gatewayDiscord({ modules: [{ components: [confirm, charge] }] });
+  const quick = await confirm.make({ label: "Confirm", shared: true });
+  const slow = await charge.make({ label: "Charge", shared: true });
+
+  expect(await bot.click(quick.custom_id)).toMatchObject([repliedPrivately(wentWrong)]);
+  expect(await bot.click(slow.custom_id)).toMatchObject([
+    deferredUpdate,
+    followedUpPrivately(wentWrong),
+  ]);
+});
+
+test.each(everyWay)(
+  "a value returned after deferring by hand edits the reply (%s)",
+  async (way) => {
+    const { refund } = await refundBot(way, {
+      async run({ interaction }) {
+        await interaction.deferReply();
+        return "Refunded";
+      },
+    });
+
+    expect(await refund()).toMatchObject([deferred, edited("Refunded")]);
+  },
+);
+
+test.each(everyWay)("a value returned after replying by hand follows up (%s)", async (way) => {
+  const { refund } = await refundBot(way, {
+    async run({ interaction }) {
+      await interaction.reply("Refunding…");
+      return "Refunded";
+    },
+  });
+
+  expect(await refund()).toMatchObject([replied("Refunding…"), followedUp("Refunded")]);
+});
+
+test("an update button that already replied follows up instead of updating", async () => {
+  const confirm = button({
+    id: "confirm",
+    update: true,
+    async run({ interaction }) {
+      await interaction.reply("Confirming…");
+      return "Confirmed";
+    },
+  });
+  const bot = await gatewayDiscord({ modules: [{ components: [confirm] }] });
+  const { custom_id } = await confirm.make({ label: "Confirm", shared: true });
+
+  expect(await bot.click(custom_id)).toMatchObject([
+    replied("Confirming…"),
+    followedUp("Confirmed"),
+  ]);
+});
