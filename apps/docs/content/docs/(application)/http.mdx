@@ -115,26 +115,33 @@ export default createHandler({
 
 There's a [Durable Objects store](../stores/durable-objects) you can copy. For a database such as D1, [write your own](../stores#write-your-own) and pass a function: `state: (env) => new MyStore(env.DB)`.
 
-## Autocomplete
+## Options and subcommands
 
-Options are in Discord's format. Give `autocomplete` a function for each one that needs suggestions:
+[Options](../options) and [subcommands](../commands#subcommands) also work like they do on the Gateway:
 
 ```ts
+import { command, option } from "harmonia.js/http";
+
 const cities = ["Lisbon", "London", "Lyon"];
 
 const weather = command({
   name: "weather",
   description: "Look up the weather",
-  options: [{ type: 3, name: "city", description: "City", required: true }],
+  options: {
+    city: option.string("City"),
+    days: option.integer("How many days", { minValue: 1, maxValue: 7 }).default(3),
+  },
   autocomplete: {
     city: ({ value }) =>
       cities
-        .filter((city) => city.toLowerCase().startsWith(String(value).toLowerCase()))
+        .filter((city) => city.toLowerCase().startsWith(value.toLowerCase()))
         .map((city) => ({ name: city, value: city })),
   },
-  run: ({ options }) => `You picked ${JSON.stringify(options[0])}.`,
+  run: ({ env, options }) => getForecast(env, options.city, options.days),
 });
 ```
+
+Users, roles, channels and files are Discord's payloads, so it's `options.author.global_name` rather than `globalName`.
 
 ## Guards
 
@@ -198,7 +205,6 @@ declare module "harmonia.js/http" {
 |                            | Gateway                             | HTTP                                           |
 | -------------------------- | ----------------------------------- | ---------------------------------------------- |
 | Handlers get               | Discord.js objects                  | Discord's payloads, and `env`                  |
-| Slash command options      | `option.string()` and friends       | Discord's option format                        |
 | `defer`                    | Before guards                       | After guards                                   |
 | Sharing a button           | `definition.make({ shared: true })` | `make(definition, { shared: true })`           |
 | [Solid views](../ui/solid) | Live or durable                     | [Durable](../ui/durable#on-workers) on Workers |

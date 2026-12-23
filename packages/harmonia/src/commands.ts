@@ -1,24 +1,24 @@
 import {
-  ApplicationCommandOptionType,
   ApplicationCommandType,
-  type APIApplicationCommandBasicOption,
-  type APIApplicationCommandOption,
   type RESTPostAPIApplicationCommandsJSONBody,
-  type AutocompleteInteraction,
-  type ChatInputCommandInteraction,
-  type MessageContextMenuCommandInteraction,
-  type UserContextMenuCommandInteraction,
+} from "discord-api-types/v10";
+import type {
+  AutocompleteInteraction,
+  ChatInputCommandInteraction,
+  MessageContextMenuCommandInteraction,
+  UserContextMenuCommandInteraction,
 } from "discord.js";
 
 import type { BoundMake, BoundOpen } from "./components.js";
 import type { CommandAvailability } from "./internal/command-registry.js";
+import { serializeSlash } from "./internal/serialize-command.js";
 import type { AnyGuard, GuardExtensions } from "./guards.js";
-import {
-  type OptionData,
-  type OptionDescriptor,
-  type OptionValue,
-  type OptionValues,
-} from "./options.js";
+import type {
+  AutocompleteKey,
+  AutocompleteOptionValues,
+  AutocompleteValue,
+} from "./option-descriptor.js";
+import type { OptionDescriptor, OptionValues } from "./options.js";
 import type { ResponseValue, WrappedResponse } from "./responses.js";
 import type { BoundMount, ViewResponse } from "./integrations.js";
 
@@ -49,36 +49,14 @@ export type SlashCommandContext<
     options: OptionValues<Options>;
   };
 
-type AutocompleteWireValue<Descriptor> =
-  Exclude<OptionValue<Descriptor>, undefined> extends string | number | boolean
-    ? Exclude<OptionValue<Descriptor>, undefined>
-    : string;
-
-/** The options filled in so far. Users, roles, channels and attachments are IDs. */
-export type AutocompleteOptionValues<Options extends OptionMap> = Partial<{
-  [Key in keyof Options]: AutocompleteWireValue<Options[Key]>;
-}>;
-
-type AutocompleteValue<Descriptor> = Extract<
-  Exclude<OptionValue<Descriptor>, undefined>,
-  string | number
->;
-
-type AutocompleteKey<Options extends OptionMap> = {
-  [Key in keyof Options]: AutocompleteValue<Options[Key]> extends never ? never : Key;
-}[keyof Options];
-
 /** What an autocomplete function receives. */
-export type AutocompleteContext<
-  Options extends OptionMap,
-  Key extends AutocompleteKey<Options> = AutocompleteKey<Options>,
-> = {
+export type AutocompleteContext<Options extends OptionMap> = {
   /** The Discord.js interaction. */
   interaction: AutocompleteInteraction;
   /** The options filled in so far. Users, roles, channels and attachments are IDs. */
   options: AutocompleteOptionValues<Options>;
-  /** What the user has typed. */
-  value: AutocompleteValue<Options[Key]>;
+  /** What the user has typed, as text even for numbers. */
+  value: string;
 };
 
 /** A suggestion shown while the user types. */
@@ -92,7 +70,7 @@ export interface AutocompleteChoice<Value extends string | number = string | num
 /** Autocomplete functions by option key. */
 export type AutocompleteHandlers<Options extends OptionMap> = Partial<{
   [Key in AutocompleteKey<Options>]: (
-    context: AutocompleteContext<Options, Key>,
+    context: AutocompleteContext<Options>,
   ) =>
     | readonly AutocompleteChoice<AutocompleteValue<Options[Key]>>[]
     | Promise<readonly AutocompleteChoice<AutocompleteValue<Options[Key]>>[]>;
@@ -389,75 +367,7 @@ export function serializeCommand(
   if (command.commandKind === "message") {
     return { name: command.name, type: ApplicationCommandType.Message };
   }
-
-  const options: APIApplicationCommandOption[] = [];
-  for (const child of command.commands ?? []) {
-    validateSubcommand(command.name, child);
-    options.push({
-      type: ApplicationCommandOptionType.Subcommand,
-      name: child.name,
-      description: child.description,
-      options: serializeOptions(child),
-    });
-  }
-  for (const group of command.groups ?? []) {
-    options.push({
-      type: ApplicationCommandOptionType.SubcommandGroup,
-      name: group.name,
-      description: group.description,
-      options: group.commands.map((child) => {
-        validateSubcommand(`${command.name} ${group.name}`, child);
-        return {
-          type: ApplicationCommandOptionType.Subcommand,
-          name: child.name,
-          description: child.description,
-          options: serializeOptions(child),
-        };
-      }),
-    });
-  }
-
-  if (command.run) options.push(...serializeOptions(command));
-  return {
-    type: ApplicationCommandType.ChatInput,
-    name: command.name,
-    description: command.description,
-    options,
-  };
-}
-
-function validateSubcommand(parent: string, child: AnySlashCommandDefinition): void {
-  if (!child.run) throw new Error(`Subcommand ${parent} ${child.name} must define run`);
-  if (child.contexts || child.integrationTypes)
-    throw new Error(
-      `Set contexts and integration types on the root command for ${parent} ${child.name}`,
-    );
-}
-
-export function serializeOptions(
-  command: SlashCommandDefinition,
-): APIApplicationCommandBasicOption[] {
-  return Object.entries(command.options ?? {}).map(([key, descriptor]) => {
-    const data = descriptor.toJSON(key);
-    const autocomplete = key in (command.autocomplete ?? {}) ? true : data.autocomplete;
-    return optionToApi({ ...data, autocomplete });
-  });
-}
-
-function optionToApi(data: OptionData & { name: string }): APIApplicationCommandBasicOption {
-  return {
-    type: data.type,
-    name: data.name,
-    description: data.description,
-    required: data.required,
-    autocomplete: data.autocomplete,
-    choices: data.choices,
-    min_length: data.minLength,
-    max_length: data.maxLength,
-    min_value: data.minValue,
-    max_value: data.maxValue,
-    channel_types: data.channelTypes,
-  } as APIApplicationCommandBasicOption;
+  return serializeSlash(command);
 }
 
 function validateName(name: string, kind: string): void {

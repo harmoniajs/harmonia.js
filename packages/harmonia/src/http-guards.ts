@@ -1,4 +1,4 @@
-import type { MessageContext, SlashContext, UserContext } from "./http.js";
+import type { MessageContext, SlashContext, UserContext } from "./http-commands.js";
 import type { ComponentContext } from "./http-components.js";
 import type { HandlerContext } from "./http-handlers.js";
 import type { EphemeralReply, HttpReply } from "./http-replies.js";
@@ -127,7 +127,7 @@ export interface GuardFactory {
   /**
    * Defines a guard for slash commands.
    *
-   * @param check - The check. `options` are Discord's option payloads.
+   * @param check - The check. `options` has the values by key, without their types.
    * @returns The guard.
    */
   slash<Extension extends object>(

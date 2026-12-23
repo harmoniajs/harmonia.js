@@ -8,6 +8,7 @@ import {
   ephemeral,
   guard,
   messageCommand,
+  option,
   userCommand,
   type MessageContext,
 } from "../src/http.js";
@@ -183,7 +184,8 @@ test("routes by kind and name, resolving only the selected target", async () => 
       slashCommand({
         name: "inspect",
         description: "Inspect",
-        run: ({ options }) => options[0]?.name ?? "none",
+        options: { color: option.string("Color") },
+        run: ({ options }) => options.color,
       }),
     ],
   });
@@ -197,9 +199,10 @@ test("routes by kind and name, resolving only the selected target", async () => 
       resolved: { users: { "2": { username: "Alex" } } },
     }),
   ).toMatchObject({ type: 4, data: { content: "Alex" } });
-  expect(await send({ type: 1, name: "inspect", options: [{ name: "color" }] })).toMatchObject({
+  const options = [{ type: 3, name: "color", value: "teal" }];
+  expect(await send({ type: 1, name: "inspect", options })).toMatchObject({
     type: 4,
-    data: { content: "color" },
+    data: { content: "teal" },
   });
   expect(await send({ type: 2, name: "inspect", target_id: "missing" })).toMatchObject({
     type: 4,

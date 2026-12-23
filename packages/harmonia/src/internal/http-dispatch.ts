@@ -4,14 +4,17 @@ import {
   InteractionType,
   type APIApplicationCommandAutocompleteInteraction,
   type APIApplicationCommandInteraction,
+  type APIChatInputApplicationCommandInteractionData,
   type APIInteraction,
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
-import type { AutocompleteChoices, AutocompleteOptions, HttpCommand, HttpConfig } from "../http.js";
+import type { HttpConfig } from "../http.js";
+import { findRoute, type AutocompleteChoices, type HttpCommand } from "../http-commands.js";
 import { isDenied, runGuards, type GuardCheck } from "../http-guards.js";
 import type { HttpComponent } from "../http-components.js";
 import type { Handler, HandlerContext, HttpEnv, HttpOwner } from "../http-handlers.js";
+import { readOptions } from "../option-descriptor.js";
 import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
 import {
   isViewResponse,
@@ -19,6 +22,7 @@ import {
   type ViewHandle,
   type ViewResponse,
 } from "../integrations.js";
+import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandAvailability, CommandRegistry } from "./command-registry.js";
 import {
   componentKey,
@@ -53,6 +57,10 @@ export interface HttpApp {
 }
 
 type Submitted = Exclude<APIInteraction, { type: InteractionType.Ping }>;
+
+type SlashData =
+  | APIChatInputApplicationCommandInteractionData
+  | APIApplicationCommandAutocompleteInteraction["data"];
 
 interface CreateOptions {
   ownerId?: string;
@@ -136,24 +144,21 @@ export async function dispatch(
         return run(command, { ...actions(command), interaction, target }, guards);
       }
       case ApplicationCommandType.ChatInput: {
-        const { command, guards } = commands.get("slash", data.name)?.definition ?? {};
-        if (command?.commandKind !== "slash") break;
-        const { options = [] } = data;
-        return run(command, { ...actions(command), interaction, options }, guards);
+        const found = findSlashRoute(data);
+        if (!found) break;
+        const { path, handler, options: sent } = found.route;
+        name = path;
+        const options = readOptions(handler.options, { options: sent, resolved: data.resolved });
+        return run(handler, { ...actions(handler), interaction, options }, found.guards);
       }
     }
     await responder.reply(ephemeral("This command or its target is unavailable."));
   }
 
   async function autocomplete(interaction: APIApplicationCommandAutocompleteInteraction) {
-    const { name, options } = interaction.data;
-    const command = commands.get("slash", name)?.definition.command;
-    const option = focused(options);
     let choices: AutocompleteChoices = [];
     try {
-      const handlers = command?.commandKind === "slash" ? command.autocomplete : undefined;
-      const handler = option && handlers?.[option.name];
-      if (handler) choices = await handler({ env, interaction, options, value: option.value });
+      choices = (await suggest(interaction)) ?? [];
     } catch (cause) {
       report(cause);
     }
@@ -161,6 +166,27 @@ export async function dispatch(
       type: InteractionResponseType.ApplicationCommandAutocompleteResult,
       data: { choices: choices.slice(0, 25) },
     });
+  }
+
+  function suggest(interaction: APIApplicationCommandAutocompleteInteraction) {
+    const route = findSlashRoute(interaction.data)?.route;
+    const focused = route?.options.find((option) => "focused" in option && option.focused);
+    if (!route || !focused) return;
+    name = route.path;
+    const { options, autocomplete } = route.handler;
+    const suggester = findSuggester(focused.name, options, autocomplete);
+    return suggester?.({
+      env,
+      interaction,
+      value: String(focused.value),
+      options: readPartialOptions(options, route.options),
+    });
+  }
+
+  function findSlashRoute({ name, options }: SlashData) {
+    const { command, guards } = commands.get("slash", name)?.definition ?? {};
+    const route = command?.commandKind === "slash" && findRoute(command, options);
+    return route ? { route, guards } : undefined;
   }
 
   async function component(
@@ -236,16 +262,4 @@ export async function dispatch(
       throw new Error("Return a reply, a modal or a view");
     responder.defer({ update: true });
   }
-}
-
-function focused(options: AutocompleteOptions = []): FocusedOption | undefined {
-  for (const option of options) {
-    if ("options" in option) return focused(option.options);
-    if ("focused" in option && option.focused) return option;
-  }
-}
-
-interface FocusedOption {
-  name: string;
-  value: string | number;
 }

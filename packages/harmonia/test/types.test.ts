@@ -88,9 +88,10 @@ const autocomplete = command({
       const query: string = value;
       return [{ name: query, value: query }];
     },
-    count({ value }) {
-      const count: number = value;
-      return [{ name: String(count), value: count }];
+    count({ value, options }) {
+      const typed: string = value;
+      const count: number | undefined = options.count;
+      return [{ name: typed, value: count ?? 0 }];
     },
   },
   async run({ make, open }) {
