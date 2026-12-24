@@ -76,4 +76,5 @@ The app's guards run first, then the module's, then the handler's own, each in t
 
 - Autocomplete and clicks inside a [view](../ui/solid) don't run guards.
 - A command's guards don't run again when someone clicks the button it sent. Put guards on the button too, or on the module.
-- Don't pass `allow()` a name that handlers already have, such as `options` or `state`. It would replace the original.
+- `allow()` can't add a name that handlers already have, such as `options` or `state`. TypeScript catches that.
+- Two guards on a handler can't add the same name either. That throws when the handler runs.

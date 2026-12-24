@@ -49,6 +49,7 @@ import { componentKey, loadComponent } from "./component-state.js";
 import { readerFor } from "./gateway-components.js";
 import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
+import { addValues } from "./guard-values.js";
 import { findRoute } from "./slash-route.js";
 import { isObject, toError } from "./values.js";
 
@@ -301,7 +302,7 @@ type RanChecks = Map<GuardCallback<any, object>, object>;
 /** Returns the first denial, or all the values that the guards add. Skips checks that already ran. */
 async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext, ran: RanChecks) {
   let values = {};
-  for (const check of guards.flatMap(({ checks }) => checks)) {
+  for (const check of new Set(guards.flatMap(({ checks }) => checks))) {
     let added = ran.get(check);
     if (!added) {
       const result = await check({ ...context, ...values, allow, deny });
@@ -309,7 +310,7 @@ async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext,
       added = result.extension;
       ran.set(check, added);
     }
-    values = { ...values, ...added };
+    values = addValues(context, values, added);
   }
   return allow(values);
 }

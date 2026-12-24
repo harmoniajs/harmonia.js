@@ -2,6 +2,7 @@ import type { MessageContext, SlashContext, UserContext } from "./http-commands.
 import type { ComponentContext } from "./http-components.js";
 import type { HandlerContext } from "./http-handlers.js";
 import type { EphemeralReply, HttpReply } from "./http-replies.js";
+import { addValues, type GuardValues } from "./internal/guard-values.js";
 
 const guardResult = Symbol("harmonia.http.guard-result");
 
@@ -71,10 +72,13 @@ export function allow(): GuardAllow<Record<never, never>>;
 /**
  * Lets the handler run and adds values to its context.
  *
- * @param extension - The values to add.
+ * @param extension - The values to add. They can't use a name that handlers already have, such as
+ * `options`, or that another guard adds.
  * @returns The result, for a guard to return.
  */
-export function allow<Extension extends object>(extension: Extension): GuardAllow<Extension>;
+export function allow<Extension extends GuardValues<"env">>(
+  extension: Extension,
+): GuardAllow<Extension>;
 export function allow(extension: object = {}): GuardAllow<object> {
   return { [guardResult]: "allow", extension };
 }
@@ -195,7 +199,7 @@ export async function runGuards<Context extends object>(
   ran = new Map<GuardCheck<any>, object>(),
 ): Promise<GuardResult<object>> {
   let values = {};
-  for (const check of guards.flatMap(checksOf)) {
+  for (const check of new Set(guards.flatMap(checksOf))) {
     let added = ran.get(check);
     if (!added) {
       const result = await check({ ...context, ...values });
@@ -203,7 +207,7 @@ export async function runGuards<Context extends object>(
       added = result.extension;
       ran.set(check, added);
     }
-    values = { ...values, ...added };
+    values = addValues(context, values, added);
   }
   return allow(values);
 }

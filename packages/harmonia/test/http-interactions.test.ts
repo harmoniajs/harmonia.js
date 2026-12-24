@@ -385,6 +385,27 @@ test("a guard listed many times runs once per interaction", async () => {
   expect(checks).toBe(2);
 });
 
+test("a guard can't replace a value that's already there", async () => {
+  const adds = (values: object) => () => allow(values);
+  const refund = (...guards: ReturnType<typeof adds>[]) =>
+    command({
+      name: "refund",
+      description: "Refund an order",
+      guards,
+      run: () => "unreachable",
+      onError: ({ error }) => error.message,
+    });
+  const own = httpDiscord({ commands: [refund(adds({ env: "mine" }))] });
+  const other = httpDiscord({ commands: [refund(adds({ order: 1 }), adds({ order: 2 }))] });
+
+  expect((await own.command("refund")).data.content).toBe(
+    "A guard added `env`, but the handler already has one",
+  );
+  expect((await other.command("refund")).data.content).toBe(
+    "A guard added `order`, but the handler already has one",
+  );
+});
+
 test("explains missing stores, duplicate definitions and unregistered controls", async () => {
   const press = button({ id: "press", run: () => "ok" });
   const setup = (config: Partial<HttpConfig>) => () => createHandler({ publicKey, ...config });

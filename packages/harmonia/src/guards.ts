@@ -1,5 +1,6 @@
 import type { RepliableInteraction } from "discord.js";
 
+import type { GuardValues } from "./internal/guard-values.js";
 import type { ResponseValue, WrappedResponse } from "./responses.js";
 
 const guardResult = Symbol("harmonia.guard-result");
@@ -18,7 +19,7 @@ export interface GuardBaseContext {
 export type GuardContext<Previous extends object = object> = GuardBaseContext &
   Previous & {
     /** Runs the handler, with these values added to its context. */
-    allow<Extension extends object>(extension?: Extension): GuardAllow<Extension>;
+    allow<Extension extends GuardValues = object>(extension?: Extension): GuardAllow<Extension>;
     /** Stops the handler and sends a reply. */
     deny(response: ResponseValue | WrappedResponse): GuardDeny;
   };
@@ -124,10 +125,11 @@ export function allow(): GuardAllow<Record<never, never>>;
 /**
  * Lets the handler run and adds values to its context.
  *
- * @param extension - The values to add.
+ * @param extension - The values to add. They can't use a name that handlers already have, such as
+ * `options`, or that another guard adds.
  * @returns The result, for a guard to return.
  */
-export function allow<Extension extends object>(extension: Extension): GuardAllow<Extension>;
+export function allow<Extension extends GuardValues>(extension: Extension): GuardAllow<Extension>;
 export function allow(extension: object = {}): GuardAllow<object> {
   return {
     [guardResult]: "allow",

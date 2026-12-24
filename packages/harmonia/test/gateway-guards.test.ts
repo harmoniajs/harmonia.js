@@ -151,6 +151,24 @@ test.each(everyWay)("a guard listed many times runs once per interaction (%s)", 
   expect(checks).toBe(2);
 });
 
+test.each(everyWay)("a guard can't replace a value that's already there (%s)", async (way) => {
+  const adds = (values: object) => guard(() => allow(values));
+  const order = adds({ order: "A-1" });
+  const handler = {
+    run: () => "unreachable",
+    onError: ({ error }: { error: Error }) => error.message,
+  };
+  const own = await refundBot(way, { ...handler, guards: [adds({ interaction: "mine" })] });
+  const other = await refundBot(way, { ...handler, guards: [order, adds({ order: "B-2" })] });
+
+  expect(await own.refund()).toMatchObject([
+    replied("A guard added `interaction`, but the handler already has one"),
+  ]);
+  expect(await other.refund()).toMatchObject([
+    replied("A guard added `order`, but the handler already has one"),
+  ]);
+});
+
 test("either side of .and() can deny, and the first denial wins", async () => {
   const staffAndOwner = guard(({ interaction, allow, deny }) =>
     interaction.user.id === "5" ? allow() : deny(ephemeral("Staff only.")),
