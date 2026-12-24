@@ -8,10 +8,10 @@ import {
 } from "discord.js";
 import { Harmonia, type HarmoniaConfig } from "./index.js";
 import { createTestDiscord, readRequest, type DiscordRequest } from "./internal/test-discord.js";
-import { createTestServer, type TestServer } from "./internal/test-server.js";
+import { createTestServer, isThread, type TestServer } from "./internal/test-server.js";
 import type { StateStore } from "./store.js";
 import { createMemoryStore } from "./stores/memory.js";
-import { createTestBot, type TestBot } from "./test-bot.js";
+import { createTestBot, type TestBot, type TestReply } from "./test-bot.js";
 
 export type {
   TestAttachment,
@@ -40,8 +40,8 @@ export interface TestBotConfig extends Omit<HarmoniaConfig, "state"> {
    */
   readonly state?: StateStore;
   /**
-   * Answers the bot's requests that aren't replies, such as a ban or a message to another channel.
-   * Return what Discord would, if the bot uses it. Without this, those requests fail.
+   * Answers the bot's requests that aren't replies, such as a ban. Return what Discord would, if the
+   * bot uses it. Without this, those requests fail, except for sending messages and starting threads.
    *
    * @example
    * ```ts
@@ -59,6 +59,19 @@ export interface TestBotConfig extends Omit<HarmoniaConfig, "state"> {
 
 /** A {@link TestBot} that runs on Discord.js. */
 export interface GatewayTestBot extends TestBot<Harmonia> {
+  /**
+   * The messages that the bot sent to a channel, a thread or a user, instead of as a reply. The
+   * oldest comes first.
+   *
+   * @example
+   * ```ts
+   * await bot.command("announce", { text: "We're live!" });
+   * const news = bot.messages[0]!;
+   * expect(news.content).toBe("We're live!");
+   * await news.click("Got it", { as: { username: "sam" } });
+   * ```
+   */
+  readonly messages: readonly TestReply[];
   /** The bot's Discord.js client. It logs in when the test first uses the bot. */
   readonly client: Client;
 }
@@ -110,9 +123,9 @@ export function testBot({ state = shared, onRequest, ...config }: TestBotConfig)
 
   async function other(request: DiscordRequest) {
     const { method, path, body } = request;
-    if (!onRequest)
+    const data = (await onRequest?.({ method, path, body })) ?? discord.create(request);
+    if (data === undefined && !onRequest)
       throw new Error(`The bot sent ${method} ${path}. Answer it with \`onRequest\` in testBot()`);
-    const data = (await onRequest({ method, path, body })) ?? discord.send(request);
     return data === undefined ? new Response(null, { status: 204 }) : Response.json(data);
   }
 
@@ -129,6 +142,11 @@ export function testBot({ state = shared, onRequest, ...config }: TestBotConfig)
       // An interaction only has the IDs of a member's roles.
       for (const role of server.roles.values())
         gateway.dispatch(GatewayDispatchEvents.GuildRoleCreate, { guild_id: server.id, role });
+      for (const channel of server.channels.values()) {
+        if (client.channels.cache.has(channel.id)) continue;
+        const { ThreadCreate, ChannelCreate } = GatewayDispatchEvents;
+        gateway.dispatch(isThread(channel) ? ThreadCreate : ChannelCreate, channel);
+      }
       gateway.dispatch(GatewayDispatchEvents.InteractionCreate, JSON.parse(interaction));
       await listeners();
     },
@@ -139,7 +157,7 @@ export function testBot({ state = shared, onRequest, ...config }: TestBotConfig)
     },
   });
 
-  return { ...bot, client };
+  return Object.assign(bot, { client });
 }
 
 /**
