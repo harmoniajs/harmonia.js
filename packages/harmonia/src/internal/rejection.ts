@@ -8,11 +8,12 @@ import { isObject } from "./values.js";
  * @param sent - What was sent, to call commands and options by their name instead of their index.
  */
 export async function rejection(action: string, response: Response, sent?: unknown) {
-  const { message, errors } = Object(await response.json().catch(() => undefined));
+  const { message, errors, code } = Object(await response.json().catch(() => undefined));
   const summary = `Discord ${action} failed (${response.status})`;
   // Some of Discord's messages repeat the status, as in "401: Unauthorized".
   const cause = message?.replace(`${response.status}: `, "");
-  return new Error([cause ? `${summary}: ${cause}` : summary, ...reasons(errors, sent)].join("\n"));
+  const lines = [cause ? `${summary}: ${cause}` : summary, ...reasons(errors, sent)];
+  return Object.assign(new Error(lines.join("\n")), { code });
 }
 
 /** Discord nests its reasons like the data: `{ 0: { name: { _errors: [{ message }] } } }`. */

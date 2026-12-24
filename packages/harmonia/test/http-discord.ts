@@ -64,7 +64,7 @@ interface ClickOptions {
 export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env = {} as HttpEnv) {
   const calls: Call[] = [];
   const { logged, logger } = errorLog();
-  const failure = { status: 200 };
+  const failure: { status: number; code?: number } = { status: 200 };
   const message = { id: "message", channel_id: "channel" };
 
   async function fetch(url: string, init: RequestInit) {
@@ -86,7 +86,7 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
       files,
       authorization: headers.get("Authorization"),
     });
-    return Response.json(message, { status: failure.status });
+    return Response.json({ ...message, code: failure.code }, { status: failure.status });
   }
   const create = () => createHandler({ logger, ...config, publicKey, fetch });
   const resident = create();

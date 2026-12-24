@@ -22,11 +22,11 @@ export async function createPersistence(
   { definition, initial }: DurableRequest<State>,
   encoded: string | null = null,
 ) {
+  const key = storeKey(id);
   let saved = await validateState(definition.state, initial);
   const [state, set] = createStore(structuredClone(saved));
 
   async function write(next: string | null, lifetime: number | null) {
-    const key = storeKey(id);
     if (store.compareAndSet) {
       if (!(await store.compareAndSet(key, encoded, next, lifetime))) throw new StaleView();
     } else if (next === null) await store.delete(key);
@@ -56,6 +56,8 @@ export async function createPersistence(
       await write(JSON.stringify(record), record.expiresAt - Date.now());
       saved = next;
     },
+    /** Only stores with `compareAndSet()` can be shared, so the others have nothing newer. */
+    isOutdated: async () => !!store.compareAndSet && (await store.get(key)) !== encoded,
     rollback() {
       set(reconcile(structuredClone(saved)));
       flush();

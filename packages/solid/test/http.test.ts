@@ -88,6 +88,36 @@ test("updates and expires views from other code with the bot token", async () =>
   await expect(views.with({}, counter(), id, () => {})).rejects.toThrow("Register counter");
 });
 
+test("a view ends once its message is deleted", async () => {
+  const active = counter();
+  const idle = expiring(() => {});
+  const ids: string[] = [];
+  const { bot, store } = setup(
+    async ({ mount }) => {
+      const definition = ids.length ? idle : active;
+      const handle: ViewHandle = await mount(definition(initial));
+      ids.push(handle.id);
+      return handle;
+    },
+    { views: [active, idle], token: "secret" },
+  );
+  await bot.command("open");
+  await bot.command("open");
+  const [activeId = "", idleId = ""] = ids;
+  Object.assign(bot.failure, { status: 404, code: 10008 });
+
+  const { views } = bot.app;
+  const change = () =>
+    views.with({}, active, activeId, (view) => view.setState((draft) => void draft.count++));
+  await expect(change()).rejects.toThrow("message edit failed (404)");
+  expect(await change()).toBe(false);
+
+  await Bun.sleep(60);
+  await views.wake({}, idleId);
+  expect(await store.get(storeKey(idleId))).toBeNull();
+  expect(bot.logged).toEqual([]);
+});
+
 test("live views need a resident handler, which keeps them between requests", async () => {
   const run = () => slowCounter(Promise.resolve());
   const serverless = setup(run, {});

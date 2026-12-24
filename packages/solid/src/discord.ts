@@ -1,5 +1,6 @@
 import {
   ComponentType,
+  RESTJSONErrorCodes,
   type APIComponentInMessageActionRow,
   type APIMessageTopLevelComponent,
 } from "discord-api-types/v10";
@@ -24,6 +25,12 @@ export function accepts(action: Action, { componentType, values }: ViewClick): b
     return false;
   if (new Set(values).size !== values.length) return false;
   return !action.values || values.every((value) => action.values?.includes(value));
+}
+
+/** Whether an edit failed because the message or its channel was deleted. */
+export function isDeleted(error: unknown): boolean {
+  const { code } = Object(error);
+  return code === RESTJSONErrorCodes.UnknownMessage || code === RESTJSONErrorCodes.UnknownChannel;
 }
 
 export function controls(
