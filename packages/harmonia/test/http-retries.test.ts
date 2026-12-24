@@ -87,10 +87,15 @@ test("a rate limit that outlasts a Worker isn't waited out", async () => {
 });
 
 test("a reply that Discord rejects isn't sent again", async () => {
-  const { sent, logged } = await transcribe(() => new Response(null, { status: 400 }));
+  const errors = { content: { _errors: [{ message: "Must be 2000 or fewer in length." }] } };
+  const { sent, logged } = await transcribe(() =>
+    Response.json({ message: "Invalid Form Body", errors }, { status: 400 }),
+  );
 
   expect(sent.filter((content) => content === "Hello!")).toHaveLength(1);
-  expect(logged[0]?.error.message).toBe("Discord reply edit failed (400)");
+  expect(logged[0]?.error.message).toBe(
+    "Discord reply edit failed (400): Invalid Form Body\ncontent: Must be 2000 or fewer in length.",
+  );
 });
 
 test("the waits vary, so that commands don't all try again together", async () => {

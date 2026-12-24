@@ -1,5 +1,6 @@
 import { MessageFlags, type APIInteractionResponseCallbackData } from "discord-api-types/v10";
 import type { HttpMessage, HttpReply } from "../http-replies.js";
+import { rejection } from "./rejection.js";
 import { hasProperty, isObject, isPrimitive, toError } from "./values.js";
 
 export type Send = (url: string, init: RequestInit) => Promise<Response>;
@@ -18,10 +19,18 @@ interface RequestOptions {
   pending?: boolean;
   /** The attempts left. Requests that share these can't multiply each other's retries. */
   retries?: Iterator<number, undefined>;
+  /**
+   * The longest rate limit to wait out, in milliseconds.
+   *
+   * @defaultValue 5000, because Workers stop 30 seconds after the first response.
+   */
+  longestLimit?: number;
+  /** The data in the body, to name what Discord rejected. */
+  sent?: unknown;
 }
 
-/** The longest rate limit to wait out. Workers stop 30 seconds after the first response. */
-const longestLimit = 5000;
+/** Discord asks for this format. The build fills in the version. */
+const userAgent = `DiscordBot (https://github.com/harmoniajs/harmonia.js, ${process.env.HARMONIA_VERSION ?? "0.0.0"})`;
 
 export interface OutgoingMessage {
   data: MessageData;
@@ -36,19 +45,20 @@ export async function request(
   send: Send,
   url: string,
   init: RequestInit,
-  { action, pending = false, retries = backoff() }: RequestOptions,
+  { action, pending = false, retries = backoff(), longestLimit = 5000, sent }: RequestOptions,
 ): Promise<Response> {
+  const headers = new Headers(init.headers);
+  headers.set("User-Agent", userAgent);
   while (true) {
-    const result = await send(url, init).catch(toError);
+    const result = await send(url, { ...init, headers }).catch(toError);
     if (result instanceof Error) {
       await pause(result);
       continue;
     }
     if (result.ok) return result;
-    const error = new Error(`Discord ${action} failed (${result.status})`);
+    const error = await rejection(action, result, sent);
     const limit = limitOf(result, pending);
-    if (limit === undefined) throw error;
-    await result.body?.cancel();
+    if (limit === undefined || limit > longestLimit) throw error;
     await pause(error, limit);
   }
 
@@ -65,8 +75,7 @@ export async function request(
 /** How long Discord wants us to wait, or `undefined` if trying again won't help. */
 function limitOf({ status, headers }: Response, pending: boolean) {
   if (status >= 500 || (status === 404 && pending)) return 0;
-  const limit = Number(headers.get("Retry-After")) * 1000;
-  return status === 429 && limit <= longestLimit ? limit : undefined;
+  return status === 429 ? Number(headers.get("Retry-After")) * 1000 : undefined;
 }
 
 export function outgoing(reply: HttpReply): OutgoingMessage {

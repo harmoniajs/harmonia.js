@@ -22,6 +22,7 @@ const workerEntrypoints = new Set([
   "src/ui.ts",
   "src/integrations.ts",
   "src/stores/testing.ts",
+  "src/deployment.ts",
 ]);
 for (const entrypoint of entrypoints) {
   const result = await Bun.build({
@@ -30,6 +31,7 @@ for (const entrypoint of entrypoints) {
       ...Object.keys(packageJson.dependencies ?? {}),
       ...Object.keys(packageJson.peerDependencies ?? {}),
     ],
+    define: { "process.env.HARMONIA_VERSION": JSON.stringify(packageJson.version) },
     format: "esm",
     outdir: "dist/esm",
     root: "src",
