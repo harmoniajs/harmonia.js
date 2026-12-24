@@ -12,6 +12,8 @@ import { join } from "node:path";
 
 const workspaces = ["harmonia", "solid"] as const;
 type Workspace = (typeof workspaces)[number];
+/** The npm packages that are released together, at the same version. */
+const folders: Record<Workspace, string[]> = { harmonia: ["harmonia", "create"], solid: ["solid"] };
 
 interface Manifest {
   name: string;
@@ -21,7 +23,7 @@ interface Manifest {
 
 interface Release {
   workspace: Workspace;
-  name: string;
+  packages: { folder: string; name: string }[];
   version: string;
   tag: string;
   previous: string | undefined;
@@ -52,6 +54,10 @@ function run(command: string, ...args: string[]) {
 
 function lines(text: string) {
   return text.split("\n").filter(Boolean);
+}
+
+function manifestOf(folder: string) {
+  return `packages/${folder}/package.json`;
 }
 
 function readManifest(file: string): Manifest {
@@ -128,10 +134,10 @@ export function newChanges(entry: string, earlier: string) {
 function trimPrereleases() {
   const staged = new Set(lines(git("diff", "--cached", "--name-only")));
   for (const workspace of workspaces) {
-    const file = `packages/${workspace}/package.json`;
+    const files = folders[workspace].map(manifestOf);
     const changelog = `packages/${workspace}/CHANGELOG.md`;
     if (!staged.has(changelog)) continue;
-    const { version } = readManifest(file);
+    const { version } = readManifest(manifestOf(workspace));
     if (distTag(version) === "latest") continue;
     const text = readFileSync(changelog, "utf8");
     const { start, end } = latestEntry(text, version);
@@ -141,7 +147,7 @@ function trimPrereleases() {
       git("add", "--", changelog);
     } else {
       console.log(`${workspace} has nothing new since its last prerelease.`);
-      git("restore", "--source=HEAD", "--staged", "--worktree", "--", file, changelog);
+      git("restore", "--source=HEAD", "--staged", "--worktree", "--", ...files, changelog);
     }
   }
 }
@@ -167,7 +173,7 @@ function assertPublished() {
   for (const workspace of workspaces) {
     const changelog = `packages/${workspace}/CHANGELOG.md`;
     if (!existsSync(changelog)) continue;
-    const { version } = readManifest(`packages/${workspace}/package.json`);
+    const { version } = readManifest(manifestOf(workspace));
     const [latest] = readFileSync(changelog, "utf8").matchAll(heading);
     const tag = `${workspace}/v${version}`;
     if (latest?.[1] === version && !git("tag", "--list", tag))
@@ -190,25 +196,42 @@ function plan(publishing: boolean) {
   const { version: coreVersion } = readManifest(core);
   const releases: Release[] = [];
   for (const workspace of workspaces) {
-    const file = `packages/${workspace}/package.json`;
+    const files = folders[workspace].map(manifestOf);
     const changelog = `packages/${workspace}/CHANGELOG.md`;
-    const bumped = changed.delete(file);
-    const logged = changed.delete(changelog);
-    if (!bumped && !logged) continue;
-    if (!bumped || !logged)
-      throw new Error(`Expected ${workspace} to update both package.json and CHANGELOG.md`);
+    const updated = [...files, changelog].filter((file) => changed.delete(file));
+    if (!updated.length) continue;
+    if (updated.length !== files.length + 1)
+      throw new Error(`Expected ${workspace} to update ${[...files, changelog].join(", ")}`);
 
-    const before = showManifest(base, file);
-    const manifest = readManifest(file);
-    const { name, version } = manifest;
-    if (
-      name !== before.name ||
-      !semver.test(version) ||
-      Bun.semver.order(version, before.version) <= 0
-    )
-      throw new Error(
-        `Invalid ${workspace} release: ${before.name}@${before.version} -> ${name}@${version}`,
-      );
+    const { version } = readManifest(manifestOf(workspace));
+    const packages = folders[workspace].map((folder) => {
+      const file = manifestOf(folder);
+      const before = showManifest(base, file);
+      const manifest = readManifest(file);
+      const { name } = manifest;
+      if (
+        name !== before.name ||
+        manifest.version !== version ||
+        !semver.test(version) ||
+        Bun.semver.order(version, before.version) <= 0
+      )
+        throw new Error(
+          `Invalid ${workspace} release: ${before.name}@${before.version} -> ${name}@${manifest.version}`,
+        );
+      if (publishing) {
+        if (releaseFields(manifest) !== releaseFields(before))
+          throw new Error(`${file} may only change its version and Solid's harmonia.js peer range`);
+      } else {
+        if (folder === "solid")
+          manifest.peerDependencies = {
+            ...manifest.peerDependencies,
+            "harmonia.js": peerRange(coreVersion),
+          };
+        // Knope drops the final newline, which the formatter check would reject.
+        writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+      }
+      return { folder, name };
+    });
     const tag = `${workspace}/v${version}`;
     const previous = latestTag(workspace, base);
     if (previous && Bun.semver.order(version, previous) <= 0)
@@ -219,28 +242,15 @@ function plan(publishing: boolean) {
     )
       throw new Error(`${tag} already exists on another commit`);
 
-    if (publishing) {
-      if (releaseFields(manifest) !== releaseFields(before))
-        throw new Error(`${file} may only change its version and Solid's harmonia.js peer range`);
-    } else {
-      if (workspace === "solid")
-        manifest.peerDependencies = {
-          ...manifest.peerDependencies,
-          "harmonia.js": peerRange(coreVersion),
-        };
-      // Knope drops the final newline, which the formatter check would reject.
-      writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
-    }
-
     const text = readFileSync(changelog, "utf8");
     const { start, end } = latestEntry(text, version);
     let entry = text.slice(start, end);
     if (!publishing) {
       entry = linkChanges(entry, (short) => git("rev-parse", "--verify", `${short}^{commit}`));
       writeFileSync(changelog, text.slice(0, start) + entry + text.slice(end));
-      git("add", "--", file, changelog);
+      git("add", "--", ...files, changelog);
     }
-    releases.push({ workspace, name, version, tag, previous, body: entry.trim() });
+    releases.push({ workspace, packages, version, tag, previous, body: entry.trim() });
   }
 
   if (releases.length) {
@@ -283,16 +293,16 @@ function prepare(override: string) {
   output("tags", releases.map((release) => release.tag).join(", "));
 }
 
-function pack(workspace: Workspace) {
+function pack(folder: string) {
   // Bun rewrites workspace: dependencies; npm pack would publish them verbatim.
-  const destination = mkdtempSync(join(temp, `${workspace}-`));
+  const destination = mkdtempSync(join(temp, `${folder}-`));
   execFileSync("bun", ["pm", "pack", "--ignore-scripts", "--quiet", "--destination", destination], {
-    cwd: `packages/${workspace}`,
+    cwd: `packages/${folder}`,
     stdio: ["ignore", "ignore", "inherit"],
   });
   const [archive, ...extra] = readdirSync(destination);
   if (!archive?.endsWith(".tgz") || extra.length)
-    throw new Error(`Expected one archive for ${workspace}`);
+    throw new Error(`Expected one archive for ${folder}`);
   return join(destination, archive);
 }
 
@@ -307,34 +317,42 @@ function releaseNotes({ body, previous, tag, workspace }: Release) {
   return `${body}\n\n**Full Changelog**: [${range}](${repository}/compare/${range})\n`;
 }
 
+async function publishToNpm(archive: string, name: string, version: string) {
+  const local = await integrity(archive);
+  // A retry skips npm only when the registry already has these exact bytes.
+  const existing = await fetch(`${registry}/${encodeURIComponent(name)}/${version}`);
+  if (existing.status === 404) {
+    run(
+      "npm",
+      "publish",
+      archive,
+      // npm adds it by itself too, but then publishes without it if that fails.
+      "--provenance",
+      "--access",
+      "public",
+      "--tag",
+      distTag(version),
+      "--ignore-scripts",
+    );
+  } else if (!existing.ok) {
+    throw new Error(`npm lookup for ${name}@${version} failed with ${existing.status}`);
+  } else {
+    const metadata: { dist?: { integrity?: string } } = JSON.parse(await existing.text());
+    if (metadata.dist?.integrity !== local)
+      throw new Error(`npm already has a different ${name}@${version}`);
+    console.log(`${name}@${version} is already on npm.`);
+  }
+}
+
 async function publish(releases: Release[]) {
   const sha = git("rev-parse", "HEAD");
   for (const release of releases) {
-    const { name, version, tag } = release;
-    const archive = pack(release.workspace);
-    const local = await integrity(archive);
-    // A retry skips npm only when the registry already has these exact bytes.
-    const existing = await fetch(`${registry}/${encodeURIComponent(name)}/${version}`);
-    if (existing.status === 404) {
-      run(
-        "npm",
-        "publish",
-        archive,
-        // npm adds it by itself too, but then publishes without it if that fails.
-        "--provenance",
-        "--access",
-        "public",
-        "--tag",
-        distTag(version),
-        "--ignore-scripts",
-      );
-    } else if (!existing.ok) {
-      throw new Error(`npm lookup for ${name}@${version} failed with ${existing.status}`);
-    } else {
-      const metadata: { dist?: { integrity?: string } } = JSON.parse(await existing.text());
-      if (metadata.dist?.integrity !== local)
-        throw new Error(`npm already has a different ${name}@${version}`);
-      console.log(`${name}@${version} is already on npm.`);
+    const { version, tag } = release;
+    const archives: string[] = [];
+    for (const { folder, name } of release.packages) {
+      const archive = pack(folder);
+      await publishToNpm(archive, name, version);
+      archives.push(archive);
     }
 
     if (
@@ -349,7 +367,7 @@ async function publish(releases: Release[]) {
     if (distTag(version) !== "latest") create.push("--prerelease");
     // Otherwise GitHub picks whichever was created last.
     else create.push(`--latest=${release.workspace === "harmonia"}`);
-    run("gh", ...create, "--notes-file", notes, archive);
+    run("gh", ...create, "--notes-file", notes, ...archives);
   }
 }
 

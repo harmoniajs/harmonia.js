@@ -67,6 +67,7 @@ jobs:
           bunx tsc -p packages/solid/consumer/http
       - run: bunx publint@0.3.24 packages/harmonia
       - run: bunx publint@0.3.24 packages/solid
+      - run: bunx publint@0.3.24 packages/create
       - name: Test Solid JSX on Node and Bun
         working-directory: packages/solid
         run: |

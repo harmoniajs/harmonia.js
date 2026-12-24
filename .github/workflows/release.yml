@@ -1,5 +1,5 @@
 # npm only accepts releases from a workflow with this file name. To rename it, first update the
-# trusted publisher of both packages on npm.
+# trusted publisher of every package on npm.
 name: Release
 
 on:

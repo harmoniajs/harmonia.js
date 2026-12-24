@@ -1,0 +1,32 @@
+{
+  "name": "create-harmonia.js",
+  "version": "0.1.2",
+  "description": "Starts a Discord bot with harmonia.js",
+  "keywords": [
+    "discord",
+    "discord.js",
+    "harmonia.js",
+    "starter"
+  ],
+  "homepage": "https://harmonia.js.org",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/harmoniajs/harmonia.js.git",
+    "directory": "packages/create"
+  },
+  "bin": "index.ts",
+  "files": [
+    "index.ts",
+    "template",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "bun": ">=1.5"
+  }
+}
