@@ -1,0 +1,21 @@
+{
+  "name": "poll",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "bun src/deploy.ts",
+    "start": "bun src/bot.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@harmonia.js/solid": "^0.1.2",
+    "discord.js": "^14.26.0",
+    "harmonia.js": "^0.1.2",
+    "solid-js": "^2.0.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -10,6 +10,6 @@
       "@harmonia.js/solid/jsx-runtime": ["./src/jsx-runtime.ts"]
     }
   },
-  "include": ["src", "test", "script", "examples", "consumer"],
+  "include": ["src", "test", "script", "consumer"],
   "exclude": ["consumer/http"]
 }

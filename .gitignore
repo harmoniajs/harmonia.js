@@ -8,6 +8,7 @@ out/
 next-env.d.ts
 *.tgz
 *.tsbuildinfo
+examples/*/bun.lock
 .agents/
 .claude/skills/
 skills-lock.json
