@@ -21,6 +21,9 @@ export const changed = "This message changed. Try again.";
 /** Discord accepts an interaction's token for 15 minutes. */
 export const tokenLifetime = 15 * 60_000;
 
+/** Discord waits 3 seconds for the answer to a click. */
+const answerTime = 3000;
+
 interface SessionOptions {
   id: string;
   app: IntegrationContext;
@@ -59,6 +62,7 @@ export class Session {
   private readonly persistence?: Persistence;
   private mounted?: ViewMount;
   private target: ViewTarget | null = null;
+  private changedAt: number;
   private idleAt: number | null;
   private usedAt = Date.now();
   private timer?: ReturnType<typeof setTimeout>;
@@ -81,6 +85,7 @@ export class Session {
     this.idle = settings.idle === undefined ? null : milliseconds(settings.idle);
     if (settings.onIdle && !this.idle) throw new Error("onIdle requires idle");
     this.onIdle = settings.onIdle;
+    this.changedAt = saved?.changedAt ?? 0;
     this.idleAt = saved ? saved.idleAt : this.nextIdle();
 
     const { persistence } = this;
@@ -174,7 +179,7 @@ export class Session {
   private async restore({ target, layout: saved }: SavedView) {
     this.target = target;
     if ((await layout(this.current)) !== saved) {
-      // Give changed controls new IDs, so clicks on the old ones are refused.
+      // Controls without an ID get new custom IDs, so clicks on the old ones are refused.
       this.current = this.tree.refresh();
       await this.save(this.current, this.idleAt);
     }
@@ -182,11 +187,12 @@ export class Session {
   }
 
   private async save(frame: Frame, idleAt: number | null) {
-    const { target } = this;
+    const { target, changedAt } = this;
     const { owner, expiresAt } = this.options;
     await this.persistence?.save(frame, {
       target,
       owner,
+      changedAt,
       expiresAt: expiresAt === Infinity ? null : expiresAt,
       idleAt,
     });
@@ -201,12 +207,12 @@ export class Session {
     });
   }
 
-  /** Runs a click. Resolves to true if it counted, but the message had already changed. */
+  /** Runs a click. Resolves to true if it counted, but an earlier update might arrive after it. */
   dispatch(click: ViewClick, target: ControlTarget) {
     return this.run(() => this.click(click, target));
   }
 
-  private async click(click: ViewClick, { revision, control }: ControlTarget) {
+  private async click(click: ViewClick, { control }: ControlTarget) {
     const { owner, expiresAt } = this.options;
     const { channelId, messageId } = click;
     // It closed while this click was waiting, so it has to be loaded again.
@@ -217,17 +223,17 @@ export class Session {
     if (owner !== null && click.userId !== owner)
       return click.tell("This interaction belongs to someone else.");
     if (this.isIdle()) return this.finish(this.onIdle, click);
-    const isOld = revision !== this.current.revision;
     const action = this.current.actions.get(control);
-    // Without an ID, the control might mean something else by now.
-    if (!action || !accepts(action, click) || (isOld && action.id === undefined)) {
+    if (!action || !accepts(action, click)) {
       // The message shows an older frame, because of a double click or a failed edit.
       await this.write(this.current.payload, click);
       return click.tell(changed);
     }
+    // Without an ID, the click came from the newest message, so every update has arrived.
+    const mayBeOverwritten = action.id !== undefined && Date.now() - this.changedAt < answerTime;
     const { interaction, userId, values } = click;
     await this.change(() => action.handler({ interaction, userId, values }), click);
-    return isOld;
+    return mayBeOverwritten;
   }
 
   private async change(operation?: () => void, click?: ViewClick) {
@@ -242,6 +248,7 @@ export class Session {
       const next = this.tree.read();
       if (!operation && next === this.current) return;
       const idleAt = click ? this.nextIdle() : this.idleAt;
+      this.changedAt = Date.now();
       await this.save(next, idleAt);
       this.current = next;
       this.idleAt = idleAt;

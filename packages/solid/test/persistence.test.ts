@@ -11,12 +11,14 @@ const record = {
   layout: "a".repeat(64),
   expiresAt: Date.now() + 60000,
   idleAt: null,
+  changedAt: 0,
   revision: 0,
 };
 test("reads saved records and treats malformed ones as missing", () => {
   expect(readRecord(JSON.stringify(record))).toEqual(record);
   expect(readRecord(JSON.stringify({ ...record, target: null }))?.target).toBeNull();
   expect(readRecord(JSON.stringify({ ...record, expiresAt: null }))?.expiresAt).toBeNull();
+  expect(readRecord(JSON.stringify({ ...record, changedAt: undefined }))).toEqual(record);
   for (const invalid of [
     null,
     [],

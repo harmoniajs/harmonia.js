@@ -10,6 +10,8 @@ export interface SavedView {
   revision: number;
   /** Identifies the controls that `revision` rendered. */
   layout: string;
+  /** When it last changed after it was sent, or 0. */
+  changedAt: number;
   idleAt: number | null;
   /** Null if it never expires. */
   expiresAt: number | null;
@@ -48,6 +50,7 @@ export function readRecord(encoded: string): SavedView | undefined {
       state: data.state,
       revision: integer(data.revision),
       layout: id(data.layout),
+      changedAt: integer(data.changedAt ?? 0),
       idleAt: data.idleAt === null ? null : integer(data.idleAt),
       expiresAt: data.expiresAt === null ? null : integer(data.expiresAt),
     };
