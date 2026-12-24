@@ -310,8 +310,8 @@ describe("release lifecycle", () => {
 
     const created = lines.filter((line) => line.startsWith("gh release create"));
     expect(created).toEqual([
-      `gh release create harmonia/v0.0.3 --target ${sha} --title harmonia/v0.0.3 --notes-file ${runner}/release-notes.md ${archives.get("harmonia.js-0.0.3.tgz")}`,
-      `gh release create solid/v0.0.2 --target ${sha} --title solid/v0.0.2 --notes-file ${runner}/release-notes.md ${solidArchive}`,
+      `gh release create harmonia/v0.0.3 --target ${sha} --title harmonia/v0.0.3 --latest=true --notes-file ${runner}/release-notes.md ${archives.get("harmonia.js-0.0.3.tgz")}`,
+      `gh release create solid/v0.0.2 --target ${sha} --title solid/v0.0.2 --latest=false --notes-file ${runner}/release-notes.md ${solidArchive}`,
     ]);
   });
 
