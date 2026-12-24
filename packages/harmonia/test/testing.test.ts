@@ -140,9 +140,27 @@ describe.each(runtimes)("over $runtime", (library) => {
     expect((await bot.userCommand("Inspect", { username: "sam" })).content).toBe("sam?");
     const message = { content: "Buy now!", author: { username: "sam" } };
     expect((await bot.messageCommand("Quote", message)).content).toBe("sam: Buy now!");
-    await expect(bot.userCommand("Quote")).rejects.toThrow(
-      'There is no "Quote" command, only "Inspect"',
+    await expect(bot.userCommand("Report")).rejects.toThrow(
+      'There is no "Report" command, only "Inspect"',
     );
+  });
+
+  test("says what to call for another kind of command", async () => {
+    const roles = command({ ...about, name: "roles", run: () => "No roles." });
+    const config = command({ ...about, name: "config", commands: [roles] });
+    const inspect = userCommand({ name: "Inspect", run: () => "A person" });
+    const quote = messageCommand({ name: "Quote", run: () => "A message" });
+    const both = messageCommand({ name: "Inspect", run: () => "A message" });
+    const bot = testBot({ modules: [{ commands: [config, inspect, quote, both] }] });
+
+    await expect(bot.command("Quote")).rejects.toThrow('Use `messageCommand()` for "Quote"');
+    await expect(bot.userCommand("Quote")).rejects.toThrow('Use `messageCommand()` for "Quote"');
+    await expect(bot.command("Inspect")).rejects.toThrow('Use `userCommand()` for "Inspect"');
+    await expect(bot.messageCommand("config roles")).rejects.toThrow(
+      'Use `command()` for "config roles"',
+    );
+    expect((await bot.userCommand("Inspect")).content).toBe("A person");
+    expect((await bot.messageCommand("Inspect")).content).toBe("A message");
   });
 
   test("types in an option with autocomplete", async () => {
