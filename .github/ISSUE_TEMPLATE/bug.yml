@@ -1,0 +1,27 @@
+name: Bug
+description: Something is broken.
+type: Bug
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong?
+      description: Say what you expected too, and paste the whole error if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The smallest command or component that shows it. Leave out your bot's token.
+      render: tsx
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      description: Your versions, and whether the bot uses the Gateway or HTTP.
+      placeholder: harmonia.js 0.1.0, Bun 1.5.0, Gateway
+    validations:
+      required: true

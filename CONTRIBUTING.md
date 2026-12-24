@@ -1,102 +1,67 @@
 # Contributing
 
-## Setup
+Found a bug, or something that should be easier? [Open an issue](https://github.com/harmoniajs/harmonia.js/issues/new/choose). Small fixes can go straight to a pull request. For a new feature or a different API, open an issue first, so we can agree on how it looks before you write it.
 
-Use Bun 1.5 and Node.js 24.15 or later.
+## Get it running
+
+You only need [Bun](https://bun.com) 1.5 or later.
 
 ```sh
+git clone https://github.com/harmoniajs/harmonia.js
+cd harmonia.js
 bun install
-bun run build
-```
-
-`packages/harmonia` is `harmonia.js` and `packages/solid` is `@harmonia.js/solid`. The guides are in
-`apps/docs/content/docs`; run `bun run docs:dev` to preview them on the docs site.
-
-Each package build copies the guides into its `docs/` folder and points links between guides at
-the MDX files. The build fails on a link that doesn't match a guide.
-
-## Checks
-
-```sh
-bun run fmt
-bun run lint
-bun run typecheck
 bun run test
 ```
 
-`bun run typecheck` also checks the TypeScript examples in the guides and READMEs. They're checked
-inside the small app in [tools/examples](tools/examples), so if an example uses something it doesn't
-define, add it there.
+| Folder                   | What's in it         |
+| ------------------------ | -------------------- |
+| `packages/harmonia`      | `harmonia.js`        |
+| `packages/solid`         | `@harmonia.js/solid` |
+| `apps/docs/content/docs` | The guides           |
 
-CI also builds both packages, checks them with publint, consumer type tests and Node and Bun smoke
-tests, and builds the docs site. The [autofix.ci app](https://github.com/apps/autofix-ci/installations/new)
-pushes formatting and lint fixes to pull requests.
+## Test your change
 
-## Pull requests
+You don't need a bot token. [`testBot()`](apps/docs/content/docs/%28application%29/testing.mdx) runs commands in a simulated Discord:
 
-Pull requests are squash-merged, so the title becomes the commit that decides what gets released.
-Use a [Conventional Commits](https://www.conventionalcommits.org) title. The scope picks the
-package:
+```ts
+import { expect, test } from "bun:test";
+import { command } from "../src/index.js";
+import { testBot } from "../src/testing.js";
 
-| Scope                                                                  | Releases             |
-| ---------------------------------------------------------------------- | -------------------- |
-| `solid`                                                                | `@harmonia.js/solid` |
-| A core scope from [knope.toml](knope.toml), such as `http` or `stores` | `harmonia.js`        |
-| None, or `all`                                                         | Both                 |
-| Anything else, such as `docs` or `ci`                                  | Neither              |
+test("replies with text", async () => {
+  const ping = command({ name: "ping", description: "Check the bot", run: () => "Pong!" });
+  const bot = testBot({ modules: [{ commands: [ping] }] });
 
-The type picks the version bump. Other types, such as `docs:`, `test:` or `chore:`, don't release
-anything.
+  const reply = await bot.command("ping");
+  expect(reply.content).toBe("Pong!");
+});
+```
 
-| Commit                     | Before 1.0 | 1.0 and later |
-| -------------------------- | ---------- | ------------- |
-| `fix:`                     | Patch      | Patch         |
-| `feat:`                    | Patch      | Minor         |
-| Breaking change (`feat!:`) | Minor      | Major         |
+Most features work both on the Gateway and over HTTP, so test both. [`testing.test.ts`](packages/harmonia/test/testing.test.ts) shows how to run one test on each. Code for HTTP can't import `discord.js`, because those bots don't install it.
 
-## Releases
+## Change a guide
 
-After CI passes on `main`, the **Release** workflow runs [Knope](https://knope.tech) and opens or
-updates one signed release pull request from `automation/release`. It updates versions, changelogs,
-`bun.lock` and Solid's `harmonia.js` peer range. Its CI runs wait for a maintainer to approve them in
-the merge box. Approving is optional: CI runs again on `main` before publishing, and unapproved runs
-show as failed once the pull request merges.
+`bun run docs:dev` shows the docs site while you write.
 
-Merging it publishes each updated package to npm through trusted publishing and creates a GitHub
-release, such as `harmonia/v0.1.0-alpha.1`, with the published archive.
+The examples are type-checked. If yours uses something it doesn't define, such as a database, export it from a file with the guide's name in [`tools/examples/pages`](tools/examples/pages).
 
-### Alphas
+## Open a pull request
 
-While [knope.toml](knope.toml) sets `prerelease_label = "alpha"`, releases are versions such as
-`0.1.0-alpha.2` on npm's `alpha` tag. Each alpha lists only what's new since the previous one, and
-a package with nothing new isn't released. Remove the label to release `0.1.0` to `latest`, with a
-changelog covering every alpha.
+```sh
+bun run typecheck
+bun run lint
+bun run test
+```
 
-### Overriding a version
+CI runs these too, and fixes the formatting for you.
 
-Go to **Actions → Release → Run workflow** on `main` and enter `harmonia=0.1.0-alpha.4` or
-`solid=0.1.0`. The override stays on the release pull request until it merges. Run the workflow
-with a blank version to go back to automatic bumps.
+The title ends up in the changelog and decides what gets released:
 
-### Solid's peer range
+| Title                    | Releases             |
+| ------------------------ | -------------------- |
+| `fix(http): ...`         | `harmonia.js`        |
+| `feat(solid): ...`       | `@harmonia.js/solid` |
+| `feat: ...`              | Both                 |
+| `docs: ...`, `test: ...` | Nothing              |
 
-Solid accepts core releases up to the next breaking change, with `~` before 1.0 and `^` after. If
-a core release would fall outside that range, the **Release** workflow fails until Solid is released
-too, through a `solid` change or an override.
-
-### When publishing fails
-
-Rerun the failed jobs. A retry skips versions npm already has and releases GitHub already has, and
-stops if npm has different bytes for the same version. New release pull requests wait until the
-merged release is published. To skip a version that can't be published, push its tag, such as
-`solid/v0.1.0-alpha.2`, to the merge commit.
-
-## Repository setup
-
-Maintainers set these up once:
-
-- Allow GitHub Actions to create pull requests in **Settings → Actions → General**.
-- Install the [autofix.ci app](https://github.com/apps/autofix-ci/installations/new).
-
-Both packages trust `release.yml` to publish to npm. Renaming or moving the workflow breaks
-publishing until each package trusts the new file.
+The other scopes for `harmonia.js` are in [`knope.toml`](knope.toml). If people have to change their bot's code, add a `!`, like `feat(http)!: ...`.
