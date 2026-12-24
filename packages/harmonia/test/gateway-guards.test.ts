@@ -96,20 +96,48 @@ test.each(everyWay)("run only gets values from the handler's own guards (%s)", a
   expect(values).toEqual({ order: "A-1" });
 });
 
-test.each(everyWay)("defer: true acknowledges before any guard runs (%s)", async (way) => {
-  let sentBeforeGuard: unknown[] = [];
-  const look = guard(() => {
-    sentBeforeGuard = [...bot.calls];
-    return deny("Not paid yet.");
-  });
+test.each(everyWay)("defer: true waits for the guards, then goes before run (%s)", async (way) => {
+  const sent: Record<string, unknown[]> = {};
   const { bot, refund } = await refundBot(way, {
     defer: true,
-    guards: [look],
+    guards: [
+      guard(() => {
+        sent.guard = [...bot.calls];
+        return allow();
+      }),
+    ],
+    run() {
+      sent.run = [...bot.calls];
+      return "Refunded";
+    },
+  });
+
+  expect(await refund()).toMatchObject([deferred, edited("Refunded")]);
+  expect(sent).toMatchObject({ guard: [], run: [deferred] });
+});
+
+test.each(everyWay)("a private denial leaves nothing public with defer: true (%s)", async (way) => {
+  const { refund } = await refundBot(way, {
+    defer: true,
+    guards: [guard(() => deny(ephemeral("Staff only.")))],
+    run: () => "unreachable",
+  });
+
+  expect(await refund()).toMatchObject([repliedPrivately("Staff only.")]);
+});
+
+test.each(everyWay)("a slow guard can defer by itself (%s)", async (way) => {
+  const isStaff = guard(async ({ interaction }) => {
+    await interaction.deferReply();
+    return allow();
+  });
+  const { refund } = await refundBot(way, {
+    defer: true,
+    guards: [isStaff],
     run: () => "Refunded",
   });
 
-  expect(await refund()).toMatchObject([deferred, edited("Not paid yet.")]);
-  expect(sentBeforeGuard).toMatchObject([deferred]);
+  expect(await refund()).toMatchObject([deferred, edited("Refunded")]);
 });
 
 test.each(everyWay)("values from .and() and from several guards reach run (%s)", async (way) => {

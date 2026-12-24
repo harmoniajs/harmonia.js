@@ -72,6 +72,21 @@ The app's guards run first, then the module's, then the handler's own, each in t
 
 `run` only gets values from the handler's own guards. If `ban` needs `guards.guild`, put `inServer` on `ban` as well. It still runs once per interaction, even though `isOwner` uses it too.
 
+## Slow guards
+
+Guards have to finish within Discord's three seconds, even with `defer: true`. Harmonia only defers once they've all passed, so a private denial doesn't leave a public message behind.
+
+Slow work belongs in `run`. If a guard really needs longer, it can defer by itself:
+
+```ts
+const isSubscriber = guard(async ({ interaction, allow, deny }) => {
+  await interaction.deferReply();
+  return (await hasSubscription(interaction.user.id)) ? allow() : deny("Subscribe first.");
+});
+```
+
+The reply is public then, unless you defer with `{ flags: MessageFlags.Ephemeral }`.
+
 ## Good to know
 
 - Autocomplete and clicks inside a [view](../ui/solid) don't run guards.

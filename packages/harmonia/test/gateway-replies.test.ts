@@ -185,10 +185,7 @@ test("a private denial never edits the message that an update button is on", asy
   const slow = await pay.make({ label: "Pay", shared: true });
 
   expect(await bot.click(quick.custom_id)).toMatchObject([repliedPrivately("Members only")]);
-  expect(await bot.click(slow.custom_id)).toMatchObject([
-    deferredUpdate,
-    followedUpPrivately("Members only"),
-  ]);
+  expect(await bot.click(slow.custom_id)).toMatchObject([repliedPrivately("Members only")]);
 });
 
 test("switching a message to Components V2 clears its content and embeds", async () => {

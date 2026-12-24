@@ -200,7 +200,6 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   let context: HandlerContext<RepliableInteraction> | undefined;
   let response: ComponentResponse;
   try {
-    if (handler.defer) await defer(interaction, handler);
     // `module` is only missing for a component that couldn't be loaded, and then `read()` throws.
     context = { ...actions(), ...(await route.read()), interaction, module: module!, log };
     response = await run(context);
@@ -224,6 +223,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     const result = await runGuards(shared, handler.guards ?? [], { ...context, allow, deny });
     if (isDenied(result)) return result.reply;
     if (route.claim && !(await route.claim())) return unavailable;
+    if (handler.defer) await defer(interaction, handler);
     return handler.run({ ...context, guards: result.extension });
   }
 

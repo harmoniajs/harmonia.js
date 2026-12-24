@@ -35,7 +35,7 @@ run({ options }) {
 
 ## Slow handlers
 
-Discord waits three seconds for an answer. With `defer: true`, Harmonia answers right away and sends your reply when it's ready, up to 15 minutes later:
+Discord waits three seconds for an answer. With `defer: true`, Harmonia answers before `run` and sends your reply when it's ready, up to 15 minutes later:
 
 ```ts
 const report = command({
@@ -46,7 +46,7 @@ const report = command({
 });
 ```
 
-The user sees "thinking..." in the meantime. Guards also get the extra time.
+The user sees "thinking..." in the meantime. [Guards](../guards#slow-guards) don't get the extra time.
 
 Deferring decides whether the reply is private, so set `ephemeral: true` as well if it should be. If you return `ephemeral()` from a public deferral, the public reply becomes "Responded privately." and yours follows it.
 

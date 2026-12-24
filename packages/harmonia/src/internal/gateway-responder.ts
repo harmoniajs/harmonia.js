@@ -14,8 +14,9 @@ export interface ReplyPolicy {
   readonly ephemeral?: boolean;
 }
 
-/** Tells Discord that a reply is coming. */
+/** Tells Discord that a reply is coming, unless a guard already answered. */
 export async function defer(interaction: RepliableInteraction, policy: ReplyPolicy) {
+  if (interaction.deferred || interaction.replied) return;
   if (updates(interaction, policy)) await interaction.deferUpdate();
   else
     await interaction.deferReply({ flags: policy.ephemeral ? MessageFlags.Ephemeral : undefined });
