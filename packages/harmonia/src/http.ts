@@ -1,5 +1,4 @@
 import {
-  ApplicationCommandType,
   ApplicationIntegrationType,
   InteractionContextType,
   InteractionResponseType,
@@ -24,11 +23,19 @@ import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpViews } from "./internal/http-views.js";
-import { serializeSlash } from "./internal/serialize-command.js";
+import { serializeCommand } from "./internal/serialize-command.js";
 import { isPrimitive } from "./internal/values.js";
 import { createLoggerFactory, type Log, type LoggerFactory } from "./logger.js";
 import type { StateStore } from "./store.js";
 
+export type {
+  CommandSettings,
+  CommandTranslation,
+  OptionTranslation,
+  PermissionName,
+  Translation,
+  Translations,
+} from "./command-settings.js";
 export {
   command,
   messageCommand,
@@ -260,13 +267,6 @@ function availability(command: Availability, defaults: Availability): CommandAva
   };
 }
 
-function serialize(command: HttpCommand): RESTPostAPIApplicationCommandsJSONBody {
-  const { name } = command;
-  if (command.commandKind === "message") return { name, type: ApplicationCommandType.Message };
-  if (command.commandKind === "user") return { name, type: ApplicationCommandType.User };
-  return serializeSlash(command);
-}
-
 function register(config: HttpConfig): HttpApp {
   const { guards: appGuards = [], modules = [] } = config;
   const commands: HttpApp["commands"] = new CommandRegistry();
@@ -333,7 +333,7 @@ export function createHandler(config: HttpConfig): HttpHandler {
       ctx?.waitUntil(task);
       return responder.response;
     },
-    commandData: () => app.commands.serialize(({ command }) => serialize(command)),
+    commandData: () => app.commands.serialize(({ command }) => serializeCommand(command)),
     views,
     detach: views.detach,
   };

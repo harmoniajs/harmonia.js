@@ -168,6 +168,24 @@ test("a command has to return a reply, and a component doesn't", () => {
   guard(({ deny }) => deny());
 });
 
+test("permissions, languages and translated options have to exist", () => {
+  const roll = { name: "roll", description: "Roll a die", run: () => "4" };
+  const options = { sides: option.integer("How many sides") };
+  const de = { name: "würfeln", options: { sides: { name: "seiten" } } };
+
+  command({ ...roll, options, translations: { de } });
+  // @ts-expect-error not a permission
+  command({ ...roll, permissions: ["BanMember"] });
+  // @ts-expect-error not a language in Discord
+  command({ ...roll, translations: { german: { name: "würfeln" } } });
+  // @ts-expect-error not one of the options
+  command({ ...roll, options, translations: { de: { options: { side: { name: "seite" } } } } });
+  // @ts-expect-error translating an option doesn't define it
+  command({ ...roll, translations: { de }, run: ({ options }) => String(options.sides) });
+  // @ts-expect-error Apps menu commands have no description
+  userCommand({ name: "Roll", translations: { de: { description: "Würfeln" } }, run: () => "4" });
+});
+
 test("a modal takes its own runtime's fields, and a checkbox is never optional", () => {
   // @ts-expect-error Discord's payloads aren't Discord.js users
   modal({ id: "http", title: "HTTP", fields: { player: httpField.user("Who?") }, run() {} });

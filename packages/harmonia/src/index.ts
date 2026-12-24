@@ -30,6 +30,14 @@ export type {
   UserSelectDefinition,
 } from "./components.js";
 export type {
+  CommandSettings,
+  CommandTranslation,
+  OptionTranslation,
+  PermissionName,
+  Translation,
+  Translations,
+} from "./command-settings.js";
+export type {
   AnyCommandDefinition,
   AutocompleteChoice,
   AutocompleteContext,
