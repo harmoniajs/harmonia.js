@@ -8,6 +8,7 @@ import {
   type RepliableInteraction,
 } from "discord.js";
 import { responseData, type ResponseValue, type WrappedResponse } from "../responses.js";
+import { isDeleted, isShown, type IdlePage } from "./idle-pages.js";
 import { splitContent, tooLong } from "./split-content.js";
 
 /** An interaction from a component of a message, or from a modal that one opened. */
@@ -77,6 +78,21 @@ export async function finish(interaction: RepliableInteraction) {
   if (!hasMessage(interaction) || interaction.ephemeral !== null)
     throw new Error("Return a reply, a modal or a view");
   if (!interaction.deferred) await interaction.deferUpdate();
+}
+
+/** Greys out a page's buttons, if the interaction's message still has them. */
+export async function endPage({ webhook }: RepliableInteraction, page: IdlePage) {
+  try {
+    const { components, flags } = await webhook.fetchMessage("@original");
+    if (!isShown(page, components)) return;
+    await webhook.editMessage("@original", {
+      components: page.components,
+      flags: flags.bitfield & MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: [] },
+    });
+  } catch (error) {
+    if (!isDeleted(error)) throw error;
+  }
 }
 
 /** Whether a reply edits the message that the interaction came from. */

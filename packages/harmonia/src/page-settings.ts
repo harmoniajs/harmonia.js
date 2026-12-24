@@ -1,5 +1,6 @@
 import type { APIButtonComponentWithCustomId } from "discord-api-types/v10";
 import type { ButtonMakeOptions, ComponentLifetime, ComponentState } from "./component-settings.js";
+import type { Duration } from "./duration.js";
 import { hasProperty } from "./internal/values.js";
 import type { SchemaInput, StandardSchemaV1 } from "./schema.js";
 
@@ -96,6 +97,11 @@ interface CommonConfig {
    * @defaultValue "24h"
    */
   readonly lifetime?: ComponentLifetime;
+  /**
+   * Greys out the buttons once nobody has turned the page for this long, such as `"5m"`. The longest
+   * is 15 minutes. Over HTTP, this needs `schedule` or `resident`.
+   */
+  readonly idle?: Duration;
 }
 
 /** Settings for a list that you already have. */

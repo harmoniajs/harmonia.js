@@ -122,6 +122,20 @@ They take the same options as [`make()`](./components.mdx#how-it-looks). Harmoni
 
 `render` also gets `make`, to put your own buttons on a page. Whoever can turn the page can use them.
 
+## Grey out unused buttons
+
+With `idle`, the buttons turn grey once nobody has turned the page for a while. It can be up to 15 minutes:
+
+```ts
+const richest = pages({
+  id: "richest",
+  idle: "5m",
+  render: (players: Player[]) => players.map((player) => player.name).join("\n"),
+});
+```
+
+Buttons that you made with `make` stay on. On Cloudflare Workers, `idle` needs [an alarm](../stores/durable-objects.mdx#idle-views-and-lists). If you run your own HTTP server, set `resident: true` instead.
+
 ## Who can turn the page
 
 Only the person who ran the command. To let everyone:

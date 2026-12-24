@@ -43,6 +43,7 @@ import {
 } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
+import type { HttpIdle } from "./http-idle.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { showPages } from "./pages.js";
@@ -70,6 +71,7 @@ export interface HttpApp {
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly views: ReadonlyMap<string, ViewDefinition>;
+  readonly idle: HttpIdle;
   readonly logger: LoggerFactory;
 }
 
@@ -133,7 +135,7 @@ function isOfType({ type }: HttpComponent, kind: ComponentType | "modal") {
 
 /** Runs an interaction's handler. Always answers, and never rejects. */
 export async function dispatch(
-  { config, commands, components, logger }: HttpApp,
+  { config, commands, components, idle, logger }: HttpApp,
   views: HttpViews,
   interaction: Submitted,
   env: HttpEnv,
@@ -339,6 +341,10 @@ export async function dispatch(
           return { env, interaction, log, make };
         },
         defer: () => responder.defer({ update: true }),
+        watch(page) {
+          const report = (error: unknown) => log.error({ error }, "failed to grey out buttons");
+          return idle.start({ ...page, webhook: responder.webhook }, env, report).catch(report);
+        },
       });
     }
 

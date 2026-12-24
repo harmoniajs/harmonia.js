@@ -17,8 +17,10 @@ import { CommandRegistry } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
+import { createHttpIdle } from "./internal/http-idle.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpViews } from "./internal/http-views.js";
+import { isIdleKey } from "./internal/idle-pages.js";
 import { createRunning } from "./internal/running.js";
 import { serializeCommand } from "./internal/serialize-command.js";
 import { isPrimitive } from "./internal/values.js";
@@ -185,15 +187,16 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
    */
   readonly token?: string | ((env: HttpEnv) => string);
   /**
-   * Keeps views in memory between requests, which live views need. Only use it if one long-running
-   * process gets every request.
+   * Keeps views and timers in memory between requests, which live views need. Only use it if one
+   * long-running process gets every request.
    *
    * @defaultValue false
    */
   readonly resident?: boolean;
   /**
-   * Called when a view with `idle` is sent or used. Arrange for `views.wake(env, id)` to run at
-   * `deadline`, in Unix milliseconds. Without this, idle views end on their next click.
+   * Called when a view or a list with `idle` is sent or used. Arrange for `views.wake(env, id)` to
+   * run at `deadline`, in Unix milliseconds. Without this, idle views end on their next click, and
+   * lists from `pages()` don't grey out their buttons.
    */
   readonly schedule?: (id: string, deadline: number, env: HttpEnv) => void | Promise<void>;
   /**
@@ -255,10 +258,10 @@ export interface HttpHandler {
       run: (handle: ViewHandle<Definition>) => void | Promise<void>,
     ): Promise<boolean>;
     /**
-     * Ends a view if its idle time is up. Call it when `schedule` asked you to.
+     * Ends a view or a list if its idle time is up. Call it when `schedule` asked you to.
      *
      * @param env - The `env` that `state` and `token` read from.
-     * @param id - The view's ID.
+     * @param id - The ID that `schedule` received.
      */
     wake(env: HttpEnv, id: string): Promise<void>;
   };
@@ -290,7 +293,8 @@ function register(config: HttpConfig): HttpApp {
   const limited = [config, ...modules].some((source) => source.commands?.some(hasCooldown));
   if (!config.state && (components.size || views.size || limited || config.resident))
     throw new Error("Set `state` in createHandler to use components, views and cooldowns");
-  return { config, commands, components, views, logger: createLoggerFactory(config.logger) };
+  const logger = createLoggerFactory(config.logger);
+  return { config, commands, components, views, idle: createHttpIdle(config), logger };
 }
 
 /** Whether a command or one of its subcommands has a cooldown. */
@@ -343,9 +347,13 @@ export function createHandler(config: HttpConfig): HttpHandler {
       return responder.response;
     },
     commandData: () => app.commands.serialize((command) => serializeCommand(command, config)),
-    views,
+    views: {
+      with: views.with,
+      wake: (env, id) => (isIdleKey(id) ? app.idle : views).wake(env, id),
+    },
     async detach() {
       const wait = await running.finish();
+      app.idle.stop();
       await wait(views.detach());
     },
   };

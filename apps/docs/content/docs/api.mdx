@@ -51,7 +51,7 @@ The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harm
 | `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).          |
 | `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>).      |
 | `token`               | The bot token, for [updating views from other code](./ui/durable.mdx#on-workers).                                        |
-| `schedule`            | Sets an alarm to [end idle views](./stores/durable-objects.mdx#expire-idle-views) on time.                               |
+| `schedule`            | Sets an alarm to [end idle views and lists](./stores/durable-objects.mdx#idle-views-and-lists) on time.                  |
 | `resident`            | Allows [live views](./ui/durable.mdx#live-views-over-http) on a server that keeps running.                               |
 | `fetch`               | Replaces the global `fetch`.                                                                                             |
 

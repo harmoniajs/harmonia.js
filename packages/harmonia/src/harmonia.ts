@@ -20,6 +20,7 @@ import {
   type RegisteredComponent,
 } from "./internal/gateway-dispatch.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
+import { createIdleTimers } from "./internal/idle-pages.js";
 import { createRunning } from "./internal/running.js";
 import { serializeCommand } from "./internal/serialize-command.js";
 import { toError } from "./internal/values.js";
@@ -140,7 +141,8 @@ export class Harmonia {
     this.attached = true;
 
     const { commands, components, mounted: views, state, logger, guards, messages, onError } = this;
-    const app = { commands, components, views, state, logger, guards, messages, onError };
+    const timers = createIdleTimers();
+    const app = { commands, components, views, timers, state, logger, guards, messages, onError };
     const running = createRunning(logger);
     const listener = (interaction: Interaction) => {
       const task = dispatch(app, interaction).catch((cause: unknown) => {
@@ -155,6 +157,7 @@ export class Harmonia {
     const stop = async () => {
       client.off(Events.InteractionCreate, listener);
       const wait = await running.finish();
+      timers.stop();
       const errors = await runCleanups([() => wait(views.detach()), ...cleanups]);
       this.attached = false;
       return errors;

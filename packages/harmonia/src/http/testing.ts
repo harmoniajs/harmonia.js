@@ -52,6 +52,7 @@ export function testBot({
   let publicKey = "";
   const app = createHandler({
     token: "token",
+    schedule() {},
     ...config,
     state,
     publicKey: () => publicKey,

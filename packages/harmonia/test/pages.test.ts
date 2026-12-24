@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import { ComponentType } from "discord-api-types/v10";
+import { afterEach, describe, expect, jest, setSystemTime, test } from "bun:test";
+import { ComponentType, RESTJSONErrorCodes } from "discord-api-types/v10";
 import { z } from "zod";
+import { milliseconds, type Duration } from "../src/duration.js";
 import * as http from "../src/http.js";
 import { testBot as httpBot } from "../src/http/testing.js";
 import * as gateway from "../src/index.js";
@@ -10,6 +11,7 @@ import { createMemoryStore } from "../src/stores/memory.js";
 import { testBot, type TestReply } from "../src/testing.js";
 import * as ui from "../src/ui.js";
 import { errorLog } from "./error-log.js";
+import { httpDiscord } from "./http-discord.js";
 
 // The HTTP versions take the same arguments, so one set of types is enough.
 const runtimes = [
@@ -36,6 +38,16 @@ function buttons({ components }: TestReply) {
     );
 }
 
+// Over HTTP, only a server that keeps running has timers. The Gateway ignores this.
+const resident = { resident: true } as {};
+
+/** Moves the clock, and lets what was waiting for it finish. */
+async function later(time: Duration) {
+  jest.advanceTimersByTime(milliseconds(time));
+  for (let turn = 0; turn < 10; turn++) await new Promise(setImmediate);
+}
+
+afterEach(() => void jest.useRealTimers());
 afterEach(() => void setSystemTime());
 
 describe.each(runtimes)("over $runtime", (library) => {
@@ -196,6 +208,82 @@ describe.each(runtimes)("over $runtime", (library) => {
       await form.submit({ page: "3" });
       expect(reply.content).toBe("c");
     }
+  });
+
+  test("greys out its buttons if nobody turns the page", async () => {
+    const buy = button({ id: "buy", run: () => ephemeral("Bought") });
+    const shop = pages({
+      id: "shop",
+      size: 2,
+      idle: "5m",
+      render: async (items: string[], { make }) => ({
+        content: items.join(),
+        components: [ui.row(await make(buy, { label: "Buy" }))],
+      }),
+    });
+    const show = command({ name: "shop", description: "Show the shop", run: () => shop(letters) });
+    const modules = [{ commands: [show], components: [shop, buy] }];
+    const { logger, logged } = errorLog();
+    const bot = testBot({ modules, logger, state: createMemoryStore(), ...resident });
+    jest.useFakeTimers();
+    const reply = await bot.command("shop");
+    await later("4m");
+    await reply.click("▶");
+    await later("4m");
+    expect(buttons(reply)).toEqual(["Buy", "◀", "Page 2 of 3", "▶"]);
+    await later("1m");
+    expect(buttons(reply)).toEqual(["Buy", "[◀]", "[Page 2 of 3]", "[▶]"]);
+    expect(reply.content).toBe("c,d");
+    expect((await reply.click("Buy")).content).toBe("Bought");
+    expect(logged).toEqual([]);
+  });
+
+  test("leaves a message alone that another button replaced", async () => {
+    const open = button({
+      id: "open",
+      update: true,
+      run: () => ({ content: "Details", components: [] }),
+    });
+    const list = pages({
+      id: "list",
+      size: 1,
+      idle: "5m",
+      render: async ([item]: string[], { make }) => ({
+        content: item,
+        components: [ui.row(await make(open, { label: "Open" }))],
+      }),
+    });
+    const show = command({ name: "list", description: "Show a list", run: () => list(letters) });
+    const modules = [{ commands: [show], components: [list, open] }];
+    const bot = testBot({ modules, state: createMemoryStore(), ...resident });
+    jest.useFakeTimers();
+    const reply = await bot.command("list");
+    await reply.click("Open");
+    await later("5m");
+    expect(reply.content).toBe("Details");
+    expect(reply.components).toEqual([]);
+  });
+
+  test("leaves its buttons on if the bot stops first", async () => {
+    const list = pages({ id: "list", size: 1, idle: "5m", render: ([item]: string[]) => item! });
+    const show = command({ name: "list", description: "Show a list", run: () => list(letters) });
+    const { logger, logged } = errorLog();
+    const modules = [{ commands: [show], components: [list] }];
+    const bot = testBot({ modules, logger, state: createMemoryStore(), ...resident });
+    jest.useFakeTimers();
+    const reply = await bot.command("list");
+    await later("4m");
+    await bot.stop();
+    await later("1m");
+    expect(buttons(reply)).toEqual(["[◀]", "Page 1 of 5", "▶"]);
+    expect(logged).toEqual([]);
+  });
+
+  test("can't be idle for longer than Discord allows", () => {
+    const settings = { id: "list", render: () => "" };
+    expect(() => pages({ ...settings, idle: "15m" })).not.toThrow();
+    expect(() => pages({ ...settings, idle: "16m" })).toThrow("up to 15 minutes");
+    expect(() => pages({ ...settings, idle: 0 })).toThrow("positive");
   });
 
   test("has no buttons if everything fits on one page", async () => {
@@ -443,5 +531,72 @@ describe.each(runtimes)("over $runtime", (library) => {
     const long = pages({ id: "long", render: (items: string[]) => items.join() });
     await listBot(long, () => long(["a".repeat(2001)]), { logger }).command("list");
     expect(logged[1]?.error.message).toBe("A page of long is over 2,000 characters");
+  });
+});
+
+describe("on a host that forgets everything after a request", () => {
+  const list = http.pages({
+    id: "list",
+    size: 1,
+    idle: "5m",
+    render: ([item]: string[]) => item!,
+  });
+  const show = http.command({
+    name: "list",
+    description: "Show a list",
+    ephemeral: true,
+    run: () => list(letters),
+  });
+  const modules = [{ commands: [show], components: [list] }];
+
+  test("greys out the buttons when `schedule` calls back", async () => {
+    const scheduled: { id: string; deadline: number }[] = [];
+    const bot = httpBot({
+      modules,
+      schedule: (id, deadline) => void scheduled.push({ id, deadline }),
+    });
+    setSystemTime(new Date("2026-01-01T12:00:00Z"));
+    const reply = await bot.command("list");
+    setSystemTime(new Date("2026-01-01T12:04:00Z"));
+    await reply.click("▶");
+    const [first, second] = scheduled;
+    expect(second?.id).toBe(first!.id);
+    expect(second?.deadline).toBe(Date.parse("2026-01-01T12:09:00Z"));
+
+    setSystemTime(first!.deadline);
+    await bot.app.views.wake({} as http.HttpEnv, first!.id);
+    expect(buttons(reply)).toEqual(["◀", "Page 2 of 5", "▶"]);
+    expect(scheduled[2]).toEqual(second!);
+
+    setSystemTime(second!.deadline);
+    await bot.app.views.wake({} as http.HttpEnv, first!.id);
+    expect(buttons(reply)).toEqual(["[◀]", "[Page 2 of 5]", "[▶]"]);
+    expect(reply.content).toBe("b");
+    expect(reply.ephemeral).toBe(true);
+  });
+
+  test("only reports an error if the message still exists", async () => {
+    const scheduled: { id: string; deadline: number }[] = [];
+    const bot = httpDiscord({
+      modules,
+      state: createMemoryStore(),
+      schedule: (id, deadline) => void scheduled.push({ id, deadline }),
+    });
+    await bot.command("list");
+    const { id, deadline } = scheduled[0]!;
+    setSystemTime(deadline);
+    const wake = () => bot.app.views.wake({} as http.HttpEnv, id);
+    Object.assign(bot.failure, { status: 404, code: RESTJSONErrorCodes.UnknownMessage });
+    await wake();
+    expect(bot.calls).toMatchObject([{ method: "GET", path: "/messages/@original" }]);
+    Object.assign(bot.failure, { status: 401, code: RESTJSONErrorCodes.InvalidWebhookToken });
+    await expect(wake()).rejects.toThrow("message lookup failed");
+  });
+
+  test("still shows the list without `schedule`", async () => {
+    const { logger, logged } = errorLog();
+    const bot = httpBot({ modules, logger, schedule: undefined });
+    expect((await bot.command("list")).content).toBe("a");
+    expect(logged[0]?.error.message).toContain("Set `schedule`");
   });
 });
