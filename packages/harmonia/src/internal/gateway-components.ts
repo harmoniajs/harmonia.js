@@ -7,20 +7,25 @@ import type { AnyComponentDefinition } from "../components.js";
 import { readFields, type SubmittedModal } from "../field-descriptor.js";
 import type { GatewayFieldValues } from "../fields.js";
 import { parseSelectValues } from "./component-state.js";
+import { readPageId } from "./pages.js";
 
 type Read = () => object | Promise<object>;
 
 /**
  * Finds how to read what a component's handler receives besides its state.
  *
+ * @param shared - Whether everyone can use the component.
  * @returns Nothing if the interaction is from another kind of component.
  */
 export function readerFor(
   definition: AnyComponentDefinition,
   interaction: MessageComponentInteraction | ModalSubmitInteraction,
+  shared: boolean,
 ): Read | undefined {
   const { componentKind: kind } = definition;
   if (kind === "button" && interaction.isButton()) return () => ({});
+  if (kind === "pages" && interaction.isButton())
+    return () => ({ ...readPageId(interaction.customId), shared });
   if (kind === "modal" && interaction.isModalSubmit())
     return () => ({ fields: readFields(definition.fields, submittedModal(interaction)) });
   if (kind === "string-select" && interaction.isStringSelectMenu())

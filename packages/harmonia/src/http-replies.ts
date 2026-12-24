@@ -7,6 +7,7 @@ import type {
 } from "discord-api-types/v10";
 import type { MountedView, ViewMessage, ViewResponse } from "./integrations.js";
 import { hasProperty, isObject } from "./internal/values.js";
+import type { PagesResponse } from "./page-settings.js";
 
 const ephemeralReply = Symbol("harmonia.http.ephemeral");
 
@@ -49,11 +50,12 @@ export interface EphemeralReply {
   readonly reply: HttpReply;
 }
 
-/** What a handler returns: a reply, a modal from `open()`, a view, or the view it mounted. */
+/** What a handler returns: a reply, a modal, pages, a view, or the view it mounted. */
 export type HttpResult =
   | HttpReply
   | EphemeralReply
   | APIModalInteractionResponseCallbackData
+  | PagesResponse
   | ViewResponse
   | MountedView;
 
@@ -72,7 +74,7 @@ export function isEphemeral(reply: HttpReply | EphemeralReply): reply is Ephemer
 }
 
 export function isModal(
-  result: Exclude<HttpResult, ViewResponse | MountedView>,
+  result: Exclude<HttpResult, PagesResponse | ViewResponse | MountedView>,
 ): result is APIModalInteractionResponseCallbackData {
   return isObject(result) && "custom_id" in result;
 }

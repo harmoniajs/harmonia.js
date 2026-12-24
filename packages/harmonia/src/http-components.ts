@@ -105,7 +105,7 @@ export interface HttpComponent<Options extends object = never, Data = unknown>
   /** @internal */
   build(customId: string, options: Options): Data;
   /** @internal */
-  read(interaction: Submission): object | Promise<object>;
+  read(interaction: Submission, shared: boolean): object | Promise<object>;
 }
 
 function define<

@@ -9,6 +9,7 @@ Return the reply from `run`. It can be:
 - Discord.js reply options, such as `{ content, embeds, components, files }`.
 - A [Components V2 message](<../(components)/ui.mdx#components-v2>) from `ui.message()`.
 - A [modal](<../(components)/modals.mdx>) from `open()`.
+- A [list with pages](<../(components)/pagination.mdx>).
 - A [Solid view](../ui/solid.mdx).
 
 A command always has to return one, and TypeScript tells you if a branch doesn't. Buttons and select menus can also return nothing, which leaves their message as it is. So can a modal that was opened from a message.

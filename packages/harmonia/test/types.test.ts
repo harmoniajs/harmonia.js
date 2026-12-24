@@ -4,18 +4,27 @@ import {
   button,
   channelSelect,
   command,
+  defineModule,
+  ephemeral,
   field,
   guard,
   mentionableSelect,
   messageCommand,
   modal,
   option,
+  pages,
   roleSelect,
   stringSelect,
   userCommand,
   userSelect,
 } from "../src/index.js";
-import { field as httpField } from "../src/http.js";
+import {
+  command as httpCommand,
+  defineModule as defineHttpModule,
+  ephemeral as httpEphemeral,
+  field as httpField,
+  pages as httpPages,
+} from "../src/http.js";
 import { z } from "zod";
 
 const users = userSelect({
@@ -198,6 +207,65 @@ test("a cooldown has a duration, someone who waits and something to tell them", 
   command({ ...daily, cooldown: { time: "24h", reply() {} } });
   // @ts-expect-error subcommands have their own
   command({ ...about, cooldown: "24h", commands: [command(daily)] });
+});
+
+test("pages know their items, and what to load them with", () => {
+  interface Game {
+    name: string;
+    released?: string;
+  }
+  const load = async () => ({ items: [{ name: "Zelda" }], next: null });
+  const list = pages({ id: "list", render: (games: Game[]) => games[0]!.name });
+  const loaded = pages({
+    id: "loaded",
+    load,
+    render: ([game], { page }) => `${page} ${game?.name}`,
+  });
+  const search = pages({
+    id: "search",
+    state: z.object({ name: z.string(), limit: z.number().default(10) }),
+    load: ({ state, cursor }) => ({ items: [state.limit.toFixed(), cursor?.trim()] }),
+    render: (items, { state }) => `${state.name}: ${items[0]?.length}`,
+  });
+
+  list([{ name: "Zelda" }], { shared: true });
+  loaded({ shared: true });
+  search({ name: "Zelda" }, { shared: true });
+  defineModule({ components: [list, loaded, search] });
+
+  // @ts-expect-error not a game
+  list([{ title: "Zelda" }]);
+  // @ts-expect-error there's no list to show
+  list();
+  // @ts-expect-error the schema needs a name
+  search({ limit: 5 });
+  // @ts-expect-error there's no state
+  loaded({ name: "Zelda" });
+  // @ts-expect-error `load` returned games without a price
+  pages({ id: "price", load, render: (games) => games[0]!.price });
+  // @ts-expect-error a list that's loaded is as long as the API says
+  pages({ id: "size", size: 5, load, render: () => "" });
+  // @ts-expect-error nothing is returned
+  pages({ id: "nothing", load, render() {} });
+  // @ts-expect-error the command decides who sees it
+  pages({ id: "hidden", load, render: () => ephemeral("Zelda") });
+
+  const releases = pages({ id: "releases", render: (dates: Date[]) => String(dates.length) });
+  // @ts-expect-error a saved date would come back as text
+  releases([new Date()]);
+});
+
+test("pages work the same over HTTP, with their own replies", () => {
+  const list = httpPages({
+    id: "list",
+    size: 5,
+    render: (names: string[], { env, page }) => ({ content: `${page}${names}${typeof env}` }),
+  });
+  const show = httpCommand({ name: "list", description: "List", run: () => list(["Zelda"]) });
+  defineHttpModule({ commands: [show], components: [list] });
+
+  // @ts-expect-error the command decides who sees it
+  httpPages({ id: "hidden", render: () => httpEphemeral("Zelda") });
 });
 
 test("a modal takes its own runtime's fields, and a checkbox is never optional", () => {

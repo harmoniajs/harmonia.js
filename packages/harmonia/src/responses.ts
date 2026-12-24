@@ -8,6 +8,7 @@ import {
 } from "discord.js";
 import type { MountedView, ViewResponse } from "./integrations.js";
 import { hasProperty, isPrimitive } from "./internal/values.js";
+import type { PagesResponse } from "./page-settings.js";
 
 const responseMarker = Symbol("harmonia.response");
 
@@ -30,11 +31,12 @@ export type SentResponse =
   | Message
   | MountedView;
 
-/** What a command returns: a reply, a modal from `open()`, a view, or the reply it already sent. */
+/** What a command returns: a reply, a modal, pages, a view, or the reply it already sent. */
 export type CommandResponse =
   | ResponseValue
   | WrappedResponse
   | APIModalInteractionResponseCallbackData
+  | PagesResponse
   | ViewResponse
   | SentResponse;
 

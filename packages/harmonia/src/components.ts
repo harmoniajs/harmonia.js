@@ -42,6 +42,7 @@ import {
   stringSelectPayload,
 } from "./internal/component-payloads.js";
 import type { Cooldown } from "./messages.js";
+import type { PagesDefinition } from "./page-settings.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
@@ -652,7 +653,7 @@ export function modal<
   return definition;
 }
 
-/** Any button, select menu or modal. */
+/** Any button, select menu, modal or pages. */
 export type AnyComponentDefinition =
   | ButtonDefinition<any, any>
   | StringSelectDefinition<any, any, any>
@@ -660,7 +661,8 @@ export type AnyComponentDefinition =
   | RoleSelectDefinition<any, any>
   | ChannelSelectDefinition<any, any>
   | MentionableSelectDefinition<any, any>
-  | ModalDefinition<any, any, any>;
+  | ModalDefinition<any, any, any>
+  | PagesDefinition;
 
 export interface ComponentMaker<Options extends object, Result> {
   make(options: Options & DirectOwnership): Promise<Result>;
@@ -673,7 +675,8 @@ export interface ComponentOpener<Options extends object, Result> {
 /** Creates a button or select menu for the user of the current interaction. */
 export interface BoundMake {
   /**
-   * Creates a button or select menu that only this user can use.
+   * Creates a button or select menu that only this user can use. On a page of a shared list,
+   * everyone can.
    *
    * @param definition - The component's definition, registered in a module's `components`.
    * @param options - How it looks, and its state if it has a schema.

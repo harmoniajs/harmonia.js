@@ -1,5 +1,5 @@
 {
   "title": "Components",
   "defaultOpen": false,
-  "pages": ["components", "component-state", "select-menus", "modals", "ui"]
+  "pages": ["components", "component-state", "select-menus", "modals", "pagination", "ui"]
 }
