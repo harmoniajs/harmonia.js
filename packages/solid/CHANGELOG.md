@@ -1,3 +1,9 @@
+## 0.1.3 (2026-12-24)
+
+### Fixes
+
+- count clicks from people who see an older message ([#89](https://github.com/harmoniajs/harmonia.js/pull/89)) ([`ce5ed11`](https://github.com/harmoniajs/harmonia.js/commit/ce5ed11cd7ff94fea91ba05843f8eb70f28a0231))
+
 ## 0.1.2 (2026-12-24)
 
 ### Features
