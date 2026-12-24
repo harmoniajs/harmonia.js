@@ -21,7 +21,7 @@ bun run test
 
 ## Test your change
 
-You don't need a bot token. [`testBot()`](apps/docs/content/docs/%28application%29/testing.mdx) runs commands in a simulated Discord:
+You don't need a bot token. [`testBot()`](https://harmonia.js.org/docs/testing/) runs commands in a simulated Discord:
 
 ```ts
 import { expect, test } from "bun:test";
