@@ -104,6 +104,26 @@ export default defineConfig({
 });
 ```
 
+## Publish commands
+
+`src/index.ts` only loads inside Workers now, so the [script that publishes commands](../../http#connect-it-to-discord) can't import it. Give it the modules instead:
+
+```ts title="deploy.ts"
+import { deployCommands } from "harmonia.js/deployment";
+import { createHandler } from "harmonia.js/http";
+import { createMemoryStore } from "harmonia.js/stores/memory";
+import feedback from "./src/feedback";
+
+await deployCommands({
+  app: createHandler({ publicKey: "", state: createMemoryStore(), modules: [feedback] }),
+  applicationId: process.env.DISCORD_APPLICATION_ID!,
+  token: process.env.DISCORD_TOKEN!,
+  scope: "global",
+});
+```
+
+The key and the store aren't used for this. If your handler sets `install`, `contexts` or `commands`, add them here too.
+
 ## Expire idle views
 
 A [durable view](../../ui/durable) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
