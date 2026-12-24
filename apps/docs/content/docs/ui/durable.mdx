@@ -69,7 +69,7 @@ await view?.setState((draft) => {
 });
 ```
 
-`get()` returns `undefined` if the view has ended. A handle also has `state`, and `end()` to finish it.
+`get()` returns `undefined` if the view has ended. If someone deleted the message, `setState()` fails and the view ends. A handle also has `state`, and `end()` to finish it.
 
 ## Several processes
 

@@ -22,6 +22,20 @@ test("each request restores the view and only one of two simultaneous clicks win
   expect(bot.json()).toContain("**Counter:** 2 / 4");
 });
 
+test("a click or lookup never uses a copy that another process has changed", async () => {
+  const definition = counter();
+  await using bot = discord([definition]);
+  const handle = await bot.mount(definition(initial));
+  await bot.click().dispatch(bot.peer());
+  const click = bot.click();
+  await click.dispatch();
+  expect(click.replies).toEqual([]);
+  expect(bot.json()).toContain("**Counter:** 2 / 4");
+
+  await bot.click().dispatch(bot.peer());
+  expect((await bot.get(definition, handle.id))?.state.count).toBe(3);
+});
+
 test("a process with an outdated copy reloads it after losing a write", async () => {
   const definition = counter();
   await using bot = discord([definition]);
@@ -42,7 +56,7 @@ test("an ended view can't be brought back by a late click", async () => {
   await peer.get(definition, handle.id);
   await handle.end();
   await late.dispatch(peer);
-  expect(late.replies).toEqual(["This message changed. Try again."]);
+  expect(late.replies).toEqual(["This interaction is no longer available."]);
   expect(bot.json()).toContain('"disabled":true');
 });
 
@@ -60,7 +74,7 @@ test("a click that beats the reply's confirmation wins", async () => {
   const definition = counter();
   await using bot = discord([definition], { resident: false });
   const confirmed = Promise.withResolvers<void>();
-  const mounting = bot.mount(definition(initial), false, confirmed.promise);
+  const mounting = bot.mount(definition(initial), false, () => confirmed.promise);
   await Bun.sleep(5);
   await bot.click().dispatch(bot.peer());
   confirmed.resolve();

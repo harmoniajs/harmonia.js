@@ -15,7 +15,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
   const sent: ViewMessage[] = [];
   const errors: unknown[] = [];
   const scheduled: number[] = [];
-  const failure = { store: false, edit: false };
+  const failure = { store: false, schedule: false, edit: false, deleted: false };
   const target = { channelId: "channel", messageId: "message" };
   const last = () => sent.at(-1)!;
   const json = () => JSON.stringify(last());
@@ -26,6 +26,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
   }
   async function edit(message: ViewMessage) {
     if (failure.edit) throw new Error("Discord unavailable");
+    if (failure.deleted) throw Object.assign(new Error("Unknown Message"), { code: 10008 });
     sent.push(message);
   }
   function start(registered: ViewDefinition[]) {
@@ -40,7 +41,10 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
         },
       },
       edit: (_, message) => edit(message),
-      schedule: async (_, deadline) => void scheduled.push(deadline),
+      async schedule(_, deadline) {
+        if (failure.schedule) throw new Error("Alarm unavailable");
+        scheduled.push(deadline);
+      },
       report: (cause) => errors.push(cause),
     });
   }
@@ -49,7 +53,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
   async function mount<View extends ViewResponse>(
     view: View,
     ephemeral = false,
-    beforeReply?: Promise<void>,
+    arrived?: () => void | Promise<void>,
   ) {
     const handle = await runtime.mount(view, {
       userId: "owner",
@@ -57,7 +61,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
       ephemeral,
       async send(message) {
         sent.push(message);
-        await beforeReply;
+        await arrived?.();
         return target;
       },
       edit,

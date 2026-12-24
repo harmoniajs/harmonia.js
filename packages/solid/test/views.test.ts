@@ -207,7 +207,7 @@ test("waits for the initial reply before delivering a newer render", async () =>
       () => {},
     ),
     false,
-    gate.promise,
+    () => gate.promise,
   );
   await Bun.sleep(0);
   update([8]);

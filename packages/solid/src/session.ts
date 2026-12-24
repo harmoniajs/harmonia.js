@@ -5,7 +5,7 @@ import type {
   ViewMount,
   ViewTarget,
 } from "harmonia.js/integrations";
-import { accepts, disabled } from "./discord.js";
+import { accepts, disabled, isDeleted } from "./discord.js";
 import { milliseconds, Queue } from "./lifecycle.js";
 import { createPersistence, StaleView, type Persistence } from "./persistence.js";
 import type { SavedView } from "./record.js";
@@ -71,7 +71,7 @@ export class Session {
     view: LiveRequest | Persistence,
     saved?: SavedView,
   ) {
-    const { id, app } = options;
+    const { id } = options;
     const settings = "definition" in view ? view.definition : view;
     if ("definition" in view) this.persistence = view;
     this.idle = settings.idle === undefined ? null : milliseconds(settings.idle);
@@ -95,7 +95,7 @@ export class Session {
         id,
         end: (replacement) => {
           if (this.updating) this.ending = { replacement };
-          else void this.handle.end(replacement).catch(app.report);
+          else void this.handle.end(replacement).catch(this.report);
         },
       },
       () => this.changed(),
@@ -108,6 +108,12 @@ export class Session {
       throw error;
     }
   }
+
+  /** Logs an error that no caller gets. A deleted message or a newer copy elsewhere is fine. */
+  private readonly report = (error: unknown) => {
+    if (error instanceof StaleView || isDeleted(error)) return;
+    this.options.app.report(error);
+  };
 
   /** Runs one operation at a time. A view that changed elsewhere has to be loaded again. */
   private run(operation: () => Promise<void>) {
@@ -144,12 +150,9 @@ export class Session {
     // Save before sending, so the first click finds the view however soon it comes.
     await this.save(this.current, this.idleAt);
     this.target = await context.send(this.current.payload);
-    try {
-      await this.save(this.current, this.idleAt);
-    } catch (error) {
-      if (!(error instanceof StaleView)) throw error;
-    }
-    await this.schedule();
+    // The message is out, and its controls work even if these fail.
+    await this.save(this.current, this.idleAt).catch(this.report);
+    await this.schedule().catch(this.report);
   }
 
   private async restore({ target, layout: saved }: SavedView) {
@@ -168,6 +171,14 @@ export class Session {
     await this.persistence?.save(frame, { target, owner, expiresAt, idleAt });
   }
 
+  /** Closes this copy if another process has saved a newer one. */
+  isCurrent() {
+    return this.queue.run(async () => {
+      if (await this.persistence?.isOutdated()) this.close();
+      return !this.closed;
+    });
+  }
+
   dispatch(click: ViewClick, revision: number, index: number) {
     return this.run(() => this.click(click, revision, index));
   }
@@ -175,9 +186,11 @@ export class Session {
   private async click(click: ViewClick, revision: number, index: number) {
     const { owner, expiresAt } = this.options;
     const { channelId, messageId } = click;
+    // It closed while this click was waiting. The next click loads it again.
+    if (this.closed) throw new StaleView();
     this.target ??= { channelId, messageId };
     const elsewhere = messageId !== this.target.messageId || channelId !== this.target.channelId;
-    if (this.closed || elsewhere || Date.now() >= expiresAt) return click.tell(unavailable);
+    if (elsewhere || Date.now() >= expiresAt) return click.tell(unavailable);
     if (owner !== null && click.userId !== owner)
       return click.tell("This interaction belongs to someone else.");
     if (this.isIdle()) return this.finish(this.onIdle, click);
@@ -216,15 +229,23 @@ export class Session {
     }
     // A background signal may have changed while the store was saving this revision.
     if (this.tree.latest !== this.current) this.changed();
-    await this.write(this.current.payload, click);
-    if (click) await this.schedule();
+    try {
+      await this.write(this.current.payload, click);
+    } catch (error) {
+      if (isDeleted(error)) {
+        this.close();
+        await this.persistence?.clear().catch(this.report);
+      }
+      throw error;
+    }
+    if (click) await this.schedule().catch(this.report);
   }
 
   private changed() {
     if (this.updating || this.closed) return;
     void this.run(async () => {
       if (!this.closed) await this.change();
-    }).catch(this.options.app.report);
+    }).catch(this.report);
   }
 
   private async write(message: MessagePayload, click?: ViewClick) {
@@ -251,7 +272,7 @@ export class Session {
     }
     clearTimeout(this.timer);
     const deadline = Math.min(this.idleAt ?? Infinity, expiresAt);
-    this.timer = setTimeout(() => void this.expire().catch(app.report), deadline - Date.now());
+    this.timer = setTimeout(() => void this.expire().catch(this.report), deadline - Date.now());
     this.timer.unref?.();
   }
 
@@ -275,7 +296,14 @@ export class Session {
     const message = replacement ? render(replacement) : disabled(this.current.payload);
     await this.persistence?.clear();
     this.close();
-    await this.write(message, click);
+    try {
+      await this.write(message, click);
+    } catch (error) {
+      if (isDeleted(error)) return;
+      // Save it as idle, so the next click ends it again.
+      await this.save(this.current, 0).catch(this.report);
+      throw error;
+    }
   }
 
   detach() {
@@ -287,6 +315,10 @@ export class Session {
     this.closed = true;
     clearTimeout(this.timer);
     this.options.closed();
-    this.tree.dispose();
+    try {
+      this.tree.dispose();
+    } catch (error) {
+      this.report(error);
+    }
   }
 }
