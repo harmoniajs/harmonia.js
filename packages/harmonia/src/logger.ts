@@ -67,17 +67,32 @@ export function createLoggerFactory(factory = defaultLoggerFactory): LoggerFacto
       try {
         logger ??= factory(name);
         logger[level](data, message);
-      } catch (error) {
-        console.error("[harmonia] logger failed", { error, data });
+      } catch (cause) {
+        console.error("[harmonia] logger failed", withJson({ error: toError(cause), data }));
       }
     };
+    const error = write("error");
     return {
       debug: write("debug"),
       info: write("info"),
       warn: write("warn"),
-      error: write("error"),
+      error: (data, message) => error(withJson(data), message),
     };
   };
+}
+
+/** Cloudflare saves logs as JSON, which normally leaves out an error's message and stack. */
+function withJson<Data extends { error: Error }>(data: Data): Data {
+  const toJSON = () => ({ ...data, error: describe(data.error) });
+  // It isn't enumerable, so consoles don't print it.
+  return Object.defineProperty({ ...data }, "toJSON", { value: toJSON });
+}
+
+function describe(error: Error): object {
+  const { name, message, stack } = error;
+  // Other causes could be anything, even something that JSON can't write.
+  const cause = error.cause instanceof Error ? describe(error.cause) : undefined;
+  return { ...error, name, message, stack, cause };
 }
 
 /** Creates the `log` for a module or a handler, and adds `about` to everything it logs. */

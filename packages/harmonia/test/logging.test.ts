@@ -152,6 +152,33 @@ test("without a logger, everything but debug is printed", async () => {
   ]);
 });
 
+test("an error keeps its message, stack and cause as JSON", async () => {
+  const { lines, logger } = recorder();
+  const cause = new Error("offline", { cause: { bank: 1n } });
+  const error = Object.assign(new Error("Payments are down", { cause }), { code: 503 });
+  const run = () => {
+    throw error;
+  };
+  const modules = [{ commands: [command({ ...refund, run })] }];
+  const bot = await gatewayDiscord({ logger, modules });
+
+  await bot.command("refund");
+
+  const [, , , data] = lines[0]!;
+  expect(data).toEqual({ error, handler: "refund", interactionId: expect.any(String) });
+  expect(JSON.parse(JSON.stringify(data))).toEqual({
+    error: {
+      name: "Error",
+      message: "Payments are down",
+      stack: error.stack,
+      code: 503,
+      cause: { name: "Error", message: "offline", stack: cause.stack },
+    },
+    handler: "refund",
+    interactionId: expect.any(String),
+  });
+});
+
 test("a guard for the whole app can check which module it's in", async () => {
   const closed = guard(({ module, allow, deny }) =>
     module.name === "payments" ? deny("Closed today.") : allow(),
