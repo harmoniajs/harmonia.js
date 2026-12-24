@@ -103,7 +103,15 @@ Press the button and the card turns green with your name on it. `shared: true` l
 - You return a value, and Harmonia works out whether Discord needs a reply, an edit or a follow-up.
 - Replies don't ping anyone unless you ask.
 
-## Install
+## Start a bot
+
+```sh
+bun create harmonia.js my-bot
+```
+
+You get a small bot with a command, a button and a test. Fill in its `.env`, and it's ready to run.
+
+## Add it to your bot
 
 ```sh
 npm install harmonia.js discord.js zod
