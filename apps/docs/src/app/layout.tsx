@@ -19,7 +19,8 @@ export const metadata: Metadata = {
     default: "harmonia.js",
     template: "%s | harmonia.js",
   },
-  description: "Write Discord slash commands, buttons and modals as typed functions.",
+  description:
+    "The TypeScript framework for Discord bots. Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

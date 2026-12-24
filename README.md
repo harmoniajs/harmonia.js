@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="apps/docs/public/favicon.svg" width="72" alt="">
+  <img src="apps/docs/src/app/icon.svg" width="72" alt="">
 </p>
 
 <h1 align="center">Harmonia</h1>

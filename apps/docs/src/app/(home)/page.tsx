@@ -21,11 +21,10 @@ export default function HomePage() {
           harmonia.js / v{packageVersion}
         </p>
         <h1 className="max-w-4xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl md:text-6xl">
-          Write Discord bots as typed functions.
+          The TypeScript framework for Discord bots.
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-8 text-fd-muted-foreground">
-          Slash commands, buttons and modals for Discord.js and Cloudflare Workers. What a function
-          returns is the reply.
+          Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.
         </p>
         <div className="mt-9 flex flex-wrap gap-3">
           <Link
