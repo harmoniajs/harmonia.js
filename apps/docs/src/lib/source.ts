@@ -12,7 +12,4 @@ const docs = defineDocs({
   },
 });
 
-export const source = loader({
-  baseUrl: "/docs",
-  source: docs.toFumadocsSource(),
-});
+export const source = loader(docs.toFumadocsSource(), { baseUrl: "/docs" });

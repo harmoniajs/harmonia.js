@@ -1,7 +1,6 @@
 "use client";
 
-import { useDocsSearch } from "fumadocs-core/search/client";
-import { staticClient } from "fumadocs-core/search/client/orama-static";
+import { useStaticSearch } from "fumadocs-core/search/client";
 import {
   SearchDialog,
   SearchDialogClose,
@@ -13,23 +12,14 @@ import {
   SearchDialogOverlay,
   type SharedProps,
 } from "fumadocs-ui/components/dialog/search";
-import { useI18n } from "fumadocs-ui/contexts/i18n";
 
 const searchIndex = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/search`;
 
 export default function StaticSearchDialog(properties: SharedProps) {
-  const { locale } = useI18n();
-  const { search, setSearch, query } = useDocsSearch({
-    client: staticClient({ from: searchIndex, locale }),
-  });
+  const search = useStaticSearch({ from: searchIndex });
 
   return (
-    <SearchDialog
-      search={search}
-      onSearchChange={setSearch}
-      isLoading={query.isLoading}
-      {...properties}
-    >
+    <SearchDialog {...search} {...properties}>
       <SearchDialogOverlay />
       <SearchDialogContent>
         <SearchDialogHeader>
@@ -37,7 +27,7 @@ export default function StaticSearchDialog(properties: SharedProps) {
           <SearchDialogInput />
           <SearchDialogClose />
         </SearchDialogHeader>
-        <SearchDialogList items={query.data !== "empty" ? query.data : null} />
+        <SearchDialogList />
       </SearchDialogContent>
     </SearchDialog>
   );
