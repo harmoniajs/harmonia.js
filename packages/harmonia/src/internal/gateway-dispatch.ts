@@ -40,7 +40,7 @@ import {
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
-import { componentKey, loadComponent } from "./component-state.js";
+import { componentKey, gone, loadComponent, type Refusal } from "./component-state.js";
 import { readerFor } from "./gateway-components.js";
 import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
@@ -92,7 +92,7 @@ interface Route {
   claim?(): Promise<boolean>;
 }
 
-const unavailable = ephemeral("This interaction is no longer available.");
+const unavailable = ephemeral(gone.refusal);
 
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
 const unreadable = (cause: unknown): Route => ({
@@ -114,8 +114,8 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
     const key = componentKey(interaction.customId);
     if (!key) return;
     const route = await componentRoute(app, interaction, key).catch(unreadable);
-    if (route) await answer(app, interaction, route);
-    else await reply(interaction, unavailable);
+    if ("refusal" in route) await reply(interaction, ephemeral(route.refusal));
+    else await answer(app, interaction, route);
   } else if (interaction.isCommand()) {
     const route = commandRoute(app, interaction);
     if (route) await answer(app, interaction, route);
@@ -152,12 +152,13 @@ async function componentRoute(
   { components, state, logger }: GatewayApp,
   interaction: MessageComponentInteraction | ModalSubmitInteraction,
   key: string,
-): Promise<Route | undefined> {
+): Promise<Route | Refusal> {
   const { id: interactionId, user } = interaction;
   const options = { components, store: state, logger, interactionId, userId: user.id };
   const found = await loadComponent(key, options);
-  const readInput = found && readerFor(found.definition, interaction);
-  if (!readInput) return undefined;
+  if ("refusal" in found) return found;
+  const readInput = readerFor(found.definition, interaction);
+  if (!readInput) return gone;
   const { definition, module, claim } = found;
   const read = async () => ({ ...(await readInput()), state: found.state });
   return { name: definition.id, module, handler: definition, read, claim };

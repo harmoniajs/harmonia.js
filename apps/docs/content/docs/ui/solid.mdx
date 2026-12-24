@@ -80,7 +80,7 @@ export default defineConfig({ plugins: [solid(), cloudflare()] });
 
 ## Who can use it
 
-Only the person who opened it. To let everyone click:
+Only the person who opened it. Anyone else sees "This interaction belongs to someone else." To let everyone click:
 
 ```tsx
 view(() => <Counter />, { shared: true });

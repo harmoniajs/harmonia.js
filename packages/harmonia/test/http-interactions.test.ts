@@ -56,8 +56,10 @@ test("a button keeps its state and owner across handlers", async () => {
   const id = await control(bot);
   expect(await bot.click(id)).toMatchObject({ type: 4, data: { content: "2026 owner" } });
   const stranger = await bot.click(id, { user: "stranger" });
-  expect(stranger).toMatchObject({ type: 4, data: { flags: 64 } });
-  expect(stranger.data.content).toContain("no longer available");
+  expect(stranger).toMatchObject({
+    type: 4,
+    data: { content: "This interaction belongs to someone else.", flags: 64 },
+  });
   expect((await bot.click(id, { type: ComponentType.UserSelect })).data.flags).toBe(64);
   expect((await bot.click("h:unknown")).data.flags).toBe(64);
   expect(bot.calls).toEqual([]);
