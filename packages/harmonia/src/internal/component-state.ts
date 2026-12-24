@@ -83,6 +83,7 @@ export async function loadComponent<Entry extends Registered>(
     const { definition } = entry;
     return {
       ...entry,
+      shared: instance.shared,
       state: await parseComponentState(definition, instance.state),
       /** Uses it up if it works once. Returns whether it was still there. */
       claim: async () => definition.consume !== "once" || (await store.take(key)) !== null,

@@ -675,7 +675,8 @@ export interface ComponentOpener<Options extends object, Result> {
 /** Creates a button or select menu for the user of the current interaction. */
 export interface BoundMake {
   /**
-   * Creates a button or select menu that only this user can use.
+   * Creates a button or select menu that only this user can use. On a page of a shared list,
+   * everyone can.
    *
    * @param definition - The component's definition, registered in a module's `components`.
    * @param options - How it looks, and its state if it has a schema.

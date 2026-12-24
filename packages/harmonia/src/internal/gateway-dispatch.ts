@@ -23,6 +23,7 @@ import type {
   BoundOpen,
   ComponentMaker,
   ComponentOpener,
+  DirectOwnership,
 } from "../components.js";
 import { isDenied, runGuards } from "../guard-checks.js";
 import { allow, deny, type AnyGuard } from "../guards.js";
@@ -180,7 +181,7 @@ async function componentRoute(
   const options = { components, store: state, logger, interactionId, userId: user.id };
   const found = await loadComponent(key, options);
   if ("refusal" in found) return found;
-  const readInput = readerFor(found.definition, interaction);
+  const readInput = readerFor(found.definition, interaction, found.shared);
   if (!readInput) return expired;
   const { definition, module, claim } = found;
   const read = async () => ({ ...(await readInput()), state: found.state });
@@ -271,9 +272,11 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   async function ready(response: ComponentResponse): Promise<Sendable> {
     if (!isPagesResponse(response)) return response;
     const { components, state: store } = app;
-    const { make } = actions();
-    const context = { interaction, log, make };
-    return showPages(response, { components, store, userId: interaction.user.id, context });
+    const { id: userId } = interaction.user;
+    return showPages(response, { components, store, userId }, (shared) => {
+      const { make } = actions(shared ? { shared } : { ownerId: userId });
+      return { interaction, log, make };
+    });
   }
 
   /** Creates the handler's cooldown, if it has one. */
@@ -331,16 +334,15 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     );
   }
 
-  function actions() {
-    const ownerId = interaction.user.id;
+  function actions(owner: DirectOwnership = { ownerId: interaction.user.id }) {
     const make: BoundMake = <Options extends object, Result>(
       definition: ComponentMaker<Options, Result>,
       ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.make({ ...(options as Options), ownerId });
+    ) => definition.make({ ...(options as Options), ...owner });
     const open: BoundOpen = <Options extends object, Result>(
       definition: ComponentOpener<Options, Result>,
       ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.open({ ...(options as Options), ownerId });
+    ) => definition.open({ ...(options as Options), ...owner });
     const mount: BoundMount = async (view) => {
       const handle = await app.views.mount(view, gatewayMount(interaction, handler));
       mounted = handle;

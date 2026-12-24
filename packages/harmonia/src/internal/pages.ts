@@ -34,6 +34,7 @@ interface Opening {
 interface Page {
   readonly token: string;
   readonly page: number;
+  readonly shared: boolean;
   readonly state: unknown;
 }
 
@@ -53,9 +54,10 @@ interface Destination {
   readonly components: ReadonlyMap<string, { readonly definition: object }>;
   readonly store: StateStore;
   readonly userId?: string;
-  /** What `load` and `render` receive besides the page. */
-  readonly context: object;
 }
+
+/** Creates what `load` and `render` receive besides the page. A shared page's `make()` shares too. */
+type CreateContext = (shared: boolean) => object;
 
 /** Checks a saved list, because the definition could have had `load` when it was saved. */
 const list: StandardSchemaV1 = {
@@ -93,8 +95,8 @@ export function definePages(config: Config): any {
     build() {
       throw new Error(`Return ${id}() from a handler instead of using make()`);
     },
-    read: ({ data }) => readPageId(data.custom_id),
-    run: ({ token, page, state }) => respond({ token, page, state }),
+    read: ({ data }, shared) => ({ ...readPageId(data.custom_id), shared }),
+    run: ({ token, page, shared, state }) => respond({ token, page, shared, state }),
   };
   const definition = Object.assign(open, config, handler, { size });
   return definition;
@@ -109,28 +111,33 @@ export function readPageId(customId: string) {
 }
 
 /** Creates the message for the pages that a handler returned. */
-export async function showPages(response: PagesResponse, destination: Destination): Promise<any> {
+export async function showPages(
+  response: PagesResponse,
+  { components, store, userId }: Destination,
+  createContext: CreateContext,
+): Promise<any> {
   const { definition, show } = response as Request;
-  const { components, store, userId } = destination;
   if (components.get(definition.id)?.definition !== definition)
     throw new Error(`Register ${definition.id} in \`components\` before using it`);
 
+  const context = createContext(show.shared);
   if ("token" in show) {
-    const message = await createPage(definition, show, destination);
+    const message = await createPage(definition, show, store, context);
     // An edit keeps what it doesn't mention, but nothing of the last page should stay.
     return { content: null, embeds: [], ...message };
   }
   const { input, shared } = show;
   const owner = { shared, ownerId: shared ? undefined : userId };
   const { token, state } = await createComponent(store, definition, input, owner);
-  return createPage(definition, { token, page: 1, state }, destination);
+  return createPage(definition, { token, page: 1, shared, state }, store, context);
 }
 
 /** Loads and renders a page, and saves where the next one starts. */
 async function createPage(
   definition: Request["definition"],
   { token, page, state }: Page,
-  { store, context }: Destination,
+  store: StateStore,
+  context: object,
 ) {
   const cursorKey = (page: number) => `${storeKey(token)}:${page}`;
   const { items, next, pageCount } = await loadPage();

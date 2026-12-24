@@ -14,15 +14,18 @@ type Read = () => object | Promise<object>;
 /**
  * Finds how to read what a component's handler receives besides its state.
  *
+ * @param shared - Whether everyone can use the component.
  * @returns Nothing if the interaction is from another kind of component.
  */
 export function readerFor(
   definition: AnyComponentDefinition,
   interaction: MessageComponentInteraction | ModalSubmitInteraction,
+  shared: boolean,
 ): Read | undefined {
   const { componentKind: kind } = definition;
   if (kind === "button" && interaction.isButton()) return () => ({});
-  if (kind === "pages" && interaction.isButton()) return () => readPageId(interaction.customId);
+  if (kind === "pages" && interaction.isButton())
+    return () => ({ ...readPageId(interaction.customId), shared });
   if (kind === "modal" && interaction.isModalSubmit())
     return () => ({ fields: readFields(definition.fields, submittedModal(interaction)) });
   if (kind === "string-select" && interaction.isStringSelectMenu())

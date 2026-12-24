@@ -127,7 +127,7 @@ export interface PagesDefinition {
   /** @internal */
   build(): never;
   /** @internal */
-  read(interaction: { readonly data: { readonly custom_id: string } }): object;
+  read(interaction: { readonly data: { readonly custom_id: string } }, shared: boolean): object;
   /** @internal */
   run(context: any): PagesResponse;
 }

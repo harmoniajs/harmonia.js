@@ -176,6 +176,33 @@ describe.each(runtimes)("over $runtime", (library) => {
     expect((await reply.click("Buy")).content).toBe("Bought b.");
   });
 
+  test("lets everyone who can turn the page use its own buttons", async () => {
+    const buy = button({ id: "buy", state: z.string(), run: ({ state }) => `Bought ${state}.` });
+    const shop = pages({
+      id: "shop",
+      size: 1,
+      async render([item]: string[], { make }) {
+        const row = ui.row(await make(buy, { label: "Buy", state: item! }));
+        return { content: item, components: [row] };
+      },
+    });
+    const open = (name: string, shared: boolean) =>
+      command({ name, description: "Shop", run: () => shop(letters, { shared }) });
+    const commands = [open("market", true), open("locker", false)];
+    const bot = testBot({ modules: [{ commands, components: [shop, buy] }] });
+
+    const market = await bot.command("market");
+    expect((await market.click("Buy", sam)).content).toBe("Bought a.");
+    await market.click("▶", sam);
+    expect((await market.click("Buy", sam)).content).toBe("Bought b.");
+    expect((await market.click("Buy")).content).toBe("Bought b.");
+
+    const locker = await bot.command("locker");
+    await locker.click("▶");
+    expect((await locker.click("Buy")).content).toBe("Bought b.");
+    expect((await locker.click("Buy", sam)).content).toContain("belongs to someone else");
+  });
+
   test("keeps nothing of the last page", async () => {
     const list = pages({
       id: "mixed",

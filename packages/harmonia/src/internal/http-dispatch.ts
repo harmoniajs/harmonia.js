@@ -231,7 +231,10 @@ export async function dispatch(
       guards,
       handler: definition,
       update: definition.update && !!interaction.message,
-      read: async () => ({ ...(await definition.read(interaction)), state: found.state }),
+      read: async () => ({
+        ...(await definition.read(interaction, found.shared)),
+        state: found.state,
+      }),
       claim,
     };
   }
@@ -319,9 +322,10 @@ export async function dispatch(
     /** Creates the message if a handler returned pages. */
     async function ready(result: HttpResult | void): Promise<Sendable> {
       if (!isPagesResponse(result)) return result;
-      const { make } = actions();
-      const context = { env, interaction, log, make };
-      return showPages(result, { components, store: state(), userId, context });
+      return showPages(result, { components, store: state(), userId }, (shared) => {
+        const { make } = actions(shared);
+        return { env, interaction, log, make };
+      });
     }
 
     /** Creates the handler's cooldown, if it has one. */
@@ -374,14 +378,19 @@ export async function dispatch(
       return mounted as MountedView<ViewHandle<View>>;
     }
 
-    function actions() {
+    /** @param everyone - Whether components are shared, unless their options say who owns them. */
+    function actions(everyone = false) {
       async function create<Options extends object, Data>(
         definition: HttpComponent<Options, Data>,
         ...[options]: [options?: Options & HttpOwner]
       ) {
         if (components.get(definition.id)?.definition !== definition)
           throw new Error(`Register ${definition.id} in \`components\` before using it`);
-        const { state: input, shared = false, ownerId }: CreateOptions = options ?? {};
+        const {
+          state: input,
+          ownerId,
+          shared = everyone && !ownerId,
+        }: CreateOptions = options ?? {};
         const owner = { shared, ownerId: shared ? undefined : (ownerId ?? userId) };
         const customId = await mintComponent(state(), definition, input, owner);
         return definition.build(customId, options ?? ({} as Options));

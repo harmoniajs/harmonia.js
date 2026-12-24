@@ -68,7 +68,7 @@ export interface HandlerContext {
   log: Log;
   /**
    * Creates a button or select menu. Only this user can use it, unless you pass `shared: true` or
-   * an `ownerId`.
+   * an `ownerId`. On a page of a shared list, everyone can.
    */
   make: Create<APIComponentInMessageActionRow>;
   /** Creates a modal. Return it to show it. */
