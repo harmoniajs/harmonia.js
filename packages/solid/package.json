@@ -2,6 +2,7 @@
   "name": "@harmonia.js/solid",
   "version": "0.1.0",
   "description": "Reactive Discord messages with Solid",
+  "homepage": "https://harmonia.js.org/docs/ui/solid/",
   "license": "MIT",
   "repository": {
     "type": "git",

@@ -36,7 +36,7 @@ Only the invited person can click the button. It still knows which game it's for
 - Options, saved data and submitted fields are typed.
 - Works with your existing Discord.js client, or over HTTP on Cloudflare Workers.
 - Saves data in memory, SQLite, Redis, Memcached or your own database.
-- Has [guards](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28interactions%29/guards.mdx) for permission checks, and one place to handle errors.
+- Has [guards](https://harmonia.js.org/docs/guards/) for permission checks, and one place to handle errors.
 
 ## Install
 
@@ -64,7 +64,7 @@ await app.attach(client);
 await client.login(process.env.DISCORD_TOKEN);
 ```
 
-Discord also has to know about your commands. The [quickstart](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/quickstart.mdx) shows how to publish them.
+Discord also has to know about your commands. The [quickstart](https://harmonia.js.org/docs/quickstart/) shows how to publish them.
 
 ## On Cloudflare Workers
 
@@ -86,15 +86,15 @@ export default createHandler({
 });
 ```
 
-See [HTTP and Workers](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28application%29/http.mdx).
+See [HTTP and Workers](https://harmonia.js.org/docs/http/).
 
 ## Learn more
 
-- [Commands](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28commands%29/commands.mdx) and [options](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28commands%29/options.mdx)
-- [Buttons](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28components%29/components.mdx), [select menus](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28components%29/select-menus.mdx) and [modals](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28components%29/modals.mdx)
-- [Replies and errors](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28interactions%29/responses.mdx)
-- [Testing](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28application%29/testing.mdx) without a token or a server
-- [State stores](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/stores/index.mdx)
+- [Commands](https://harmonia.js.org/docs/commands/) and [options](https://harmonia.js.org/docs/options/)
+- [Buttons](https://harmonia.js.org/docs/components/), [select menus](https://harmonia.js.org/docs/select-menus/) and [modals](https://harmonia.js.org/docs/modals/)
+- [Replies and errors](https://harmonia.js.org/docs/responses/)
+- [Testing](https://harmonia.js.org/docs/testing/) without a token or a server
+- [State stores](https://harmonia.js.org/docs/stores/)
 - [`@harmonia.js/solid`](https://www.npmjs.com/package/@harmonia.js/solid), for messages that update themselves
 
 The guides are also in the package, in `docs/`.

@@ -16,8 +16,8 @@
 </p>
 
 <p align="center">
-  <a href="apps/docs/content/docs/quickstart.mdx"><b>Quickstart</b></a> ·
-  <a href="apps/docs/content/docs">Guides</a> ·
+  <a href="https://harmonia.js.org/docs/quickstart/"><b>Quickstart</b></a> ·
+  <a href="https://harmonia.js.org/docs/">Guides</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -55,7 +55,7 @@ export const app = new Harmonia({
 });
 ```
 
-Only the invited person can press Accept. The button works for 24 hours, restarts included, and you didn't write a custom ID, an ownership check or a database table. To try it, attach `app` to your Discord.js client and publish the command. The [quickstart](apps/docs/content/docs/quickstart.mdx#publish-it-to-discord) shows both.
+Only the invited person can press Accept. The button works for 24 hours, restarts included, and you didn't write a custom ID, an ownership check or a database table. To try it, attach `app` to your Discord.js client and publish the command. The [quickstart](https://harmonia.js.org/docs/quickstart/#publish-it-to-discord) shows both.
 
 ## Messages in JSX
 
@@ -92,7 +92,7 @@ export const broken = command({
 });
 ```
 
-Press the button and the card turns green with your name on it. `shared: true` lets anyone press it, and you didn't write any code to edit the message. A `view()` lasts 15 minutes. A [`durable()`](apps/docs/content/docs/ui/durable.mdx) view saves its state and survives restarts. JSX needs [some setup](apps/docs/content/docs/ui/solid.mdx#set-up).
+Press the button and the card turns green with your name on it. `shared: true` lets anyone press it, and you didn't write any code to edit the message. A `view()` lasts 15 minutes. A [`durable()`](https://harmonia.js.org/docs/ui/durable/) view saves its state and survives restarts. JSX needs [some setup](https://harmonia.js.org/docs/ui/solid/#set-up).
 
 ## Already handled
 
@@ -114,17 +114,17 @@ Until 1.0, a new minor version such as 0.2.0 can change the API. Patches such as
 
 ## Guides
 
-| Topic                                   | Guides                                                                                                                                                                                             |
-| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Slash, user and message commands        | [Commands](apps/docs/content/docs/%28commands%29/commands.mdx), [options](apps/docs/content/docs/%28commands%29/options.mdx), [publishing](apps/docs/content/docs/%28commands%29/deployment.mdx)   |
-| Buttons, select menus and modals        | [Buttons](apps/docs/content/docs/%28components%29/components.mdx), [menus](apps/docs/content/docs/%28components%29/select-menus.mdx), [modals](apps/docs/content/docs/%28components%29/modals.mdx) |
-| Permission checks and error handling    | [Guards](apps/docs/content/docs/%28interactions%29/guards.mdx), [replies and errors](apps/docs/content/docs/%28interactions%29/responses.mdx)                                                      |
-| Saved state in SQLite, Redis and others | [State stores](apps/docs/content/docs/stores/index.mdx)                                                                                                                                            |
-| HTTP on Workers or any Fetch server     | [HTTP and Workers](apps/docs/content/docs/%28application%29/http.mdx)                                                                                                                              |
-| Live and durable JSX messages           | [Solid views](apps/docs/content/docs/ui/solid.mdx), [components](apps/docs/content/docs/ui/jsx.mdx), [a durable counter](packages/solid/examples/counter.tsx)                                      |
-| Modules and Discord.js events           | [Modules](apps/docs/content/docs/%28application%29/modules.mdx)                                                                                                                                    |
+| Topic                                   | Guides                                                                                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Slash, user and message commands        | [Commands](https://harmonia.js.org/docs/commands/), [options](https://harmonia.js.org/docs/options/), [publishing](https://harmonia.js.org/docs/deployment/)        |
+| Buttons, select menus and modals        | [Buttons](https://harmonia.js.org/docs/components/), [menus](https://harmonia.js.org/docs/select-menus/), [modals](https://harmonia.js.org/docs/modals/)            |
+| Permission checks and error handling    | [Guards](https://harmonia.js.org/docs/guards/), [replies and errors](https://harmonia.js.org/docs/responses/)                                                       |
+| Saved state in SQLite, Redis and others | [State stores](https://harmonia.js.org/docs/stores/)                                                                                                                |
+| HTTP on Workers or any Fetch server     | [HTTP and Workers](https://harmonia.js.org/docs/http/)                                                                                                              |
+| Live and durable JSX messages           | [Solid views](https://harmonia.js.org/docs/ui/solid/), [components](https://harmonia.js.org/docs/ui/jsx/), [a durable counter](packages/solid/examples/counter.tsx) |
+| Modules and Discord.js events           | [Modules](https://harmonia.js.org/docs/modules/)                                                                                                                    |
 
-Harmonia answers interactions. For Discord's other events, a module's `setup` gets your Discord.js client, so its [event listeners](apps/docs/content/docs/%28application%29/modules.mdx#listen-to-other-events) can live next to its commands.
+Harmonia answers interactions. For Discord's other events, a module's `setup` gets your Discord.js client, so its [event listeners](https://harmonia.js.org/docs/modules/#listen-to-other-events) can live next to its commands.
 
 ## Contributing
 

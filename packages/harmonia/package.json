@@ -8,6 +8,7 @@
     "framework",
     "typescript"
   ],
+  "homepage": "https://harmonia.js.org",
   "license": "MIT",
   "repository": {
     "type": "git",
