@@ -50,7 +50,7 @@ export default function HomePage() {
             </a>
           </div>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 lg:min-h-140">
           <Example components={getMDXComponents()} />
         </div>
       </section>

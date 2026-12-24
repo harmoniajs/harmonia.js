@@ -1,4 +1,4 @@
-```ts
+```ts tab="Buttons"
 const accept = button({
   id: "accept-invite",
   state: z.object({ game: z.string() }),
@@ -23,5 +23,24 @@ const invite = command({
       components: [ui.row(join)],
     };
   },
+});
+```
+
+```tsx tab="JSX"
+function Counter() {
+  const [count, setCount] = createSignal(0);
+  const add = () => setCount(count() + 1);
+  return (
+    <Container>
+      <Heading>Count: {count()}</Heading>
+      <Button onClick={add}>Add one</Button>
+    </Container>
+  );
+}
+
+const counter = command({
+  name: "counter",
+  description: "Start a counter",
+  run: () => view(() => <Counter />),
 });
 ```
