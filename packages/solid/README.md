@@ -48,11 +48,11 @@ Then set up the JSX compiler for whatever runs your bot:
 
 ## Three ways to send JSX
 
-|             | What it's for                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------ |
-| `view()`    | A live message. It lasts 15 minutes, or until the bot restarts.                            |
-| `durable()` | A message whose state is saved. It lasts 24 hours, survives restarts and works on Workers. |
-| `render()`  | A message that never changes.                                                              |
+|             | What it's for                                                                       |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `view()`    | A live message. It lasts 15 minutes, or until the bot restarts.                     |
+| `durable()` | A message whose state is saved. It lasts as long as you want, even after a restart. |
+| `render()`  | A message that never changes.                                                       |
 
 Only the person who opened a view can click its buttons, unless you pass `{ shared: true }`.
 

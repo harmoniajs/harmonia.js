@@ -3,7 +3,7 @@ title: Durable views
 description: Keep a view working after a restart, across processes and on Workers.
 ---
 
-`durable()` saves a view's state in your [store](../stores/index.mdx), so its buttons still work after a restart. They last up to 24 hours.
+`durable()` saves a view's state in your [store](../stores/index.mdx), so its buttons still work after a restart.
 
 ```tsx title="src/modules/counter.tsx"
 import { Button, durable } from "@harmonia.js/solid";
@@ -38,6 +38,16 @@ export default defineModule({ name: "counter", commands: [count], views: [counte
 `state` takes a schema from any [Standard Schema](https://standardschema.dev) library. It has to return the same JSON object it was given, so leave out defaults and transforms.
 
 Call it with `{ shared: true }` to let everyone click: `counter({ count: 0 }, { shared: true })`. If they might click at the same time, [give the buttons an `id`](./solid.mdx#when-many-people-click).
+
+## How long it lasts
+
+A durable view works for 24 hours after you send it. Set `lifetime` to change that:
+
+```tsx
+durable({ id: "counter", lifetime: "7d", state, render });
+```
+
+It takes `"30m"`, `"24h"`, `"7d"`, a number of milliseconds, or `null` to never expire.
 
 ## What gets saved
 

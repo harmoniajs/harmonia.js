@@ -7,11 +7,11 @@ import type { DurableRequest } from "./view.js";
 type State = SavedView["state"];
 type Details = Omit<SavedView, "definition" | "version" | "state" | "revision" | "layout">;
 
-/** Another request or process saved the view first. */
+/** The view has to be loaded again, such as when another request or process saved it first. */
 export class StaleView extends Error {
   override name = "StaleView";
   constructor() {
-    super("The view changed elsewhere. Load it again before updating it.");
+    super("This handle is out of date. Look up the view again with `app.views`.");
   }
 }
 
@@ -53,7 +53,8 @@ export async function createPersistence(
         revision: frame.revision,
         layout: await layout(frame),
       };
-      await write(JSON.stringify(record), record.expiresAt - Date.now());
+      const { expiresAt } = record;
+      await write(JSON.stringify(record), expiresAt === null ? null : expiresAt - Date.now());
       saved = next;
     },
     /** Only stores with `compareAndSet()` can be shared, so the others have nothing newer. */

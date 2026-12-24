@@ -71,6 +71,12 @@ export interface DurableOptions<State extends object> extends Omit<ViewOptions, 
    */
   version?: number;
   /**
+   * How long the view works after it's sent, such as `"7d"`, or `null` to never expire.
+   *
+   * @defaultValue "24h"
+   */
+  lifetime?: Duration | null;
+  /**
    * Validates the state. Works with Zod, Valibot, ArkType and any other Standard Schema library.
    * The schema has to return the same JSON object it was given, without defaults or transforms.
    */

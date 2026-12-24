@@ -16,6 +16,7 @@ const record = {
 test("reads saved records and treats malformed ones as missing", () => {
   expect(readRecord(JSON.stringify(record))).toEqual(record);
   expect(readRecord(JSON.stringify({ ...record, target: null }))?.target).toBeNull();
+  expect(readRecord(JSON.stringify({ ...record, expiresAt: null }))?.expiresAt).toBeNull();
   for (const invalid of [
     null,
     [],
@@ -27,7 +28,7 @@ test("reads saved records and treats malformed ones as missing", () => {
     { ...record, target: undefined },
     { ...record, layout: {} },
     { ...record, revision: -1 },
-    { ...record, expiresAt: null },
+    { ...record, expiresAt: "never" },
   ]) {
     expect(readRecord(JSON.stringify(invalid))).toBeUndefined();
   }

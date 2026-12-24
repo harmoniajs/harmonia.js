@@ -6,7 +6,7 @@ import type {
   ViewTarget,
 } from "harmonia.js/integrations";
 import { accepts, disabled, isDeleted, type ControlTarget } from "./discord.js";
-import { milliseconds, Queue } from "./lifecycle.js";
+import { day, milliseconds, Queue } from "./lifecycle.js";
 import { createPersistence, StaleView, type Persistence } from "./persistence.js";
 import type { SavedView } from "./record.js";
 import { render, type MessagePayload } from "./serialize.js";
@@ -25,6 +25,7 @@ interface SessionOptions {
   id: string;
   app: IntegrationContext;
   owner: string | null;
+  /** `Infinity` if it never expires. */
   expiresAt: number;
   closed(): void;
 }
@@ -59,6 +60,7 @@ export class Session {
   private mounted?: ViewMount;
   private target: ViewTarget | null = null;
   private idleAt: number | null;
+  private usedAt = Date.now();
   private timer?: ReturnType<typeof setTimeout>;
   private current: Frame;
   /** The last message of a view that ended. */
@@ -117,10 +119,12 @@ export class Session {
     this.options.app.report(error);
   };
 
-  /** Runs one operation at a time. A view that changed elsewhere has to be loaded again. */
+  /** Runs one operation at a time. A copy that closed or is outdated has to be loaded again. */
   private run<Value>(operation: () => Promise<Value>) {
     return this.queue.run(async () => {
+      this.usedAt = Date.now();
       try {
+        if (this.closed && this.persistence && !this.final) throw new StaleView();
         return await operation();
       } catch (error) {
         if (error instanceof StaleView) this.close();
@@ -180,12 +184,18 @@ export class Session {
   private async save(frame: Frame, idleAt: number | null) {
     const { target } = this;
     const { owner, expiresAt } = this.options;
-    await this.persistence?.save(frame, { target, owner, expiresAt, idleAt });
+    await this.persistence?.save(frame, {
+      target,
+      owner,
+      expiresAt: expiresAt === Infinity ? null : expiresAt,
+      idleAt,
+    });
   }
 
   /** Closes this copy if another process has saved a newer one. */
   isCurrent() {
     return this.queue.run(async () => {
+      this.usedAt = Date.now();
       if (await this.persistence?.isOutdated()) this.close();
       return !this.closed;
     });
@@ -279,25 +289,34 @@ export class Session {
     return this.idleAt !== null && Date.now() >= this.idleAt;
   }
 
+  /**
+   * When this copy closes. Without `idle`, nothing has to happen on time, so a copy that nobody used
+   * for a day doesn't stay in memory. The next click loads it again.
+   */
+  private get closesAt() {
+    return Math.min(this.options.expiresAt, this.idleAt ?? this.usedAt + day);
+  }
+
   private async schedule() {
-    const { id, app, expiresAt } = this.options;
+    const { id, app } = this.options;
     if (!app.resident) {
       if (this.idleAt !== null) await app.schedule?.(id, this.idleAt);
       return;
     }
     clearTimeout(this.timer);
-    const deadline = Math.min(this.idleAt ?? Infinity, expiresAt);
-    this.timer = setTimeout(() => void this.expire().catch(this.report), deadline - Date.now());
+    // Timers can't wait longer than 24 days. If it's too early, `expire()` sets another one.
+    const wait = Math.min(this.closesAt - Date.now(), day);
+    this.timer = setTimeout(() => void this.expire().catch(this.report), wait);
     this.timer.unref?.();
   }
 
-  /** Ends the view if it's idle or too old. */
+  /** Ends the view if it's idle, and closes this copy if it's too old or unused. */
   expire() {
     return this.queue.run(async () => {
       if (this.closed) return;
       try {
         if (this.isIdle()) await this.finish(this.onIdle);
-        else if (Date.now() >= this.options.expiresAt) this.close();
+        else if (Date.now() >= this.closesAt) this.close();
         else await this.schedule();
       } catch (error) {
         this.close();

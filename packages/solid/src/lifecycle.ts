@@ -11,6 +11,8 @@ export function milliseconds(duration: Duration): number {
   return value;
 }
 
+export const day = units.d;
+
 /** Runs operations one at a time, in order. */
 export class Queue {
   private tail: Promise<void> = Promise.resolve();
