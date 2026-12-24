@@ -1,3 +1,9 @@
+## 0.1.4 (2026-12-24)
+
+### Features
+
+- let apps replace Harmonia's own messages ([#99](https://github.com/harmoniajs/harmonia.js/pull/99)) ([`691f37e`](https://github.com/harmoniajs/harmonia.js/commit/691f37e3e0339921a104760e903130429a29a63c))
+
 ## 0.1.3 (2026-12-24)
 
 ### Fixes
