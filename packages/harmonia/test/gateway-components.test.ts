@@ -208,3 +208,23 @@ test("update: true edits the clicked message, after deferring if asked", async (
   expect(await bot.click(quick.custom_id)).toMatchObject([updated("Confirmed")]);
   expect(await bot.click(slow.custom_id)).toMatchObject([deferredUpdate, edited("Charged")]);
 });
+
+test("update: true lets a modal edit the message it was opened from", async () => {
+  const about = { title: "Rename", update: true, fields: { name: field.text("Name") } };
+  const run = ({ fields }: { fields: { name: string } }) => `Called ${fields.name}`;
+  const rename = modal({ ...about, id: "rename", run });
+  const lookup = modal({ ...about, id: "lookup", defer: true, run });
+  const bot = await gatewayDiscord({ modules: [{ components: [rename, lookup] }] });
+  const quick = await rename.open({ shared: true });
+  const slow = await lookup.open({ shared: true });
+  const answers = { name: "Max" };
+  const under = { fromMessage: true };
+
+  expect(await bot.submit(quick.custom_id, answers, under)).toMatchObject([updated("Called Max")]);
+  expect(await bot.submit(slow.custom_id, answers, under)).toMatchObject([
+    deferredUpdate,
+    edited("Called Max"),
+  ]);
+  // A command has no message, so its modal replies.
+  expect(await bot.submit(quick.custom_id, answers)).toMatchObject([replied("Called Max")]);
+});
