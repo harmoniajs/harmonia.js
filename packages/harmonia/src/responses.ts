@@ -9,6 +9,7 @@ import {
 import type { MountedView, ViewResponse } from "./integrations.js";
 import { hasProperty, isPrimitive } from "./internal/values.js";
 import type { PagesResponse } from "./page-settings.js";
+import type { SentMessage } from "./sent-message.js";
 
 const responseMarker = Symbol("harmonia.response");
 
@@ -24,8 +25,9 @@ export interface WrappedResponse {
   readonly ephemeral: boolean;
 }
 
-/** A reply that a handler sent through `interaction` or `mount()`. */
+/** A reply that a handler sent through `send()`, `mount()` or `interaction`. */
 export type SentResponse =
+  | SentMessage
   | InteractionResponse
   | InteractionCallbackResponse
   | Message

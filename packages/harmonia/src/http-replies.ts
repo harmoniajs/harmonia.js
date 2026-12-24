@@ -8,6 +8,7 @@ import type {
 import type { MountedView, ViewMessage, ViewResponse } from "./integrations.js";
 import { hasProperty, isObject } from "./internal/values.js";
 import type { PagesResponse } from "./page-settings.js";
+import type { SentMessage } from "./sent-message.js";
 
 const ephemeralReply = Symbol("harmonia.http.ephemeral");
 
@@ -50,14 +51,15 @@ export interface EphemeralReply {
   readonly reply: HttpReply;
 }
 
-/** What a handler returns: a reply, a modal, pages, a view, or the view it mounted. */
+/** What a handler returns: a reply, a modal, pages, a view, or what it already sent. */
 export type HttpResult =
   | HttpReply
   | EphemeralReply
   | APIModalInteractionResponseCallbackData
   | PagesResponse
   | ViewResponse
-  | MountedView;
+  | MountedView
+  | SentMessage;
 
 /**
  * Makes a reply visible only to the user.
@@ -74,7 +76,7 @@ export function isEphemeral(reply: HttpReply | EphemeralReply): reply is Ephemer
 }
 
 export function isModal(
-  result: Exclude<HttpResult, PagesResponse | ViewResponse | MountedView>,
+  result: Exclude<HttpResult, PagesResponse | ViewResponse | MountedView | SentMessage>,
 ): result is APIModalInteractionResponseCallbackData {
   return isObject(result) && "custom_id" in result;
 }

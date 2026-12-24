@@ -80,7 +80,8 @@ export function testBot({
       const response = await app.fetch(await keys.sign(interaction), env as HttpEnv, {
         waitUntil: (task) => tasks.push(task),
       });
-      discord.answer(token, (await response.json()) as BotResponse);
+      // With 202, the bot sent its answer in a request of its own.
+      if (response.status !== 202) discord.answer(token, (await response.json()) as BotResponse);
       await Promise.all(tasks);
     },
     async runTasks() {

@@ -3,14 +3,8 @@ import type { HttpConfig } from "../http.js";
 import type { HttpEnv } from "../http-handlers.js";
 import { encode, request } from "./discord-request.js";
 import { storeFor } from "./http-config.js";
-import {
-  createIdleTimers,
-  idleKey,
-  isDeleted,
-  isShown,
-  longestIdle,
-  type IdlePage,
-} from "./idle-pages.js";
+import { createIdleTimers, idleKey, isShown, longestIdle, type IdlePage } from "./idle-pages.js";
+import { isDeleted } from "./rejection.js";
 
 /** What's saved until the deadline, because a Worker forgets everything after a request. */
 interface SavedPage extends IdlePage {

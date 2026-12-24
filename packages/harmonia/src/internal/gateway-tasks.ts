@@ -1,7 +1,9 @@
 import { Events, type Client } from "discord.js";
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
-import type { TaskRuntime } from "../tasks.js";
+import type { TaskContext, TaskRuntime } from "../tasks.js";
+import { editMessage } from "./gateway-responder.js";
+import { wasThere } from "./rejection.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, type RegisteredTask } from "./saved-tasks.js";
 import { atomic, createTaskQueue, type TaskQueue } from "./task-queue.js";
@@ -41,7 +43,9 @@ export function createGatewayTasks(
     ...runtime,
     attach(client: Client, { add: track }: ReturnType<typeof createRunning>) {
       if (!tasks.size) return;
-      const app = { tasks, store, logger, context: { client } };
+      const edit: TaskContext<any>["edit"] = (message, reply) =>
+        wasThere(editMessage(client, message, reply));
+      const app = { tasks, store, logger, context: { client, edit } };
       const start = ({ application }: Client<true>) => {
         const run = (id: string, due: number) => runTask(id, app, due);
         queue = createTaskQueue({ store, logger, owner: application.id, run, track });

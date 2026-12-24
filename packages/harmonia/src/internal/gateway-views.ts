@@ -22,6 +22,7 @@ import type { LoggerFactory } from "../logger.js";
 import type { ResponseValue, WrappedResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
 import {
+  editMessage,
   privately,
   reply,
   updates,
@@ -186,11 +187,4 @@ export function gatewayClick(
     refuse: async (reason) => tell(await refusal(reason)),
     tell,
   };
-}
-
-async function editMessage(client: Client, target: ViewTarget, message: ViewMessage) {
-  const channel = await client.channels.fetch(target.channelId);
-  if (!channel?.isTextBased() || !("messages" in channel))
-    throw new Error("The view's channel is unavailable");
-  await channel.messages.edit(target.messageId, message);
 }

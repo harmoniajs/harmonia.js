@@ -38,6 +38,9 @@ interface Sent {
   data: any;
 }
 
+/** What the bot answers if it already replied in a request of its own. */
+export const accepted: Sent = { type: 202, data: undefined };
+
 interface Payload {
   type: number;
   data: any;
@@ -100,7 +103,7 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
     const response = await app.fetch(await signed(JSON.stringify(body)), env, {
       waitUntil: (task) => tasks.push(task),
     });
-    const answer: any = await response.json();
+    const answer: any = response.status === 202 ? accepted : await response.json();
     await Promise.all(tasks);
     return answer;
   }

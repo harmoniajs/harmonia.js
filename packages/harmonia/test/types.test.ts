@@ -311,6 +311,26 @@ test("a task is scheduled with a time and the state that its schema takes", () =
   task({ id: "text", run: () => "Hello!" });
 });
 
+test("a task's state can say where a message is", () => {
+  const close = task({
+    id: "close",
+    state: z.object({ channelId: z.string(), messageId: z.string() }),
+    run: ({ edit, state }) => edit(state, { content: "Closed.", components: [] }),
+  });
+  command({
+    name: "poll",
+    description: "Start a poll",
+    async run({ send }) {
+      const message = await send(ephemeral("Pizza?"));
+      await close.schedule({ in: "1h", state: message });
+      return message;
+    },
+  });
+  const run = () => ({ channelId: "1", messageId: "2" });
+  // @ts-expect-error that could be any message, not one that `send()` sent
+  command({ name: "place", description: "Return a place", run });
+});
+
 test("over HTTP, a task's own handlers can schedule it", () => {
   const daily = httpTask({
     id: "daily",

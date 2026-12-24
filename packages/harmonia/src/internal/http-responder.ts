@@ -5,7 +5,7 @@ import {
   type APIInteractionResponse,
 } from "discord-api-types/v10";
 import { isEphemeral, type EphemeralReply, type HttpReply } from "../http-replies.js";
-import type { ViewTarget } from "../integrations.js";
+import type { MessageTarget } from "../sent-message.js";
 import {
   backoff,
   edited,
@@ -27,10 +27,13 @@ export interface ReplyPolicy {
 
 export const privately: ReplyPolicy = { ephemeral: true, update: false };
 
+const api = "https://discord.com/api/v10";
+
 /** Answers one interaction: first in the HTTP response, then through its webhook. */
 export function createResponder(interaction: APIInteraction, send: Send) {
-  const { application_id: application, token } = interaction;
-  const webhook = `https://discord.com/api/v10/webhooks/${application}/${encodeURIComponent(token)}`;
+  const { id, application_id: application } = interaction;
+  const token = encodeURIComponent(interaction.token);
+  const webhook = `${api}/webhooks/${application}/${token}`;
   const { promise: response, resolve } = Promise.withResolvers<Response>();
   let deferral: ReplyPolicy | undefined;
   /** Whether the message that says "thinking..." is gone. */
@@ -43,13 +46,22 @@ export function createResponder(interaction: APIInteraction, send: Send) {
 
   const retries = backoff();
 
+  /** Sends the first response as its own request, because Discord answers that with the message. */
+  async function callback(body: APIInteractionResponse) {
+    const url = `${api}/interactions/${id}/${token}/callback?with_response=true`;
+    const init = { method: "POST", ...encode(body) };
+    const answer = await request(send, url, init, { action: "reply", retries });
+    resolve(new Response(null, { status: 202 }));
+    return answer;
+  }
+
   // Discord answers 404 until it has processed the HTTP response.
   const call = (action: string, path: string, init: RequestInit) =>
     request(send, webhook + path, init, { action, pending: true, retries });
 
-  async function edit(data: MessageData, files?: readonly Upload[]) {
+  function edit(data: MessageData, files?: readonly Upload[]) {
     const init = { method: "PATCH", ...encode(data, files) };
-    await call("reply edit", "/messages/@original", init);
+    return call("reply edit", "/messages/@original", init);
   }
 
   async function remove() {
@@ -57,9 +69,9 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     deleted = true;
   }
 
-  async function followUp(data: MessageData, hidden: boolean, files?: readonly Upload[]) {
+  function followUp(data: MessageData, hidden: boolean, files?: readonly Upload[]) {
     const flags = withVisibility(data.flags, hidden);
-    await call("follow-up", "", { method: "POST", ...encode({ ...data, flags }, files) });
+    return call("follow-up", "", { method: "POST", ...encode({ ...data, flags }, files) });
   }
 
   function defer({ update, ephemeral }: ReplyPolicy) {
@@ -72,7 +84,12 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     });
   }
 
-  async function reply(value: HttpReply | EphemeralReply, policy: ReplyPolicy = {}) {
+  /** @param first - Sends the reply if it's the first response. */
+  async function deliver<Answer>(
+    value: HttpReply | EphemeralReply,
+    policy: ReplyPolicy,
+    first: (body: APIInteractionResponse) => Answer,
+  ) {
     const marked = isEphemeral(value);
     const hidden = marked || !!policy.ephemeral;
     const update = !!policy.update && !marked;
@@ -82,37 +99,54 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     if (files.length) defer({ update, ephemeral: hidden });
     if (!deferral && !replied) {
       if (rest.length) throw new RangeError(tooLong);
-      replied = true;
-      if (update)
-        return respond({ type: InteractionResponseType.UpdateMessage, data: edited(data) });
       const flags = withVisibility(data.flags, hidden);
-      const type = InteractionResponseType.ChannelMessageWithSource;
-      return respond({ type, data: { ...data, flags } });
+      const body: APIInteractionResponse = update
+        ? { type: InteractionResponseType.UpdateMessage, data: edited(data) }
+        : { type: InteractionResponseType.ChannelMessageWithSource, data: { ...data, flags } };
+      replied = true;
+      try {
+        return await first(body);
+      } catch (error) {
+        // Then the HTTP response can still say that something went wrong.
+        replied = false;
+        throw error;
+      }
     }
 
-    const first = { ...data, content };
+    const start = { ...data, content };
     const pending = !replied && !deleted && deferral;
     let isPrivate = hidden;
+    let answer;
     if (pending && (pending.update ? update : !marked || pending.ephemeral)) {
-      await edit(update ? edited(first) : first, files);
+      answer = await edit(update ? edited(start) : start, files);
       if (pending.update) isPrivate = isOnPrivateMessage(interaction);
     } else {
       // A message can't become private, so this replaces the one that says "thinking...".
       if (pending && !pending.update) await remove();
-      await followUp(first, hidden, files);
+      answer = await followUp(start, hidden, files);
     }
     replied = true;
     // The rest is as private as the message it continues.
     const { allowed_mentions } = data;
     for (const content of rest) await followUp({ content, allowed_mentions }, isPrivate);
+    return answer;
   }
 
-  async function original(): Promise<ViewTarget> {
-    const result = await call("reply lookup", "/messages/@original", { method: "GET" });
-    const message = await result.json();
-    if (!hasProperty(message, "id", isString) || !hasProperty(message, "channel_id", isString))
-      throw new Error("Discord returned a reply without an ID");
-    return { channelId: message.channel_id, messageId: message.id };
+  async function reply(value: HttpReply | EphemeralReply, policy: ReplyPolicy = {}) {
+    await deliver(value, policy, respond);
+  }
+
+  /** Sends a reply, and returns where it is. */
+  async function sendReply(value: HttpReply | EphemeralReply, policy: ReplyPolicy) {
+    const answer = await deliver(value, policy, callback);
+    const body: any = await answer.json();
+    // Only the answer to a first response has more than the message.
+    return targetOf(body.resource?.message ?? body);
+  }
+
+  async function original() {
+    const answer = await call("reply lookup", "/messages/@original", { method: "GET" });
+    return targetOf(await answer.json());
   }
 
   return {
@@ -122,6 +156,7 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     defer,
     reply,
     edit,
+    sendReply,
     original,
     get deferral() {
       return deferral;
@@ -133,6 +168,12 @@ export function createResponder(interaction: APIInteraction, send: Send) {
 }
 
 export type Responder = ReturnType<typeof createResponder>;
+
+function targetOf(message: unknown): MessageTarget {
+  if (!hasProperty(message, "id", isString) || !hasProperty(message, "channel_id", isString))
+    throw new Error("Discord returned a reply without an ID");
+  return { channelId: message.channel_id, messageId: message.id };
+}
 
 function isString(cause: unknown): cause is string {
   return isPrimitive(cause, "string");

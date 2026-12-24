@@ -40,13 +40,22 @@ import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
 import { readOptions } from "../option-descriptor.js";
 import { isPagesResponse, type PagesResponse } from "../page-settings.js";
 import { ephemeral, type ComponentResponse, type SentResponse } from "../responses.js";
+import { isSentMessage } from "../sent-message.js";
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { readerFor } from "./gateway-components.js";
-import { defer, endPage, finish, privately, reply, type ReplyPolicy } from "./gateway-responder.js";
+import {
+  defer,
+  endPage,
+  finish,
+  privately,
+  reply,
+  sendReply,
+  type ReplyPolicy,
+} from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
 import type { IdleTimers } from "./idle-pages.js";
 import { showPages } from "./pages.js";
@@ -341,6 +350,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   function isSent(response: NonNullable<Sendable>): response is SentResponse {
     return (
       response === mounted ||
+      isSentMessage(response) ||
       response instanceof InteractionResponse ||
       response instanceof InteractionCallbackResponse ||
       response instanceof Message
@@ -361,7 +371,9 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
       mounted = handle;
       return handle;
     };
-    return { make, open, mount };
+    const send: HandlerContext<RepliableInteraction>["send"] = (response) =>
+      sendReply(interaction, response, handler);
+    return { make, open, mount, send };
   }
 }
 

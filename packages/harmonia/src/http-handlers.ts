@@ -10,10 +10,11 @@ import type { HttpModule } from "./http.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
 import type { Cooldown } from "./http-messages.js";
-import type { HttpResult } from "./http-replies.js";
+import type { EphemeralReply, HttpReply, HttpResult } from "./http-replies.js";
 import type { TaskActions } from "./http-tasks.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
+import type { SentMessage } from "./sent-message.js";
 
 /**
  * Sets the type of `env`. Cloudflare's generated `Env` is used by default.
@@ -76,6 +77,11 @@ export interface HandlerContext extends TaskActions {
   open: Create<APIModalInteractionResponseCallbackData>;
   /** Sends a view as the reply and returns its handle. Return the handle as well. */
   mount: BoundMount;
+  /**
+   * Replies before the handler is done, and returns where the message is. Return that as well, since
+   * it's the reply.
+   */
+  send: (reply: HttpReply | EphemeralReply) => Promise<SentMessage>;
 }
 
 /**

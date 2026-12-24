@@ -1,4 +1,3 @@
-import { RESTJSONErrorCodes } from "discord-api-types/v10";
 import { storeKey } from "./component-state.js";
 
 /** A page that greys out its buttons if nobody uses them. */
@@ -36,12 +35,6 @@ const prefix = (token: string) => `h:${token}:`;
 /** Whether a message still shows the list. Another button on it could have replaced everything. */
 export function isShown({ token }: IdlePage, components: unknown) {
   return JSON.stringify(components).includes(prefix(token));
-}
-
-/** Whether the message or its channel is gone, so there's nothing left to grey out. */
-export function isDeleted(error: unknown) {
-  const { code } = Object(error);
-  return code === RESTJSONErrorCodes.UnknownMessage || code === RESTJSONErrorCodes.UnknownChannel;
 }
 
 /** Identifies a list for `schedule`, and is where its page is saved until then. */
