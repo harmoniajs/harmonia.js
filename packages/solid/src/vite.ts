@@ -32,10 +32,7 @@ export function solid() {
     enforce: "pre" as const,
     // Vite's dependency optimizer would bundle Solid's server build without asking resolveId.
     configEnvironment: () => ({
-      optimizeDeps: {
-        exclude: ["solid-js", "@harmonia.js/solid"],
-        include: ["@harmonia.js/solid > discord-api-types/v10"],
-      },
+      optimizeDeps: { exclude: ["solid-js", "@harmonia.js/solid"] },
     }),
     async resolveId(
       this: PluginContext,
