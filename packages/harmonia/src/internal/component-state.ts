@@ -42,23 +42,32 @@ interface ComponentInstance extends ComponentOwnership {
   state?: JsonValue;
 }
 
+/** Why a user can't use a component, as they'll read it. */
+export interface Refusal {
+  readonly refusal: string;
+}
+
+export const gone: Refusal = { refusal: "This interaction is no longer available." };
+const notYours: Refusal = { refusal: "This interaction belongs to someone else." };
+
 export function componentKey(customId: string) {
   const token = /^h:([a-f0-9]{32})$/.exec(customId)?.[1];
   return token && `harmonia:component:${token}`;
 }
 
-/** Loads a component and its saved state. Returns nothing if the user can't use it (anymore). */
+/** Loads a component and its saved state, unless the user can't use it (anymore). */
 export async function loadComponent<Entry extends Registered>(
   key: string,
   { components, store, logger, interactionId, userId }: LoadOptions<Entry>,
 ) {
   const saved = await store.get(key);
-  if (!saved) return undefined;
+  if (!saved) return gone;
   let entry: Entry | undefined;
   try {
     const instance = parseInstance(saved);
     entry = components.get(instance.definitionId);
-    if (!entry || !(instance.shared || instance.ownerId === userId)) return undefined;
+    if (!entry) return gone;
+    if (!instance.shared && instance.ownerId !== userId) return notYours;
     const { definition } = entry;
     return {
       ...entry,
@@ -71,7 +80,7 @@ export async function loadComponent<Entry extends Registered>(
     const handler = entry?.definition.id;
     const log = logger(entry?.module?.name ?? handler ?? "harmonia");
     log.error({ error: toError(cause), handler, interactionId }, "saved state doesn't fit");
-    return undefined;
+    return gone;
   }
 }
 

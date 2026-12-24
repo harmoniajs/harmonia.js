@@ -219,7 +219,7 @@ test("a denial can include a button that only this user can press", async () => 
   const { custom_id } = bot.calls[0]!.body.data.components[0].components[0];
 
   expect(await bot.click(custom_id, { user: "5" })).toMatchObject([
-    repliedPrivately("This interaction is no longer available."),
+    repliedPrivately("This interaction belongs to someone else."),
   ]);
   expect(await bot.click(custom_id)).toMatchObject([replied("Signed in")]);
 });

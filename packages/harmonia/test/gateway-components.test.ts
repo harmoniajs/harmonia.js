@@ -18,8 +18,8 @@ afterEach(() => {
   setSystemTime();
 });
 
-const privateReply = { path: "/callback", body: { type: 4 }, private: true };
 const gone = repliedPrivately("This interaction is no longer available.");
+const notYours = repliedPrivately("This interaction belongs to someone else.");
 
 const feedbackModal = () =>
   modal({
@@ -53,7 +53,7 @@ test("a modal opened from a command receives its state and fields", async () => 
     replied("Docs: Nice (string)"),
   ]);
   expect(await bot.submit(id, { body: "Nice", email: "" }, { user: "3" })).toMatchObject([
-    privateReply,
+    notYours,
   ]);
 });
 
@@ -92,7 +92,7 @@ test("only the owner can use a button, unless it's shared", async () => {
   const own = sent[0]?.body.data.components[0].components[0].custom_id;
   const { custom_id: shared } = await vote.make({ label: "Vote", shared: true });
 
-  expect(await bot.click(own, { user: "6" })).toMatchObject([privateReply]);
+  expect(await bot.click(own, { user: "6" })).toMatchObject([notYours]);
   expect(await bot.click(own, { user: "5" })).toMatchObject([replied("Vote by 5")]);
   expect(await bot.click(shared, { user: "6" })).toMatchObject([replied("Vote by 6")]);
 });

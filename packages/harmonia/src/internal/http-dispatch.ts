@@ -29,7 +29,13 @@ import { createLog, type LoggerFactory } from "../logger.js";
 import { readOptions } from "../option-descriptor.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
-import { componentKey, loadComponent, mintComponent } from "./component-state.js";
+import {
+  componentKey,
+  gone,
+  loadComponent,
+  mintComponent,
+  type Refusal,
+} from "./component-state.js";
 import { storeFor } from "./http-config.js";
 import type { ReplyPolicy, Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
@@ -97,7 +103,7 @@ interface CreateOptions {
   state?: unknown;
 }
 
-const unavailable = ephemeral("This interaction is no longer available.");
+const unavailable = ephemeral(gone.refusal);
 
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
 const unreadable = (cause: unknown): Route => ({
@@ -150,8 +156,8 @@ export async function dispatch(
       return runtime.dispatch(click).finally(() => clearTimeout(timer));
     }
     const found = await componentRoute(interaction).catch(unreadable);
-    if (found) return answer(interaction, found);
-    return responder.reply(unavailable);
+    if ("refusal" in found) return responder.reply(ephemeral(found.refusal));
+    return answer(interaction, found);
   }
 
   function commandRoute({ data }: APIApplicationCommandInteraction): Route | undefined {
@@ -190,14 +196,15 @@ export async function dispatch(
     return found && { ...found, module, guards };
   }
 
-  async function componentRoute(interaction: Component): Promise<Route | undefined> {
+  async function componentRoute(interaction: Component): Promise<Route | Refusal> {
     const { type, data } = interaction;
     const key = componentKey(data.custom_id);
-    if (!key) return undefined;
+    if (!key) return gone;
     const options = { components, store: state(), logger, interactionId, userId };
     const found = await loadComponent(key, options);
+    if ("refusal" in found) return found;
     const kind = type === InteractionType.ModalSubmit ? "modal" : data.component_type;
-    if (found?.definition.type !== kind) return undefined;
+    if (found.definition.type !== kind) return gone;
     const { definition, module, guards, claim } = found;
     return {
       name: definition.id,

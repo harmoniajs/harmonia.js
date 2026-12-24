@@ -141,7 +141,7 @@ describe("persisted components", () => {
 
     const stranger = interactionFixture(component.custom_id, "stranger");
     client.emit(Events.InteractionCreate, stranger.interaction);
-    expect((await stranger.response).content).toBe("This interaction is no longer available.");
+    expect((await stranger.response).content).toBe("This interaction belongs to someone else.");
     expect(store.values.has(key)).toBeTrue();
 
     const first = interactionFixture(component.custom_id, "owner");
