@@ -1,6 +1,6 @@
 {
   "name": "@harmonia.js/solid",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0",
   "description": "Reactive Discord messages with Solid",
   "license": "MIT",
   "repository": {
@@ -65,7 +65,7 @@
     "harmonia.js": "workspace:*"
   },
   "peerDependencies": {
-    "harmonia.js": "~0.1.0-alpha.5",
+    "harmonia.js": "~0.1.0",
     "solid-js": "^2.0.6"
   },
   "engines": {
