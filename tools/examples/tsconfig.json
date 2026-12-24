@@ -1,4 +1,4 @@
-// The app that the examples in the docs are checked in, against the packages' source.
+// Checks the example bots and the code in the docs against the packages' source.
 {
   "extends": "../../tsconfig.json",
   "compilerOptions": {
@@ -11,5 +11,5 @@
       "@harmonia.js/solid/*": ["../../packages/solid/src/*.ts"]
     }
   },
-  "include": ["**/*.ts"]
+  "include": ["**/*.ts", "../../examples"]
 }

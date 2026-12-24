@@ -13,8 +13,7 @@
     "dist",
     "docs",
     "README.md",
-    "LICENSE",
-    "examples/counter.tsx"
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": [

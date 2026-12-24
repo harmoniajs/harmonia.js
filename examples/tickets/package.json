@@ -1,0 +1,19 @@
+{
+  "name": "tickets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "bun src/deploy.ts",
+    "start": "bun src/bot.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "discord.js": "^14.26.0",
+    "harmonia.js": "^0.1.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^5.9.3"
+  }
+}

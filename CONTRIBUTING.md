@@ -18,6 +18,7 @@ bun run test
 | `packages/harmonia`      | `harmonia.js`        |
 | `packages/solid`         | `@harmonia.js/solid` |
 | `apps/docs/content/docs` | The guides           |
+| `examples`               | Complete bots        |
 
 ## Test your change
 

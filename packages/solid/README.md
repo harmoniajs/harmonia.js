@@ -61,6 +61,6 @@ Only the person who opened a view can click its buttons, unless you pass `{ shar
 - [Solid views](https://harmonia.js.org/docs/ui/solid/)
 - [JSX components](https://harmonia.js.org/docs/ui/jsx/)
 - [Durable views](https://harmonia.js.org/docs/ui/durable/)
-- [A complete durable counter](https://github.com/harmoniajs/harmonia.js/blob/main/packages/solid/examples/counter.tsx)
+- [A complete poll bot](https://github.com/harmoniajs/harmonia.js/tree/main/examples/poll)
 
 The guides are also in the package, in `docs/`.

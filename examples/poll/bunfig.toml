@@ -1,0 +1,4 @@
+preload = ["@harmonia.js/solid/preload"]
+
+[test]
+preload = ["@harmonia.js/solid/preload"]
