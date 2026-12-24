@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use Bun 1.4 and Node.js 24.15 or later.
+Use Bun 1.5 and Node.js 24.15 or later.
 
 ```sh
 bun install
