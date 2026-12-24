@@ -1,3 +1,15 @@
+## 0.1.3 (2026-12-24)
+
+### Features
+
+- start a bot with bun create harmonia.js ([#92](https://github.com/harmoniajs/harmonia.js/pull/92)) ([`d435ef0`](https://github.com/harmoniajs/harmonia.js/commit/d435ef07334d0e73a8307a8ab6f8221cac3cd411))
+- click buttons on any message in testBot ([#96](https://github.com/harmoniajs/harmonia.js/pull/96)) ([`89c9107`](https://github.com/harmoniajs/harmonia.js/commit/89c91071dfcab9b235b2260a4dda13abc9b8c6f5))
+- add cooldowns ([#97](https://github.com/harmoniajs/harmonia.js/pull/97)) ([`df62753`](https://github.com/harmoniajs/harmonia.js/commit/df627538962b3ac0cd2d510bffd43e6b8319cb75))
+- let apps replace Harmonia's own messages ([#99](https://github.com/harmoniajs/harmonia.js/pull/99)) ([`691f37e`](https://github.com/harmoniajs/harmonia.js/commit/691f37e3e0339921a104760e903130429a29a63c))
+- add pagination ([#100](https://github.com/harmoniajs/harmonia.js/pull/100)) ([`1a986dc`](https://github.com/harmoniajs/harmonia.js/commit/1a986dc8b69bb3b0566095523f703739a776938a))
+- let modals edit their message on Discord.js ([#101](https://github.com/harmoniajs/harmonia.js/pull/101)) ([`1637cef`](https://github.com/harmoniajs/harmonia.js/commit/1637ceff48c4d1127c050b296bbe5afa90b4c346))
+- jump to a page ([#102](https://github.com/harmoniajs/harmonia.js/pull/102)) ([`ab0da8a`](https://github.com/harmoniajs/harmonia.js/commit/ab0da8a3d68aece9c268234666beb409077bf9c8))
+
 ## 0.1.2 (2026-12-24)
 
 ### Fixes
