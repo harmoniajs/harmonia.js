@@ -169,11 +169,7 @@ test.each(everyWay)("returning a deferral isn't a reply (%s)", async (way) => {
     run: ({ interaction }) => interaction.deferReply(),
   });
 
-  expect(await refund()).toMatchObject([
-    deferred,
-    edited("Responded privately."),
-    followedUpPrivately("Something went wrong."),
-  ]);
+  expect(await refund()).toMatchObject([deferred, edited("Something went wrong.")]);
   expect(bot.logged).toMatchObject([{ error: { message: reply } }]);
 });
 
@@ -204,11 +200,7 @@ test("a button that returns nothing leaves its message as it is", async () => {
 test("a deferred button that returns nothing is an error", async () => {
   const { bot, refund } = await refundBot("button", { defer: true, run() {} });
 
-  expect(await refund()).toMatchObject([
-    deferred,
-    edited("Responded privately."),
-    followedUpPrivately("Something went wrong."),
-  ]);
+  expect(await refund()).toMatchObject([deferred, edited("Something went wrong.")]);
   expect(bot.logged).toMatchObject([{ error: { message: reply } }]);
 });
 

@@ -241,6 +241,15 @@ test("after deferring, the reply from onError edits the message", async () => {
   expect(bot.calls).toMatchObject([{ method: "PATCH", body: { content: "Refund failed." } }]);
 });
 
+test.each(everyWay)("the fallback takes the place of a deferral (%s)", async (way) => {
+  const { bot, refund } = await refundBot(way, { defer: true, run: fail });
+
+  expect(await refund()).toMatchObject({ type: 5 });
+  expect(bot.calls).toMatchObject([
+    { method: "PATCH", body: { content: "Something went wrong." } },
+  ]);
+});
+
 test("an onError whose reply can't be sent passes the error on", async () => {
   const { bot, refund } = await refundBot(
     "slash command",

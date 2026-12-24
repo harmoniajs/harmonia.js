@@ -89,7 +89,7 @@ When a guard or `run` throws, Harmonia looks for an `onError` on:
 2. Its module.
 3. The app.
 
-The first one that replies wins. If none do, the user sees "Something went wrong." Either way, the error is [logged](../application#logging).
+The first one that replies wins. If none do, the user sees "Something went wrong." Only they can see it, unless `defer` already started a public reply. Either way, the error is [logged](../application#logging).
 
 ```ts
 const report = command({

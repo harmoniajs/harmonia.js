@@ -244,7 +244,11 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   }
 
   async function apologize() {
-    await reply(interaction, ephemeral("Something went wrong.")).catch((error: unknown) =>
+    const { deferred, replied } = interaction;
+    const apology = "Something went wrong.";
+    // Everyone already sees that a public deferral is "thinking...", so it can say what happened.
+    const isPublic = deferred && !replied && interaction.ephemeral === false;
+    await reply(interaction, isPublic ? apology : ephemeral(apology)).catch((error: unknown) =>
       log.error({ error }, "failed to send error reply"),
     );
   }
