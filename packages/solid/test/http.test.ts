@@ -29,7 +29,7 @@ test("a durable view answers clicks from handlers that never saw it", async () =
   const { bot, store } = setup(() => definition(initial), { views: [definition] });
   const opened = await bot.command("open");
   expect(opened).toMatchObject({ type: 4, data: { flags: 32768 } });
-  expect(bot.calls).toMatchObject([{ method: "GET", path: "/messages/@original" }]);
+  expect(bot.calls).toMatchObject([{ method: "POST", path: "/interactions/123/token/callback" }]);
   const [increment] = controls(opened.data);
 
   const first = await bot.click(increment!);
@@ -84,7 +84,7 @@ test("updates and expires views from other code with the bot token", async () =>
     { views: [definition], token: () => "secret", schedule: (id) => void scheduled.push(id) },
   );
   await bot.command("open");
-  expect(bot.calls).toMatchObject([{ method: "GET", path: "/messages/@original" }]);
+  expect(bot.calls).toMatchObject([{ method: "POST", path: "/interactions/123/token/callback" }]);
   expect(scheduled).toEqual([id]);
   const { views } = bot.app;
   const updated = await views.with({}, definition, id, (view) =>
@@ -175,9 +175,8 @@ test("uploads a view's files, and keeps a private view private", async () => {
     ],
   });
   expect(await bot.command("open")).toEqual({ type: 5, data: { flags: 64 } });
-  expect(bot.calls[0]).toMatchObject({ method: "PATCH", files: ["report.txt"] });
+  expect(bot.calls).toMatchObject([{ method: "PATCH", files: ["report.txt"] }]);
   expect(bot.calls[0]?.body.allowed_mentions).toEqual({ parse: [] });
-  expect(bot.calls[1]).toMatchObject({ method: "GET" });
 });
 
 test("replies with an error when the first save fails", async () => {
@@ -199,15 +198,25 @@ test("replies with an error when the first save fails", async () => {
   expect(bot.logged).toMatchObject([{ error: { message: "Store unavailable" } }]);
 });
 
-test("a view works even if Discord never confirms its message", async () => {
+test("a view that Discord rejects is an error", async () => {
   const definition = counter();
   const { bot } = setup(() => definition(initial), { views: [definition] });
   bot.failure.status = 400;
-  const opened = await bot.command("open");
+  expect(await bot.command("open")).toMatchObject({
+    type: 4,
+    data: { content: "Something went wrong.", flags: 64 },
+  });
   expect(bot.logged).toMatchObject([
-    { error: { message: "Discord reply lookup failed (400)" }, interactionId: "123" },
+    { error: { message: "Discord reply failed (400)" }, interactionId: "123" },
   ]);
-  const { data } = await bot.click(controls(opened.data)[0]!);
+});
+
+test("a view works even if Discord's answer to it is lost", async () => {
+  const definition = counter();
+  const { bot } = setup(() => definition(initial), { views: [definition] });
+  bot.failure.status = 400;
+  await bot.command("open");
+  const { data } = await bot.click(controls(bot.calls[0]?.body.data)[0]!);
   expect(JSON.stringify(data)).toContain("**Counter:** 1 / 2");
 });
 

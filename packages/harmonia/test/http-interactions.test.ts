@@ -23,7 +23,7 @@ import {
 } from "../src/http.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 import * as ui from "../src/ui.js";
-import { accepted, httpDiscord, publicKey } from "./http-discord.js";
+import { httpDiscord, publicKey } from "./http-discord.js";
 
 const reply = (run: (context: SlashContext) => HttpResult | Promise<HttpResult>) =>
   command({ name: "run", description: "Run", run });
@@ -338,7 +338,7 @@ test("`send()` replies in a request of its own, and an error still gets through"
   });
   const bot = httpDiscord({ commands: [poll] });
 
-  expect(await bot.command("poll")).toBe(accepted);
+  await bot.command("poll");
   const sent = {
     method: "POST",
     path: "/interactions/123/token/callback",
