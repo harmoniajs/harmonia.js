@@ -1,7 +1,7 @@
 {
   "name": "harmonia.js",
   "version": "0.1.0",
-  "description": "A typed Discord.js framework for commands, components, and interactions",
+  "description": "A TypeScript framework for Discord bots, on Discord.js or plain HTTP",
   "keywords": [
     "discord",
     "discord.js",
