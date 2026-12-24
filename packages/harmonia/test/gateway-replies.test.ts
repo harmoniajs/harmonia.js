@@ -6,6 +6,7 @@ import {
   deferred,
   deferredPrivately,
   deferredUpdate,
+  deletedReply,
   edited,
   everyWay,
   followedUp,
@@ -16,19 +17,33 @@ import {
   repliedPrivately,
 } from "./gateway-discord.js";
 
-test.each(everyWay)("a private reply to a public deferral follows it (%s)", async (way) => {
+test.each(everyWay)("a private reply to a public deferral replaces it (%s)", async (way) => {
   for (const reply of [
     ephemeral("Refunded"),
     { content: "Refunded", flags: MessageFlags.Ephemeral } as const,
   ]) {
     const { refund } = await refundBot(way, { defer: true, run: () => reply });
 
-    expect(await refund()).toMatchObject([
-      deferred,
-      edited("Responded privately."),
-      followedUpPrivately("Refunded"),
-    ]);
+    expect(await refund()).toMatchObject([deferred, deletedReply, followedUpPrivately("Refunded")]);
   }
+});
+
+test.each(everyWay)("the fallback for that private reply is private too (%s)", async (way) => {
+  const invalid = {
+    toJSON() {
+      throw new Error("An embed needs a title");
+    },
+  };
+  const { refund } = await refundBot(way, {
+    defer: true,
+    run: () => ephemeral({ embeds: [invalid] }),
+  });
+
+  expect(await refund()).toMatchObject([
+    deferred,
+    deletedReply,
+    followedUpPrivately("Something went wrong."),
+  ]);
 });
 
 test.each(everyWay)("a private reply to a private deferral edits it (%s)", async (way) => {
@@ -95,7 +110,7 @@ test.each(everyWay)("a long private reply stays private to the end (%s)", async 
   ]);
   expect(await atTheEnd.refund()).toMatchObject([
     deferred,
-    edited("Responded privately."),
+    deletedReply,
     followedUpPrivately(start),
     followedUpPrivately(end),
   ]);

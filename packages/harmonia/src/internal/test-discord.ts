@@ -27,7 +27,7 @@ export interface Exchange {
   readonly source?: PostedMessage;
   /** The messages that the bot sent, in order. */
   readonly sent: PostedMessage[];
-  /** The message that `@original` stands for. */
+  /** The message that `@original` stands for, even if the bot deleted it. */
   original?: PostedMessage;
   modal?: APIModalInteractionResponseCallbackData;
   choices?: readonly APIApplicationCommandOptionChoice[];
@@ -122,6 +122,13 @@ export function createTestDiscord(server: TestServer) {
     return message;
   }
 
+  function remove(message: PostedMessage | undefined, { sent }: Exchange) {
+    if (!message) return found(message);
+    messages.delete(message.data.id);
+    if (sent.includes(message)) sent.splice(sent.indexOf(message), 1);
+    return new Response(null, { status: 204 });
+  }
+
   /** Handles the bot's first response to an interaction. */
   function answer(token: string, { type, data }: BotResponse, files?: readonly File[]) {
     const exchange = exchanges.get(token);
@@ -167,9 +174,11 @@ export function createTestDiscord(server: TestServer) {
       // Over HTTP, the bot can be faster than its own first response.
       await exchange?.answered.promise;
       if (exchange && method === "POST" && !rest.length) return found(followUp(exchange));
-      const message = rest[1] === "@original" ? exchange?.original : messages.get(rest[1] ?? "");
+      const messageId = rest[1] === "@original" ? exchange?.original?.data.id : rest[1];
+      const message = messages.get(messageId ?? "");
       if (method === "GET") return found(message);
       if (method === "PATCH") return found(message && edit(message, body, files));
+      if (method === "DELETE" && exchange) return remove(message, exchange);
     }
     if (path === "/users/@me/channels")
       return Response.json(server.directMessages(body.recipient_id));
@@ -181,7 +190,7 @@ export function createTestDiscord(server: TestServer) {
 
     /** After a deferral, Discord edits "thinking..." instead of sending another message. */
     function followUp(exchange: Exchange) {
-      const { original } = exchange;
+      const original = messages.get(exchange.original?.data.id ?? "");
       const isWaiting = ((original?.data.flags ?? 0) & MessageFlags.Loading) !== 0;
       return original && isWaiting ? edit(original, body, files) : reply(exchange, body, files);
     }

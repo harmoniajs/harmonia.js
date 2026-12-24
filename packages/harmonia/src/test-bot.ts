@@ -258,7 +258,7 @@ export function createTestBot<
   discord: TestDiscord,
   { app, deliver, runTasks, stop }: Runtime<App>,
 ): TestBot<App> & { readonly messages: readonly TestReply[] } {
-  /** What a message says if there is none, because the bot opened a modal. */
+  /** What a message says if there is none, because the bot opened a modal or deleted its reply. */
   const blank: PostedMessage = { data: server.message({}), files: new Map() };
 
   async function send(
@@ -288,9 +288,9 @@ export function createTestBot<
   }
 
   async function use(type: InteractionType, data: object, sender: TestSender, on?: PostedMessage) {
-    const { sent, modal } = await send(type, data, sender, on);
+    const { sent, original, modal } = await send(type, data, sender, on);
     const [message = on, ...followUps] = sent;
-    if (!message && !modal) throw new Error("The bot didn't reply");
+    if (!message && !original && !modal) throw new Error("The bot didn't reply");
     return read(sender, message, followUps, modal);
   }
 
