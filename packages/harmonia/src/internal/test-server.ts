@@ -27,10 +27,23 @@ let created = 0n;
 /** Creates an ID. Discord.js reads the current time from it. */
 export const snowflake = () => String((BigInt(Date.now() - discordEpoch) << 22n) + created++);
 
+const threadTypes = new Set([
+  ChannelType.AnnouncementThread,
+  ChannelType.PublicThread,
+  ChannelType.PrivateThread,
+]);
+
+export const isThread = ({ type }: { readonly type: ChannelType }) => threadTypes.has(type);
+
 /** Creates the server that a test bot is in, and fills in what a test leaves out. */
 export function createTestServer() {
+  const id = snowflake();
   const ids = new Map<string, string>();
+  const users = new Map<string, APIUser>();
   const roles = new Map<string, APIRole>();
+  const channels = new Map<string, APIInteractionDataResolvedChannel>();
+  /** Who the bot has direct messages with, by the ID of the channel. */
+  const recipients = new Map<string, APIUser>();
 
   /** The same name always gets the same ID, so a test can mention someone twice. */
   function identify(kind: string, givenId?: string, name = givenId ?? kind) {
@@ -43,7 +56,10 @@ export function createTestServer() {
   function user(given: TestUser = {}): APIUser {
     const { permissions: _permissions, roles: _roles, ...profile } = given;
     const { id, name: username } = identify("user", given.id, given.username);
-    return { global_name: null, avatar: null, discriminator: "0", ...profile, id, username };
+    const defaults = { global_name: null, avatar: null, discriminator: "0" };
+    const user = { ...defaults, ...profile, id, username };
+    users.set(id, user);
+    return user;
   }
 
   function role(given: TestRole): APIRole {
@@ -79,11 +95,26 @@ export function createTestServer() {
     };
   }
 
-  function channel(given: TestChannel): APIInteractionDataResolvedChannel {
-    const defaults = { type: ChannelType.GuildText, permissions: "0" };
+  function channel(given: TestChannel) {
     const identity = identify("channel", given.id, given.name ?? undefined);
-    return { ...defaults, ...given, ...identity } as APIInteractionDataResolvedChannel;
+    const known = channels.get(identity.id);
+    const type = given.type ?? known?.type ?? ChannelType.GuildText;
+    const defaults = { guild_id: id, permissions: "0", ...(isThread({ type }) && newThread()) };
+    const settings = { ...defaults, ...known, ...given, ...identity, type };
+    const channel = settings as APIInteractionDataResolvedChannel;
+    channels.set(channel.id, channel);
+    return channel;
   }
+
+  const newThread = () => ({
+    parent_id: general.id,
+    thread_metadata: {
+      archived: false,
+      archive_timestamp: new Date().toISOString(),
+      auto_archive_duration: 1440,
+      locked: false,
+    },
+  });
 
   function attachment(given: TestAttachment): APIAttachment {
     const { id = snowflake(), filename = "file" } = given;
@@ -113,25 +144,32 @@ export function createTestServer() {
     };
   }
 
-  const id = snowflake();
   const bot = { ...user({ username: "bot" }), bot: true };
-  const general = { id: snowflake(), type: ChannelType.GuildText, name: "general" } as const;
+  const general = channel({ name: "general" });
   const owner = user({ username: "owner" });
   role({ id, name: "@everyone" });
   // The bot can do everything, so a test doesn't have to set up its permissions.
   const me = { ...member({ permissions: ["Administrator"] }), user: bot };
 
   /** The channel where the bot and a user send each other messages. */
-  function directMessages(recipient: { readonly id: string }) {
-    const { id } = identify("dm", undefined, recipient.id);
+  function directMessages(userId: string) {
+    const recipient = users.get(userId) ?? user({ id: userId });
+    const { id } = identify("dm", undefined, userId);
+    recipients.set(id, recipient);
     return { id, type: ChannelType.DM, recipients: [recipient] } as const;
   }
 
+  /** Who sees a message that isn't a reply, and where. */
+  function audience({ channel_id: id }: APIMessage): TestSender {
+    const recipient = recipients.get(id);
+    return recipient ? { as: recipient, dm: true } : { channel: channels.get(id) ?? { id } };
+  }
+
   /** Who sent an interaction, and from where. */
-  function origin({ as, dm }: TestSender) {
+  function origin({ as, dm, channel: given = general }: TestSender) {
     const sender = user(as);
     if (dm) {
-      const channel = directMessages(sender);
+      const channel = directMessages(sender.id);
       return {
         context: InteractionContextType.BotDM,
         channel_id: channel.id,
@@ -140,10 +178,11 @@ export function createTestServer() {
         authorizing_integration_owners: { [ApplicationIntegrationType.GuildInstall]: "0" },
       };
     }
+    const place = channel(given);
     return {
       context: InteractionContextType.Guild,
-      channel_id: general.id,
-      channel: { ...general, guild_id: id, permissions: "0" },
+      channel_id: place.id,
+      channel: place,
       guild_id: id,
       guild: { id, locale: Locale.EnglishUS, features: [] },
       guild_locale: Locale.EnglishUS,
@@ -157,6 +196,8 @@ export function createTestServer() {
     bot,
     /** Every role that a test has mentioned. */
     roles,
+    /** Every channel that a test has mentioned, and every thread that the bot has started. */
+    channels,
     user,
     role,
     member,
@@ -164,6 +205,7 @@ export function createTestServer() {
     attachment,
     message,
     directMessages,
+    audience,
     origin,
     /** The server as the Gateway sends it. */
     toJSON: () => ({
@@ -172,7 +214,8 @@ export function createTestServer() {
       owner_id: owner.id,
       preferred_locale: Locale.EnglishUS,
       features: [],
-      channels: [general],
+      channels: [...channels.values()].filter((channel) => !isThread(channel)),
+      threads: [...channels.values()].filter(isThread),
       members: [me],
       roles: [...roles.values()],
       emojis: [],

@@ -59,17 +59,22 @@ await form.submit({ player: { username: "sam" }, reason: "Spam" });
 
 Buttons go by their text and menus by their placeholder. If several look the same, pick one with `{ index: 1 }`. A modal's fields go by their key in `fields`.
 
-## Choose who does it
+## Choose who does it, and where
 
 ```ts
+import { ChannelType } from "harmonia.js/enums";
+
 const mod: TestUser = { username: "alex", permissions: ["BanMembers"] };
 
 await bot.command("ban", { player: { username: "sam" } }, { as: mod });
 await reply.click("Approve", { as: mod });
 await bot.command("help", {}, { dm: true });
+await bot.command("close", {}, { channel: { name: "ticket", type: ChannelType.PrivateThread } });
 ```
 
 Without `as`, commands come from a user called `user` who has no permissions, and clicks come from whoever used the command. Give a user `roles` if your handler checks those.
+
+Commands are used in a text channel called `general`, unless you set `dm` or a `channel`.
 
 ## Read the reply
 
@@ -93,9 +98,23 @@ expect(reply.content).toBe("1");
 
 If your handler throws, the reply is what a user would see, such as "Something went wrong." The error is in the test's output.
 
+## Read other messages
+
+`bot.messages` has what your bot sent with `channel.send()` or `user.send()`, oldest first. You can click those like a reply:
+
+```ts
+await bot.command("ticket", { subject: "Can't log in" });
+
+const ticket = bot.messages[0]!;
+expect(ticket.content).toContain("Can't log in");
+await ticket.click("Close", { as: mod });
+```
+
+A click comes from the channel or thread that the message is in. On a direct message, it comes from the person who got it.
+
 ## Answer other requests
 
-Replies work by themselves. Anything else that your bot asks Discord for, such as a ban or a message to another channel, goes to `onRequest`:
+Replies, other messages and new threads work by themselves. Anything else that your bot asks Discord for, such as a ban, goes to `onRequest`:
 
 ```ts
 test("bans people", async () => {
@@ -126,7 +145,7 @@ import { testBot } from "harmonia.js/http/testing";
 const bot = testBot({ modules: [feedback], env: { DB: fakeDatabase } });
 ```
 
-Everything else is the same, except that there's no `onRequest` or `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+Everything else is the same, except that there's no `messages`, `onRequest` or `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 
 ## Stop the bot
 

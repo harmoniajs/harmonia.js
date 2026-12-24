@@ -445,16 +445,18 @@ describe.each(runtimes)("over $runtime", (library) => {
       ...about,
       name: "whoami",
       run({ interaction }) {
-        const { member, guildId, guild_id = guildId } = interaction as any;
+        const { member, channel } = interaction as any;
         const permissions = member?.permissions?.bitfield ?? member?.permissions;
-        return [nameOf(interaction), guild_id ? "server" : "DM", permissions ?? "none"].join(" ");
+        return [nameOf(interaction), channel?.name ?? "DM", permissions ?? "none"].join(" ");
       },
     });
     const bot = testBot({ modules: [{ commands: [whoami] }] });
 
-    expect((await bot.command("whoami")).content).toBe("user server 0");
-    expect((await bot.command("whoami", {}, { as: mod })).content).toBe("alex server 4");
+    expect((await bot.command("whoami")).content).toBe("user general 0");
+    expect((await bot.command("whoami", {}, { as: mod })).content).toBe("alex general 4");
     expect((await bot.command("whoami", {}, { dm: true })).content).toBe("user DM none");
+    const channel = { name: "news" };
+    expect((await bot.command("whoami", {}, { channel })).content).toBe("user news 0");
   });
 
   test("answers with the bot's error handling", async () => {
@@ -551,21 +553,79 @@ describe("over Gateway", () => {
     const warn = command({
       ...about,
       name: "warn",
-      options: { player: gateway.option.user("Who to warn") },
-      async run({ interaction, options }) {
-        await options.player.send("Stop it.");
-        if (!interaction.channel?.isSendable()) return "Can't send messages here.";
-        const log = await interaction.channel.send("Warned someone.");
-        return (await log.edit(`Warned ${options.player.username}.`)).content;
+      options: {
+        player: gateway.option.user("Who to warn"),
+        log: gateway.option.channel("Where to log it"),
+      },
+      async run({ options: { player, log } }) {
+        await player.send("Stop it.");
+        if (!("send" in log)) return "Can't send messages there.";
+        const entry = await log.send("Warned someone.");
+        return (await entry.edit(`Warned ${player.username}.`)).content;
       },
     });
     const bot = testBot({
       modules: [{ commands: [warn] }],
       onRequest: ({ body }) => void sent.push(body.content),
     });
-    const reply = await bot.command("warn", { player: { username: "sam" } });
-    expect(reply.content).toBe("Warned sam.");
+    const values = { player: { username: "sam" }, log: { name: "log" } };
+    expect((await bot.command("warn", values)).content).toBe("Warned sam.");
     expect(sent).toEqual(["Stop it.", "Warned someone."]);
+    expect(bot.messages).toMatchObject([{ content: "Stop it." }, { content: "Warned sam." }]);
+  });
+
+  test("clicks buttons in threads", async () => {
+    const close = gateway.button({
+      id: "close",
+      run({ interaction: { channel, user } }) {
+        if (!channel?.isThread()) return "This isn't a ticket.";
+        return `${user.username} closed ${channel.name} in ${channel.parent?.name}.`;
+      },
+    });
+    const open = command({
+      ...about,
+      name: "open",
+      async run({ interaction: { channel } }) {
+        if (channel?.type !== ChannelType.GuildText) return "Use this in a text channel.";
+        const thread = await channel.threads.create({ name: "ticket" });
+        const button = await close.make({ shared: true, label: "Close" });
+        await thread.send({ content: "What's wrong?", components: [ui.row(button)] });
+        return "Opened a ticket.";
+      },
+    });
+    const bot = testBot({ modules: [{ commands: [open], components: [close] }] });
+
+    expect((await bot.command("open")).content).toBe("Opened a ticket.");
+    const ticket = bot.messages[0]!;
+    expect(ticket.content).toBe("What's wrong?");
+    const closed = await ticket.click("Close", { as: { username: "sam" } });
+    expect(closed.content).toBe("sam closed ticket in general.");
+
+    for (const channel of [{ name: "ticket" }, { name: "Voice", type: ChannelType.GuildVoice }])
+      expect((await bot.command("open", {}, { channel })).content).toBe(
+        "Use this in a text channel.",
+      );
+  });
+
+  test("clicks buttons on direct messages", async () => {
+    const join = gateway.button({
+      id: "join",
+      run: ({ interaction }) =>
+        interaction.inGuild() ? "Not here." : `Welcome, ${interaction.user.username}!`,
+    });
+    const invite = command({
+      ...about,
+      name: "invite",
+      options: { player: gateway.option.user("Who to invite") },
+      async run({ options: { player } }) {
+        const button = await join.make({ ownerId: player.id, label: "Join" });
+        await player.send({ content: "Join us?", components: [ui.row(button)] });
+        return "Invited.";
+      },
+    });
+    const bot = testBot({ modules: [{ commands: [invite], components: [join] }] });
+    await bot.command("invite", { player: { username: "sam" } });
+    expect((await bot.messages[0]!.click("Join")).content).toBe("Welcome, sam!");
   });
 
   test("gives the bot what `onRequest` returns", async () => {

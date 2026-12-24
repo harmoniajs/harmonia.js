@@ -1,4 +1,5 @@
 import {
+  ChannelType,
   InteractionResponseType,
   MessageFlags,
   RESTJSONErrorCodes,
@@ -75,6 +76,8 @@ export function readRequest(url: string, init: RequestInit): DiscordRequest {
 /** Creates the part of Discord that a bot replies to. It keeps the messages, so they can change. */
 export function createTestDiscord(server: TestServer) {
   const messages = new Map<string, PostedMessage>();
+  /** The messages that aren't replies. */
+  const sent: PostedMessage[] = [];
   const exchanges = new Map<string, Exchange & { answered: PromiseWithResolvers<void> }>();
 
   function open(channelId: string, source?: PostedMessage): Exchange {
@@ -169,7 +172,7 @@ export function createTestDiscord(server: TestServer) {
       if (method === "PATCH") return found(message && edit(message, body, files));
     }
     if (path === "/users/@me/channels")
-      return Response.json(server.directMessages({ id: body.recipient_id }));
+      return Response.json(server.directMessages(body.recipient_id));
     if (resource === "channels" && token === "messages" && method === "PATCH") {
       const message = messages.get(rest[0] ?? "");
       return found(message && !isPrivate(message.data) ? edit(message, body, files) : undefined);
@@ -184,13 +187,22 @@ export function createTestDiscord(server: TestServer) {
     }
   }
 
-  /** Posts what `channel.send()` sends, because Discord.js needs the new message. */
-  function send({ method, path, body, files }: DiscordRequest) {
-    const channelId = method === "POST" && /^\/channels\/(\d+)\/messages$/.exec(path)?.[1];
-    return channelId ? post(channelId, body, files).data : undefined;
+  /** Sends a message to a channel or starts a thread, and returns what's new. */
+  function create({ method, path, body, files }: DiscordRequest) {
+    const pattern = /^\/channels\/(\d+)(?:\/messages\/(\d+))?\/(messages|threads)$/;
+    const [, channelId, messageId, kind] = pattern.exec(path) ?? [];
+    if (method !== "POST" || !channelId) return undefined;
+    if (kind === "threads") {
+      // A thread has the same ID as the message that it's under.
+      const id = messageId ?? snowflake();
+      return server.channel({ type: ChannelType.PublicThread, ...body, id, parent_id: channelId });
+    }
+    const message = post(channelId, body, files);
+    sent.push(message);
+    return message.data;
   }
 
-  return { open, answer, request, send };
+  return { sent, open, answer, request, create };
 }
 
 function found(message: PostedMessage | undefined) {

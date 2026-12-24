@@ -92,6 +92,12 @@ export interface TestSender {
    * @defaultValue false
    */
   readonly dm?: boolean;
+  /**
+   * The channel to use it in. To use it in a thread, set the `type`.
+   *
+   * @defaultValue A text channel called `general`.
+   */
+  readonly channel?: TestChannel;
 }
 
 /** Who uses a component, and which one. */
@@ -99,7 +105,8 @@ export interface TestClick {
   /**
    * Who uses it.
    *
-   * @defaultValue Whoever the message is a reply to.
+   * @defaultValue Whoever the reply or direct message is for. For a message in a channel, a user
+   * called `user`.
    */
   readonly as?: TestUser;
   /** Which one, if several look the same. The first is `0`. */
@@ -234,7 +241,11 @@ interface Runtime<App> {
 /** Creates a test bot for either runtime. */
 export function createTestBot<
   App extends { commandData(): RESTPostAPIApplicationCommandsJSONBody[] },
->(server: TestServer, discord: TestDiscord, { app, deliver, stop }: Runtime<App>): TestBot<App> {
+>(
+  server: TestServer,
+  discord: TestDiscord,
+  { app, deliver, stop }: Runtime<App>,
+): TestBot<App> & { readonly messages: readonly TestReply[] } {
   /** What a message says if there is none, because the bot opened a modal. */
   const blank: PostedMessage = { data: server.message({}), files: new Map() };
 
@@ -335,6 +346,9 @@ export function createTestBot<
   return {
     app,
     stop,
+    get messages() {
+      return discord.sent.map((message) => read(server.audience(message.data), message));
+    },
     async command(name, values = {}, sender = {}) {
       const { options, wrap } = findSlash(name);
       const { fill, resolved } = createInput(server, sender);
