@@ -121,7 +121,8 @@ export class ViewTimer extends DurableObject<Env> {
   async alarm() {
     const id = await this.ctx.storage.get<string>("id");
     if (id) await app.views.wake(this.env, id);
-    await this.ctx.storage.deleteAll();
+    // Someone may have just used the view. Then it has a new alarm.
+    if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.deleteAll();
   }
 }
 ```
