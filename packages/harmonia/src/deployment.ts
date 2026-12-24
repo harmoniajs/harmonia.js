@@ -32,7 +32,7 @@ export interface DeployCommandsOptions {
  * @param options - The app, its credentials and where to publish.
  * @returns The commands as Discord saved them.
  * @throws Error if the app has no commands, unless `allowEmpty` is set.
- * @throws Error if a command that sets contexts or installation types is published to one server.
+ * @throws Error if a command with `install` or `contexts` is published to one server.
  *
  * @example
  * ```ts
@@ -57,7 +57,7 @@ export async function deployCommands({
     scope !== "global" &&
     commands.some((command) => command.contexts || command.integration_types)
   ) {
-    throw new Error("Command contexts and integration types require global deployment");
+    throw new Error("Commands with `install` or `contexts` can only be published globally");
   }
   if (commands.length === 0 && !allowEmpty) {
     throw new Error("Refusing to deploy an empty command registry without allowEmpty: true");

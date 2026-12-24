@@ -28,7 +28,7 @@ import {
 import { createLog, type LoggerFactory } from "../logger.js";
 import { readOptions } from "../option-descriptor.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
-import type { CommandAvailability, CommandRegistry } from "./command-registry.js";
+import type { CommandRegistry } from "./command-registry.js";
 import { componentKey, loadComponent, mintComponent } from "./component-state.js";
 import { storeFor } from "./http-config.js";
 import type { ReplyPolicy, Responder } from "./http-responder.js";
@@ -44,10 +44,8 @@ interface Registration {
   readonly guards: readonly GuardCheck<HandlerContext>[];
 }
 
-interface RegisteredCommand extends CommandAvailability, Registration {
-  readonly commandKind: HttpCommand["commandKind"];
-  readonly name: string;
-  readonly command: HttpCommand;
+interface RegisteredCommand extends Registration {
+  readonly definition: HttpCommand;
 }
 
 export interface RegisteredComponent extends Registration {
@@ -56,7 +54,7 @@ export interface RegisteredComponent extends Registration {
 
 export interface HttpApp {
   readonly config: HttpConfig;
-  readonly commands: CommandRegistry<{ definition: RegisteredCommand }>;
+  readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly views: ReadonlyMap<string, ViewDefinition>;
   readonly logger: LoggerFactory;
@@ -176,16 +174,17 @@ export async function dispatch(
   }
 
   function targetRoute(kind: "user" | "message", name: string, target: unknown): Route | undefined {
-    const { command, module, guards } = commands.get(kind, name)?.definition ?? {};
-    if (!target || !command || command.commandKind === "slash") return undefined;
-    return { name, module, guards, handler: command, read: () => ({ target }) };
+    const found = commands.get(kind, name);
+    if (!target || !found) return undefined;
+    const { definition: handler, module, guards } = found;
+    return { name, module, guards, handler, read: () => ({ target }) };
   }
 
   function slashRoute({ name, options }: SlashData) {
-    const { command, module, guards } = commands.get("slash", name)?.definition ?? {};
-    if (command?.commandKind !== "slash") return undefined;
+    const { definition, module, guards } = commands.get("slash", name) ?? {};
+    if (!definition) return undefined;
     const found = findRoute<SlashCommand, APIApplicationCommandInteractionDataOption>(
-      command,
+      definition,
       options,
     );
     return found && { ...found, module, guards };

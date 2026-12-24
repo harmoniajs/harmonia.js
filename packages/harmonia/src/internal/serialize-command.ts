@@ -1,6 +1,8 @@
 import {
   ApplicationCommandOptionType,
   ApplicationCommandType,
+  ApplicationIntegrationType,
+  InteractionContextType,
   PermissionFlagsBits,
   type APIApplicationCommandBasicOption,
   type APIApplicationCommandOption,
@@ -8,8 +10,11 @@ import {
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
 import type {
+  Availability,
   CommandSettings,
   CommandTranslation,
+  InstallationContext,
+  InteractionContext,
   OptionTranslation,
   PermissionName,
   Translation,
@@ -46,16 +51,32 @@ interface SlashCommand extends Subcommand, Omit<CommandSettings, "translations">
 }
 
 /** Settings that Discord only accepts on the root command. */
-const rootSettings = ["contexts", "install", "integrationTypes", "nsfw", "permissions"];
+const rootSettings = ["contexts", "install", "nsfw", "permissions"];
+
+const integrationTypes = {
+  guild: ApplicationIntegrationType.GuildInstall,
+  user: ApplicationIntegrationType.UserInstall,
+} satisfies Record<InstallationContext, ApplicationIntegrationType>;
+
+const contextTypes = {
+  guild: InteractionContextType.Guild,
+  botDM: InteractionContextType.BotDM,
+  privateChannel: InteractionContextType.PrivateChannel,
+} satisfies Record<InteractionContext, InteractionContextType>;
+
+const everyContext: readonly InteractionContext[] = ["guild", "botDM", "privateChannel"];
 
 /** Converts a command from either runtime to Discord's format. */
 export function serializeCommand(
   command: ContextCommand | SlashCommand,
+  defaults: Availability = {},
 ): RESTPostAPIApplicationCommandsJSONBody {
   const { name, permissions, nsfw } = command;
+  const { install = defaults.install, contexts = defaults.contexts } = command;
   const settings = {
     default_member_permissions: permissions && permissionBits(permissions),
     nsfw,
+    ...availability({ install, contexts }),
   };
   if (command.commandKind !== "slash") {
     const { Message, User } = ApplicationCommandType;
@@ -78,6 +99,15 @@ export function serializeCommand(
   ];
   if (run) options.push(...basicOptions(command));
   return { ...settings, ...describe(command), type: ApplicationCommandType.ChatInput, options };
+}
+
+function availability({ install, contexts }: Availability) {
+  const installs = install && [install].flat();
+  const byDefault = installs?.includes("user") ? everyContext : undefined;
+  return {
+    integration_types: installs?.map((context) => integrationTypes[context]),
+    contexts: (contexts ?? byDefault)?.map((context) => contextTypes[context]),
+  };
 }
 
 function permissionBits(permissions: readonly PermissionName[]): string {

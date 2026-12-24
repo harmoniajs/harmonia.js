@@ -46,30 +46,8 @@ export interface SlashContext<Options = Record<string, unknown>> extends Command
   options: Options;
 }
 
-/** Where an app is installed: in a server or on a user's account. */
-export type InstallationContext = "guild" | "user";
-
-/** Where a command runs: in a server, in a DM with the bot, or in another DM. */
-export type InteractionContext = "guild" | "botDM" | "privateChannel";
-
-/** Who can see a command, and where. */
-export interface Availability {
-  /**
-   * Where the app must be installed for the command to appear.
-   *
-   * @defaultValue The app's installation settings in the developer portal.
-   */
-  readonly install?: InstallationContext | readonly InstallationContext[];
-  /**
-   * Where the command can be used.
-   *
-   * @defaultValue Everywhere if `install` includes `"user"`, otherwise Discord's default.
-   */
-  readonly contexts?: readonly InteractionContext[];
-}
-
 interface CommandConfig<Context, Guards>
-  extends Availability, CommandSettings, Handler<Context, Guards, HttpResult> {
+  extends CommandSettings, Handler<Context, Guards, HttpResult> {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
 }
@@ -114,7 +92,7 @@ interface SlashCommandConfig<Options extends HttpOptionMap, Guards> extends Comm
   readonly groups?: never;
 }
 
-interface SlashRootConfig extends Availability, CommandSettings {
+interface SlashRootConfig extends CommandSettings {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
   /** The command's description, up to 100 characters. Discord doesn't show it for subcommands. */

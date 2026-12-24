@@ -11,7 +11,6 @@ import type {
   Translation,
   Translations,
 } from "./command-settings.js";
-import type { CommandAvailability } from "./internal/command-registry.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
 import type { HandlerContext } from "./handler-context.js";
 import type {
@@ -66,8 +65,7 @@ export type AutocompleteHandlers<Options extends OptionMap> = Partial<{
 export interface SlashLeafConfig<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
->
-  extends CommandAvailability, CommandSettings {
+> extends CommandSettings {
   /** The name shown in Discord: lowercase, without spaces, up to 32 characters. */
   name: string;
   /** The description shown in Discord, up to 100 characters. */
@@ -110,7 +108,7 @@ export interface SlashLeafConfig<
 }
 
 /** A slash command that only holds subcommands. */
-export interface SlashRootConfig extends CommandAvailability, CommandSettings {
+export interface SlashRootConfig extends CommandSettings {
   /** The name shown in Discord: lowercase, without spaces, up to 32 characters. */
   name: string;
   /** The command's description, up to 100 characters. Discord doesn't show it for subcommands. */
@@ -134,8 +132,7 @@ export interface SlashRootConfig extends CommandAvailability, CommandSettings {
 export interface SlashCommandDefinition<
   Options extends OptionMap = OptionMap,
   Guards extends readonly AnyGuard[] | undefined = readonly AnyGuard[] | undefined,
->
-  extends CommandAvailability, CommandSettings {
+> extends CommandSettings {
   readonly commandKind: "slash";
   readonly name: string;
   readonly description: string;
@@ -244,8 +241,10 @@ export const command: CommandFactory = Object.assign(
 );
 
 /** A user or message command. */
-interface ContextCommandConfig<Interaction, Guards extends readonly AnyGuard[] | undefined>
-  extends CommandAvailability, CommandSettings {
+interface ContextCommandConfig<
+  Interaction,
+  Guards extends readonly AnyGuard[] | undefined,
+> extends CommandSettings {
   /** The name shown in the **Apps** menu, up to 32 characters. */
   name: string;
   /** Checks that run in order before `run`, after the module's guards. */

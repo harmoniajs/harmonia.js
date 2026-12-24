@@ -45,6 +45,20 @@ test("a permission past 32 bits is kept, and an empty list is for admins", () =>
   expect(stop.default_member_permissions).toBe("0");
 });
 
+test("install and contexts say where a command shows up", () => {
+  expect(
+    published(
+      userCommand({ name: "Anywhere", install: "user", run }),
+      userCommand({ name: "Both", install: ["guild", "user"], contexts: ["guild", "botDM"], run }),
+      userCommand({ name: "Servers", contexts: ["guild"], run }),
+    ),
+  ).toEqual([
+    { type: 2, name: "Anywhere", integration_types: [1], contexts: [0, 1, 2] },
+    { type: 2, name: "Both", integration_types: [0, 1], contexts: [0, 1] },
+    { type: 2, name: "Servers", contexts: [0] },
+  ]);
+});
+
 test("a command, its options and its choices are translated", () => {
   const share = command({
     name: "share",
