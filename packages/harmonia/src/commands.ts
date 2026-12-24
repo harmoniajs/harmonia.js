@@ -13,6 +13,7 @@ import type {
 } from "./command-settings.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
 import type { HandlerContext } from "./handler-context.js";
+import type { Cooldown } from "./messages.js";
 import type {
   AutocompleteKey,
   AutocompleteOptionValues,
@@ -76,6 +77,13 @@ export interface SlashLeafConfig<
   translations?: Translations<CommandTranslation<NoInfer<Options>>>;
   /** Checks that run in order before `run`, after the module's guards. */
   guards?: Guards;
+  /**
+   * How long people wait after using this, such as `"10m"`, or an object to change who waits and
+   * what they see. It doesn't count if a guard says no or something throws.
+   *
+   * @defaultValue No cooldown.
+   */
+  cooldown?: Cooldown;
   /** Suggests up to 25 choices while the user types, by option key. Guards don't run first. */
   autocomplete?: AutocompleteHandlers<Options>;
   /**
@@ -122,6 +130,7 @@ export interface SlashRootConfig extends CommandSettings {
   groups?: readonly CommandGroupDefinition[];
   options?: never;
   guards?: never;
+  cooldown?: never;
   autocomplete?: never;
   defer?: never;
   ephemeral?: never;
@@ -140,6 +149,7 @@ export interface SlashCommandDefinition<
   readonly options?: Options;
   readonly translations?: Translations<CommandTranslation<Options>>;
   readonly guards?: Guards;
+  readonly cooldown?: Cooldown;
   readonly autocomplete?: AutocompleteHandlers<Options>;
   readonly defer?: boolean;
   readonly ephemeral?: boolean;
@@ -250,6 +260,13 @@ interface ContextCommandConfig<
   name: string;
   /** Checks that run in order before `run`, after the module's guards. */
   guards?: Guards;
+  /**
+   * How long people wait after using this, such as `"10m"`, or an object to change who waits and
+   * what they see. It doesn't count if a guard says no or something throws.
+   *
+   * @defaultValue No cooldown.
+   */
+  cooldown?: Cooldown;
   /**
    * Acknowledges the command after guards pass and before `run`, for work that takes over three
    * seconds.

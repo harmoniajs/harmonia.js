@@ -40,18 +40,19 @@ The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harm
 
 `createHandler()` takes:
 
-| Setting               | What it does                                                                                                        |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                                             |
-| `modules`             | Modules to register. `commands`, `components`, `views` and `guards` can also go here directly.                      |
-| `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components and views.       |
-| `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.   |
-| `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).     |
-| `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>). |
-| `token`               | The bot token, for [updating views from other code](./ui/durable.mdx#on-workers).                                   |
-| `schedule`            | Sets an alarm to [end idle views](./stores/durable-objects.mdx#expire-idle-views) on time.                          |
-| `resident`            | Allows [live views](./ui/durable.mdx#live-views-over-http) on a server that keeps running.                          |
-| `fetch`               | Replaces the global `fetch`.                                                                                        |
+| Setting               | What it does                                                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                                                  |
+| `modules`             | Modules to register. `commands`, `components`, `views` and `guards` can also go here directly.                           |
+| `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components, views and cooldowns. |
+| `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.        |
+| `messages`            | Replaces [Harmonia's own messages](<./(interactions)/cooldowns.mdx#change-the-message>).                                 |
+| `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).          |
+| `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>).      |
+| `token`               | The bot token, for [updating views from other code](./ui/durable.mdx#on-workers).                                        |
+| `schedule`            | Sets an alarm to [end idle views](./stores/durable-objects.mdx#expire-idle-views) on time.                               |
+| `resident`            | Allows [live views](./ui/durable.mdx#live-views-over-http) on a server that keeps running.                               |
+| `fetch`               | Replaces the global `fetch`.                                                                                             |
 
 ## `harmonia.js/ui`
 

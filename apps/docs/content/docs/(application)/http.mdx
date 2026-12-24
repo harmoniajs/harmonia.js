@@ -124,7 +124,7 @@ const feedback = command({
 export default defineModule({ commands: [feedback], components: [write, form] });
 ```
 
-A Worker forgets everything between requests, so components need a store:
+A Worker forgets everything between requests, so components and cooldowns need a store:
 
 ```ts
 export default createHandler({

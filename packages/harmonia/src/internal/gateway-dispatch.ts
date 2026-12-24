@@ -29,6 +29,7 @@ import { allow, deny, type AnyGuard } from "../guards.js";
 import type { HandlerContext } from "../handler-context.js";
 import { isViewResponse, type BoundMount, type ViewInstance } from "../integrations.js";
 import { createLog, type LoggerFactory } from "../logger.js";
+import type { Cooldown, Messages } from "../messages.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
 import { readOptions } from "../option-descriptor.js";
 import {
@@ -41,6 +42,7 @@ import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import { componentKey, gone, loadComponent, type Refusal } from "./component-state.js";
+import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { readerFor } from "./gateway-components.js";
 import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
@@ -64,6 +66,7 @@ export interface GatewayApp {
   readonly state: StateStore;
   readonly logger: LoggerFactory;
   readonly guards?: readonly AnyGuard[];
+  readonly messages?: Messages;
   readonly onError?: InteractionErrorHandler;
 }
 
@@ -71,6 +74,9 @@ type Response = ComponentResponse | Promise<ComponentResponse>;
 
 /** A command or component, once its types no longer matter. */
 interface Handler extends ReplyPolicy {
+  /** Missing for a component. */
+  readonly commandKind?: "slash" | "user" | "message";
+  readonly cooldown?: Cooldown;
   readonly defer?: boolean;
   readonly guards?: readonly AnyGuard[];
   readonly onError?: (context: any) => Response;
@@ -93,6 +99,7 @@ interface Route {
 }
 
 const unavailable = ephemeral(gone.refusal);
+const privately: ReplyPolicy = { ephemeral: true, update: false };
 
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
 const unreadable = (cause: unknown): Route => ({
@@ -200,13 +207,19 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   let mounted: ViewInstance | undefined;
   let context: HandlerContext<RepliableInteraction> | undefined;
   let response: ComponentResponse;
+  let policy: ReplyPolicy = handler;
+  let cooldown: ReturnType<typeof limit>;
   try {
+    cooldown = limit();
     // `module` is only missing for a component that couldn't be loaded, and then `read()` throws.
     context = { ...actions(), ...(await route.read()), interaction, module: module!, log };
     response = await run(context);
   } catch (cause) {
     const error = toError(cause);
     log.error({ error }, "interaction failed");
+    await cooldown?.undo().catch((error: unknown) => {
+      log.error({ error }, "failed to reset cooldown");
+    });
     // Without a context, the handler's own `onError` would miss what its type promises.
     if (context && (await handles(handler.onError, { ...context, error }))) return;
     const shared = { error, interaction, module, log };
@@ -214,7 +227,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     if (await handles(app.onError, shared)) return;
     return apologize();
   }
-  await send(response, handler).catch((error: unknown) => {
+  await send(response, policy).catch((error: unknown) => {
     log.error({ error }, "failed to send reply");
     return apologize();
   });
@@ -223,9 +236,29 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     const shared = [...(app.guards ?? []), ...(module?.guards ?? [])];
     const result = await runGuards(shared, handler.guards ?? [], { ...context, allow, deny });
     if (isDenied(result)) return result.reply;
-    if (route.claim && !(await route.claim())) return unavailable;
+    const wait = await cooldown?.start();
+    if (wait) {
+      policy = privately;
+      const message = cooldown?.reply ?? app.messages?.cooldown ?? defaultCooldownReply;
+      return message instanceof Function ? message({ ...wait, interaction }) : message;
+    }
+    if (route.claim && !(await route.claim())) {
+      await cooldown?.undo();
+      return unavailable;
+    }
     if (handler.defer) await defer(interaction, handler);
     return handler.run({ ...context, guards: result.extension });
+  }
+
+  /** Creates the handler's cooldown, if it has one. */
+  function limit() {
+    if (handler.cooldown === undefined) return undefined;
+    const { applicationId, user, guildId, channelId } = interaction;
+    return createCooldown(handler.cooldown, {
+      store: app.state,
+      owner: [applicationId, handler.commandKind ?? "component", name],
+      sender: { user: user.id, guild: guildId, channel: channelId },
+    });
   }
 
   /** Runs an `onError`. Returns whether it replied, by returning something or by itself. */

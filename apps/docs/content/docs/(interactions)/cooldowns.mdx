@@ -1,0 +1,78 @@
+---
+title: Cooldowns
+description: Limit how often people can use a command or button.
+---
+
+Set `cooldown` to how long someone has to wait after using a command:
+
+```ts title="modules/economy.ts"
+import { command, defineModule } from "harmonia.js";
+
+const daily = command({
+  name: "daily",
+  description: "Get your daily coins",
+  cooldown: "24h",
+  run: ({ interaction }) => giveCoins(interaction.user.id),
+});
+
+export default defineModule({ name: "economy", commands: [daily] });
+```
+
+Anyone who's too early gets a private reply such as "You can use this again in 3 hours." Discord shows the time in their language and keeps it up to date.
+
+It takes `"30s"`, `"10m"`, `"24h"`, `"7d"` or a number of milliseconds, and works the same on buttons, select menus and modals.
+
+## Choose who waits
+
+By default, everyone has their own cooldown. With `per`, people share one:
+
+```ts
+const trivia = command({
+  name: "trivia",
+  description: "Start a round of trivia",
+  cooldown: { time: "10m", per: "channel" },
+  run: () => startRound(),
+});
+```
+
+| `per`       | Who waits                   |
+| ----------- | --------------------------- |
+| `"user"`    | Only the person who used it |
+| `"guild"`   | Everyone in the server      |
+| `"channel"` | Everyone in the channel     |
+
+## Change the message
+
+`reply` can be text, or a function that returns anything a command can:
+
+```ts
+const daily = command({
+  name: "daily",
+  description: "Get your daily coins",
+  cooldown: {
+    time: "24h",
+    reply: ({ ready }) => `Your next coins are ready ${ready}.`,
+  },
+  run: ({ interaction }) => giveCoins(interaction.user.id),
+});
+```
+
+`ready` is the time that's left, such as "in 3 hours". `readyAt` is that moment as a `Date`, and with `interaction` you can check the user's language.
+
+To change it for the whole app, use `messages`. A command's own `reply` still goes first:
+
+```ts title="app.ts"
+export const app = new Harmonia({
+  modules: [economy],
+  state: createFileStore({ file: "harmonia.sqlite" }),
+  messages: {
+    cooldown: ({ ready }) => `Slow down! Try again ${ready}.`,
+  },
+});
+```
+
+## What counts
+
+A use only counts if `run` finishes. If it throws, or a [guard](./guards.mdx) says no, people can try again right away.
+
+Cooldowns are saved in your [store](../stores/index.mdx). With the memory store, a restart ends them all.

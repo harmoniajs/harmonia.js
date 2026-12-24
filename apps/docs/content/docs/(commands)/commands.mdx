@@ -30,6 +30,7 @@ export default defineModule({ name: "greetings", commands: [greet] });
 | `ephemeral`    | Shows replies only to the user.                                                                          |
 | `defer`        | Gives you more than three seconds. See [Slow handlers](<../(interactions)/responses.mdx#slow-handlers>). |
 | `guards`       | [Checks](<../(interactions)/guards.mdx>) to run first.                                                   |
+| `cooldown`     | How long people [wait between uses](<../(interactions)/cooldowns.mdx>).                                  |
 | `autocomplete` | [Suggestions](./options.mdx#autocomplete) while the user types.                                          |
 | `onError`      | Replies when something throws. See [Errors](<../(interactions)/responses.mdx#errors>).                   |
 | `permissions`  | The [permissions](#permissions) a member needs to see it.                                                |
@@ -73,7 +74,7 @@ const note = command({
 export default defineModule({ name: "notes", commands: [note] });
 ```
 
-This makes `/notes list` and `/notes admin add`. The parent only holds subcommands, so set `guards`, `defer` and the rest on each subcommand. Only `permissions`, `nsfw`, `install` and `contexts` go on the parent, because Discord applies them to all of it.
+This makes `/notes list` and `/notes admin add`. The parent only holds subcommands, so set `guards`, `cooldown` and the rest on each subcommand. Only `permissions`, `nsfw`, `install` and `contexts` go on the parent, because Discord applies them to all of it.
 
 ## Apps menu commands
 

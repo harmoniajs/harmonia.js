@@ -29,7 +29,7 @@ export interface TestBotConfig extends Omit<HttpConfig, "publicKey" | "fetch"> {
  * Creates a bot in a simulated Discord, to test commands and components without a token.
  *
  * @param config - The modules to test, and anything else from `createHandler()` that matters.
- * Components and views are saved in memory unless you set `state`.
+ * Everything is saved in memory unless you set `state`.
  * @returns The bot. Its methods do what a user can do in Discord.
  *
  * @example

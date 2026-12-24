@@ -36,7 +36,7 @@ Only the invited person can click the button. It still knows which game it's for
 - Options, saved data and submitted fields are typed.
 - Works with your existing Discord.js client, or over HTTP on Cloudflare Workers.
 - Saves data in memory, SQLite, Redis, Memcached or your own database.
-- Has [guards](https://harmonia.js.org/docs/guards/) for permission checks, and one place to handle errors.
+- Has [guards](https://harmonia.js.org/docs/guards/) for permission checks, [cooldowns](https://harmonia.js.org/docs/cooldowns/), and one place to handle errors.
 
 ## Install
 

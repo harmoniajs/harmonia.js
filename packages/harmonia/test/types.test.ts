@@ -186,6 +186,20 @@ test("permissions, languages and translated options have to exist", () => {
   userCommand({ name: "Roll", translations: { de: { description: "Würfeln" } }, run: () => "4" });
 });
 
+test("a cooldown has a duration, someone who waits and something to tell them", () => {
+  const about = { name: "daily", description: "Get coins" };
+  const daily = { ...about, run: () => "Coins!" };
+
+  // @ts-expect-error not a duration
+  command({ ...daily, cooldown: "24" });
+  // @ts-expect-error Discord calls it a guild
+  command({ ...daily, cooldown: { time: "24h", per: "server" } });
+  // @ts-expect-error nothing is returned
+  command({ ...daily, cooldown: { time: "24h", reply() {} } });
+  // @ts-expect-error subcommands have their own
+  command({ ...about, cooldown: "24h", commands: [command(daily)] });
+});
+
 test("a modal takes its own runtime's fields, and a checkbox is never optional", () => {
   // @ts-expect-error Discord's payloads aren't Discord.js users
   modal({ id: "http", title: "HTTP", fields: { player: httpField.user("Who?") }, run() {} });

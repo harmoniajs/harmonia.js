@@ -1,7 +1,8 @@
+import type { Duration } from "./duration.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
 /** Milliseconds, a duration such as `"10m"` or `"7d"`, or `null` for no expiry. */
-export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | null;
+export type ComponentLifetime = Duration | null;
 
 /** `"once"` for a component that works one time, or `"many"`. */
 export type ComponentConsume = "once" | "many";
