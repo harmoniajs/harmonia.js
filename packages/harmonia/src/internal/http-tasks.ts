@@ -9,9 +9,6 @@ import { createTaskQueue, type TaskQueue } from "./task-queue.js";
 
 export type HttpTasks = ReturnType<typeof createHttpTasks>;
 
-/** How long to wait before looking if the app can run a task again, in milliseconds. */
-const interval = 60 * 60_000;
-
 /** Runs tasks when `wake()` is called, or by itself if the handler is resident. */
 export function createHttpTasks(
   config: HttpConfig,
@@ -50,18 +47,17 @@ export function createHttpTasks(
     };
   }
 
-  function run(env: HttpEnv, id: string) {
+  function run(env: HttpEnv, id: string, due?: number) {
     const store = storeFor(config, env);
     const context = { env, ...actions(env, store) };
-    return runTask(id, { tasks, store: store(), logger, context });
+    return runTask(id, { tasks, store: store(), logger, context }, due);
   }
 
   return {
     actions,
     async wake(env: HttpEnv, id: string) {
-      if (await run(env, id)) return;
-      // The alarm is used up, but the next deployment might fix it.
-      await config.schedule?.(taskKey(id), Date.now() + interval, env);
+      const again = await run(env, id);
+      if (again) await config.schedule?.(taskKey(id), again, env);
     },
     async attach(env: HttpEnv, { add: track }: ReturnType<typeof createRunning>) {
       if (!config.resident || config.schedule || !tasks.size) return;
@@ -69,7 +65,7 @@ export function createHttpTasks(
         store: storeFor(config, env)(),
         logger,
         owner: publicKeyFor(config, env),
-        run: (id) => run(env, id),
+        run: (id, due) => run(env, id, due),
         track,
       });
       await queue.check();

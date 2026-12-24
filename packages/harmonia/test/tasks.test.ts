@@ -46,9 +46,13 @@ interface Actions {
 const runtimes = [
   {
     runtime: "Gateway",
-    createBot(run: TaskConfig<typeof state>["run"], act: (actions: Actions) => Promise<string>) {
+    createBot(
+      run: TaskConfig<typeof state>["run"],
+      act: (actions: Actions) => Promise<string>,
+      retry?: readonly Duration[],
+    ) {
       const { logged, logger } = errorLog();
-      const remind = gateway.task({ id: "remind", state, run });
+      const remind = gateway.task({ id: "remind", state, retry, run });
       const perform = gateway.command({
         name: "do",
         description: "Do something",
@@ -63,9 +67,10 @@ const runtimes = [
     createBot(
       run: (context: { state: { text: string } }) => void | Promise<unknown>,
       act: (actions: Actions) => Promise<string>,
+      retry?: readonly Duration[],
     ) {
       const { logged, logger } = errorLog();
-      const remind = http.task({ id: "remind", state, run });
+      const remind = http.task({ id: "remind", state, retry, run });
       const perform = http.command({
         name: "do",
         description: "Do something",
@@ -131,6 +136,45 @@ describe.each(runtimes)("over $runtime", ({ createBot }) => {
     expect(logged).toEqual([
       { error: new Error("Their DMs are closed"), handler: "remind", taskId: id },
     ]);
+  });
+
+  test("tries again as often as `retry` says", async () => {
+    let id = "";
+    let runs = 0;
+    const { bot, logged } = createBot(
+      async () => {
+        runs++;
+        throw new Error("Discord is down");
+      },
+      async ({ schedule }) => (id = await schedule({ in: "2h", state: { text: "" } })),
+      ["10s", "1m"],
+    );
+    await bot.command("do");
+    for (let turn = 0; turn < 5; turn++) await bot.runTasks();
+    expect(runs).toBe(3);
+    expect(logged.map(({ taskId }) => taskId)).toEqual([id, id, id]);
+  });
+
+  test("stops trying again once it works or is cancelled", async () => {
+    let id = "";
+    const runs: string[] = [];
+    const { bot } = createBot(
+      async ({ state: { text } }) => {
+        runs.push(text);
+        if (text === "cancelled" || runs.length === 1) throw new Error("Discord is down");
+      },
+      async ({ schedule, cancel }) => {
+        if (id) return String(await cancel(id));
+        await schedule({ in: "1h", state: { text: "works" } });
+        return (id = await schedule({ in: "2h", state: { text: "cancelled" } }));
+      },
+      ["10s", "10s", "10s"],
+    );
+    await bot.command("do");
+    await bot.runTasks();
+    expect((await bot.command("do")).content).toBe("true");
+    for (let turn = 0; turn < 3; turn++) await bot.runTasks();
+    expect(runs).toEqual(["works", "cancelled", "works"]);
   });
 
   test("doesn't save a task that couldn't run", async () => {
@@ -307,13 +351,78 @@ describe("on Discord.js", () => {
 
     const schema = state.extend({ at: z.string() });
     const changed = await reminderBot(store, { schema });
-    await later("5m");
+    await later("1h");
     expect(changed.logged).toHaveLength(1);
     await changed.detach();
 
     const undone = await reminderBot(store);
-    await later("1s");
+    await later("1h");
     expect(undone.reminders).toEqual(["Stretch!"]);
+  });
+
+  /** A bot with a task that always fails, and writes down when. */
+  async function flakyBot(store: StateStore, tries: string[]) {
+    const flaky = gateway.task({
+      id: "flaky",
+      retry: ["10s", "10m"],
+      async run() {
+        tries.push(new Date().toISOString().slice(11, 19));
+        throw new Error("Discord is down");
+      },
+    });
+    const { logger } = errorLog();
+    const app = new gateway.Harmonia({ modules: [{ tasks: [flaky] }], state: store, logger });
+    const detach = await app.attach(createClient("1"));
+    await settled();
+    return { flaky, detach };
+  }
+
+  test("waits before each new try, also after a restart", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const tries: string[] = [];
+    const before = await flakyBot(store, tries);
+    await before.flaky.schedule({ in: "5m" });
+    await later("5m");
+    await later("10s");
+    expect(tries).toEqual(["12:05:00", "12:05:10"]);
+    await before.detach();
+
+    await flakyBot(store, tries);
+    await later("1h");
+    expect(tries).toEqual(["12:05:00", "12:05:10", "12:15:10"]);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+  });
+
+  test.each([
+    ["reading the task", "harmonia:task:", ["get"]],
+    ["claiming the task", "harmonia:task:", ["compareAndSet", "take"]],
+    ["changing the list", "harmonia:tasks:", ["compareAndSet"]],
+  ] as const)("a process that's slow at %s leaves a retry alone", async (_, prefix, methods) => {
+    stopClock();
+    const store = createMemoryStore();
+    const { promise: continues, resolve } = Promise.withResolvers<void>();
+    const slow = { ...store };
+    for (const method of methods) {
+      const call: (...args: any[]) => Promise<any> = store[method];
+      slow[method] = async (...args: any[]) => {
+        if (args[0].startsWith(prefix)) await continues;
+        return call(...args);
+      };
+    }
+    const tries: string[] = [];
+    const { flaky } = await flakyBot(store, tries);
+    await flakyBot(slow, tries);
+    const id = await flaky.schedule({ in: "5m" });
+    await later("5m");
+    resolve();
+    await settled();
+    expect(tries).toEqual(["12:05:00"]);
+    const waiting = JSON.parse((await store.get("harmonia:tasks:1")) ?? "{}");
+    expect(waiting).toEqual({ [id]: Date.parse("2026-01-01T12:05:10Z") });
+
+    await later("10s");
+    expect(tries).toEqual(["12:05:00", "12:05:10"]);
   });
 
   test("gives up a task that doesn't fit after a week", async () => {

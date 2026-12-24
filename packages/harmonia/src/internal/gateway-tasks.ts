@@ -43,7 +43,7 @@ export function createGatewayTasks(
       if (!tasks.size) return;
       const app = { tasks, store, logger, context: { client } };
       const start = ({ application }: Client<true>) => {
-        const run = (id: string) => runTask(id, app);
+        const run = (id: string, due: number) => runTask(id, app, due);
         queue = createTaskQueue({ store, logger, owner: application.id, run, track });
         void queue.check();
       };

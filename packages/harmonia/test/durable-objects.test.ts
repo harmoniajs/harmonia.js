@@ -41,7 +41,16 @@ const tasksApp = `
   import { command, createHandler, task } from "${source}/http.ts";
   import { state } from "./state";
 
-  const remind = task({ id: "remind", run: () => state.set("reminded", "yes", null) });
+  let failed = false;
+  const remind = task({
+    id: "remind",
+    retry: ["1s"],
+    async run() {
+      if (failed) return state.set("reminded", "yes", null);
+      failed = true;
+      throw new Error("The first try fails");
+    },
+  });
   const reminder = command({
     name: "remind",
     description: "Get a reminder",
@@ -54,6 +63,7 @@ const tasksApp = `
     schedule: (id, deadline) => exports.Timer.getByName(id).start(id, deadline),
     commands: [reminder],
     tasks: [remind],
+    logger: () => ({ debug() {}, info() {}, warn() {}, error() {} }),
   });
 `;
 
@@ -136,7 +146,7 @@ test("the Durable Objects guide's store works in workerd", async () => {
   }
 });
 
-test("the Durable Objects guide's alarm runs a task", async () => {
+test("the Durable Objects guide's alarm runs a task, and tries again", async () => {
   const files = { "app.ts": tasksApp, "worker.ts": tasksWorker };
   const miniflare = await start(files, ["State", "Timer"]);
   try {
@@ -159,7 +169,7 @@ test("the Durable Objects guide's alarm runs a task", async () => {
     expect(await reminded()).toBe("no");
     expect(await stored()).toEqual([true, true]);
 
-    for (let wait = 0; wait < 30 && (await reminded()) === "no"; wait++) await Bun.sleep(100);
+    for (let wait = 0; wait < 40 && (await reminded()) === "no"; wait++) await Bun.sleep(100);
     expect(await reminded()).toBe("yes");
 
     expect(await stored()).toEqual([false, false]);

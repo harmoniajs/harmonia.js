@@ -1,4 +1,5 @@
 import type { ComponentState } from "./component-settings.js";
+import type { Duration } from "./duration.js";
 import type { HttpEnv } from "./http-handlers.js";
 import type { Log } from "./logger.js";
 import type { StandardSchemaV1 } from "./schema.js";
@@ -18,7 +19,7 @@ export interface TaskActions {
     options: TaskOptions<Schema>,
   ) => Promise<string>;
   /**
-   * Cancels a scheduled task.
+   * Cancels a scheduled task, or what's left of its retries.
    *
    * @param id - What `schedule()` returned.
    * @returns `false` if it already ran or was cancelled before.
@@ -45,7 +46,14 @@ export interface HttpTask<Schema extends StandardSchemaV1 | undefined = undefine
    * other Standard Schema library.
    */
   readonly state?: Schema;
-  /** Does the work. If it throws, the error is logged and the task doesn't run again. */
+  /**
+   * How long to wait before each new try if `run` throws, such as `["10s", "1m", "10m"]`. After the
+   * last one, it gives up.
+   *
+   * @defaultValue Doesn't try again.
+   */
+  readonly retry?: readonly Duration[];
+  /** Does the work. If it throws, the error is logged, and `retry` says what happens next. */
   run(context: TaskContext<Schema>): void | Promise<unknown>;
 }
 

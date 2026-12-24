@@ -1,4 +1,4 @@
-import { milliseconds } from "../duration.js";
+import { milliseconds, type Duration } from "../duration.js";
 import { createLog, type LoggerFactory } from "../logger.js";
 import { jsonRoundTrip, type JsonValue, type StandardSchemaV1 } from "../schema.js";
 import type { StateStore } from "../store.js";
@@ -9,6 +9,7 @@ import { toError } from "./values.js";
 interface Definition {
   readonly id: string;
   readonly state?: StandardSchemaV1;
+  readonly retry?: readonly Duration[];
   run(context: any): void | Promise<unknown>;
 }
 
@@ -30,11 +31,15 @@ interface SavedTask {
   readonly definitionId: string;
   /** When it's due, in Unix milliseconds. */
   readonly time: number;
+  /** How often it failed so far. */
+  readonly failures: number;
   readonly state?: JsonValue;
 }
 
+const hour = 60 * 60_000;
+
 /** How long to keep a task that the app can't run, in milliseconds. */
-const patience = 7 * 24 * 60 * 60_000;
+const patience = 7 * 24 * hour;
 
 /** Where a task is saved. Over HTTP, this is also its ID for the app's `schedule` and `wake()`. */
 export const taskKey = (id: string) => `harmonia:task:${id}`;
@@ -53,9 +58,12 @@ export async function saveTask(
   const state = options.state === undefined ? undefined : jsonRoundTrip(options.state);
   await parseState(`Task ${definition.id}`, definition.state, state);
   const id = crypto.randomUUID();
-  const task: SavedTask = { definitionId: definition.id, time, state };
-  await store.set(taskKey(id), JSON.stringify(task), null);
+  await write(store, id, { definitionId: definition.id, time, failures: 0, state });
   return { id, time };
+}
+
+function write(store: StateStore, id: string, task: SavedTask) {
+  return store.set(taskKey(id), JSON.stringify(task), null);
 }
 
 /** Deletes a task. Returns whether it was still waiting. */
@@ -66,37 +74,54 @@ export async function deleteTask(store: StateStore, id: string) {
 /**
  * Runs a task, unless someone cancelled it or another process was faster.
  *
- * @returns Whether it's done. A task that the app can't run stays saved for a week.
+ * @param due - When the caller expects it. Another process might have moved it since.
+ * @returns When to try again in Unix milliseconds, or `undefined` if there's nothing left to do.
  */
-export async function runTask(id: string, { tasks, store, logger, context }: TaskApp) {
+export async function runTask(
+  id: string,
+  { tasks, store, logger, context }: TaskApp,
+  due = Infinity,
+): Promise<number | undefined> {
   const saved = await store.get(taskKey(id));
-  if (!saved) return true;
-  const { definitionId, time, state } = JSON.parse(saved) as SavedTask;
+  if (!saved) return undefined;
+  const task = JSON.parse(saved) as SavedTask;
+  if (task.time > due) return task.time;
+  const { definitionId, failures } = task;
   const { definition, module } = tasks.get(definitionId) ?? {};
   const log = createLog(logger(module?.name ?? definitionId), {
     handler: definitionId,
     taskId: id,
   });
 
-  let run: () => void | Promise<unknown>;
+  let state: unknown;
   try {
     if (!definition) throw new Error(`Register ${definitionId} in \`tasks\` to run it`);
-    const parsed = await parseState(`Task ${definitionId}`, definition.state, state);
-    run = () => definition.run({ ...context, state: parsed, log });
+    state = await parseState(`Task ${definitionId}`, definition.state, task.state);
   } catch (error) {
     log.error({ error: toError(error) }, "saved task doesn't fit");
     // Until then, it runs after all if someone undoes the change.
-    if (Date.now() < time + patience) return false;
+    if (Date.now() < task.time + patience) return Date.now() + hour;
     await deleteTask(store, id);
-    return true;
+    return undefined;
   }
 
-  if (!(await deleteTask(store, id))) return true;
+  if (!(await claim(store, id, saved))) return undefined;
   log.debug("running task");
   try {
-    await run();
+    await definition.run({ ...context, state, log });
+    return undefined;
   } catch (error) {
-    log.error({ error: toError(error) }, "task failed");
+    const wait = definition.retry?.[failures];
+    log.error({ error: toError(error) }, wait ? "task failed, trying again later" : "task failed");
+    if (!wait) return undefined;
+    const time = Date.now() + milliseconds(wait);
+    await write(store, id, { ...task, time, failures: failures + 1 });
+    return time;
   }
-  return true;
+}
+
+/** Deletes a task if it's still what was read, so that only one process runs it. */
+async function claim(store: StateStore, id: string, saved: string) {
+  if (!store.compareAndSet) return deleteTask(store, id);
+  return store.compareAndSet(taskKey(id), saved, null, null);
 }

@@ -81,9 +81,23 @@ Schedule it before anything that can fail, or one error ends it for good. And st
 
 ## Errors
 
-If `run` throws, the error is [logged](./application.mdx#logging) and the task doesn't run again. If it has to work eventually, catch the error and schedule it again.
+If `run` throws, the error is [logged](./application.mdx#logging) and the task doesn't run again. For something that has to work in the end, set `retry`:
 
-If you rename a task or change its schema, the ones that are already waiting might not fit anymore. That's logged too, and they're kept for a week, so they still run if you undo the change.
+```ts
+const removeRole = task({
+  id: "remove-role",
+  state: z.object({ guild: z.string(), user: z.string(), role: z.string() }),
+  retry: ["10s", "1m", "10m"],
+  async run({ client, state }) {
+    const guild = await client.guilds.fetch(state.guild);
+    await guild.members.removeRole({ user: state.user, role: state.role });
+  },
+});
+```
+
+That's three more tries: after 10 seconds, after another minute, and after another 10 minutes. `cancel()` stops those too.
+
+If you rename a task or change its schema, the ones that are already waiting might not fit anymore. That's logged too. Harmonia tries them again every hour for a week, so they still run if you undo the change.
 
 ## Over HTTP
 

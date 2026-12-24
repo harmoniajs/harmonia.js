@@ -7,8 +7,8 @@ interface Options {
   readonly logger: LoggerFactory;
   /** The bot that the tasks belong to, because several can share a store. */
   readonly owner: string;
-  /** Runs a task. Returns whether it's done. */
-  run(id: string): Promise<boolean>;
+  /** Runs a task that's due. Returns when to try again, if it has to. */
+  run(id: string, due: number): Promise<number | undefined>;
   /** Keeps track of a task that's running. */
   track(task: Promise<void>): void;
 }
@@ -59,19 +59,29 @@ export function createTaskQueue({ store: given, logger, owner, run, track }: Opt
     if (stopped || timers.has(id) || delay > 2 * interval) return;
     timers.set(
       id,
-      after(delay, () => track(start(id))),
+      after(delay, () => track(start(id, time))),
     );
   }
 
-  async function start(id: string) {
+  function forget(id: string) {
+    clearTimeout(timers.get(id));
+    timers.delete(id);
+  }
+
+  async function start(id: string, due: number) {
+    let again: number | undefined;
     try {
-      // If it can't run, it stays in `timers`. Otherwise the next check would start it again.
-      if (!(await run(id))) return;
-      await remove(id);
+      again = await run(id, due);
+      await change((waiting) => {
+        if (again) waiting[id] = again;
+        // If the time is different, another process is going to try again.
+        else if (waiting[id] === due) delete waiting[id];
+      });
     } catch (error) {
-      timers.delete(id);
       report(error);
     }
+    forget(id);
+    if (again) wait(id, again);
   }
 
   async function change(edit: (waiting: Waiting) => void) {
@@ -85,23 +95,20 @@ export function createTaskQueue({ store: given, logger, owner, run, track }: Opt
     }
   }
 
-  async function remove(id: string) {
-    await change((waiting) => delete waiting[id]);
-    clearTimeout(timers.get(id));
-    timers.delete(id);
-  }
-
   return {
     check,
     async add(id: string, time: number) {
       await change((waiting) => (waiting[id] = time));
       wait(id, time);
     },
-    remove,
+    async remove(id: string) {
+      forget(id);
+      await change((waiting) => delete waiting[id]);
+    },
     /** Runs everything that's waiting now, for tests. */
     async runAll() {
       const waiting = Object.entries(parse(await store.get(key)));
-      for (const [id] of waiting.sort(([, a], [, b]) => a - b)) await start(id);
+      for (const [id, due] of waiting.sort(([, a], [, b]) => a - b)) await start(id, due);
     },
     /** Stops the timers. Tasks can still be saved, for when the bot is back. */
     stop() {
