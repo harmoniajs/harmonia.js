@@ -297,7 +297,7 @@ describe("release lifecycle", () => {
     const published = lines.filter((line) => line.startsWith("npm publish"));
     expect(published).toHaveLength(2);
     for (const line of published) {
-      expect(line).toEndWith("--access public --tag latest --ignore-scripts");
+      expect(line).toEndWith("--provenance --access public --tag latest --ignore-scripts");
       const file = line.split(" ")[2] ?? "";
       archives.set(basename(file), file);
     }
@@ -409,7 +409,7 @@ describe("release lifecycle", () => {
     succeeded(await release("publish"));
     expect(lookups.splice(0)).toEqual(["/%40harmonia.js%2Fsolid/0.0.3-alpha.0"]);
     const [published, created, ...rest] = commands();
-    expect(published).toEndWith("--access public --tag alpha --ignore-scripts");
+    expect(published).toEndWith("--provenance --access public --tag alpha --ignore-scripts");
     expect(created).toStartWith("gh release create solid/v0.0.3-alpha.0 ");
     expect(created).toContain(" --prerelease ");
     expect(rest).toEqual([]);
