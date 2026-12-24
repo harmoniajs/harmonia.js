@@ -80,7 +80,9 @@ jobs:
             import("harmonia.js/deployment"),
             import("harmonia.js/enums"),
             import("harmonia.js/http"),
+            import("harmonia.js/http/testing"),
             import("harmonia.js/integrations"),
+            import("harmonia.js/testing"),
             import("harmonia.js/ui"),
             import("harmonia.js/stores/file"),
             import("harmonia.js/stores/memcached"),
@@ -93,3 +95,8 @@ jobs:
         run: |
           node consumer/file-store.mjs
           bun consumer/file-store.mjs
+      - name: Test test bots on Node and Bun
+        working-directory: packages/harmonia
+        run: |
+          node consumer/test-bot.mjs
+          bun consumer/test-bot.mjs

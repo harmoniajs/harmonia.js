@@ -13,6 +13,7 @@ import {
   modal,
   option,
 } from "harmonia.js/http";
+import { testBot } from "harmonia.js/http/testing";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import * as ui from "harmonia.js/ui";
 
@@ -95,3 +96,8 @@ export default createHandler({
   commands: [transcribe],
   onError: ({ module, error }) => ephemeral(`${module?.name ?? "app"}: ${error.message}`),
 });
+
+const bot = testBot({ modules: [module], env: { transcribe: async () => "Hi" } });
+const opened = await (await bot.command("settings", { section: "General" })).click("Rename");
+const files: readonly File[] = (await opened.submit({ name: "Sam" })).files;
+export { files };

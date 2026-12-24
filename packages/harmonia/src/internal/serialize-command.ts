@@ -110,7 +110,7 @@ function availability({ install, contexts }: Availability) {
   };
 }
 
-function permissionBits(permissions: readonly PermissionName[]): string {
+export function permissionBits(permissions: readonly PermissionName[]): string {
   return String(permissions.reduce((bits, name) => bits | PermissionFlagsBits[name], 0n));
 }
 
