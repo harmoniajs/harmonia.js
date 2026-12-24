@@ -50,7 +50,6 @@ export default function HomePage() {
             </a>
           </div>
         </div>
-        {/* As high as the longest tab, so that the page doesn't move between them. */}
         <div className="min-w-0 lg:min-h-140">
           <Example components={getMDXComponents()} />
         </div>
