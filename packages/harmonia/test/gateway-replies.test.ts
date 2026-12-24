@@ -66,6 +66,67 @@ test.each(everyWay)("a value returned after replying by hand follows up (%s)", a
   expect(await refund()).toMatchObject([replied("Refunding..."), followedUp("Refunded")]);
 });
 
+// The emoji is two characters long and would be cut in half at 2,000.
+const start = "A".repeat(1999);
+const end = "🎧 the end";
+const long = start + end;
+
+test.each(everyWay)("a long deferred reply continues in another message (%s)", async (way) => {
+  const embeds = [{ title: "Receipt" }];
+  const { refund } = await refundBot(way, { defer: true, run: () => ({ content: long, embeds }) });
+
+  const [deferral, first, rest] = await refund();
+
+  expect(deferral).toMatchObject(deferred);
+  expect(first).toMatchObject({ ...edited(start), body: { content: start, embeds } });
+  expect(rest).toMatchObject(followedUp(end));
+  expect(rest?.body.allowed_mentions).toEqual({ parse: [] });
+  expect(rest?.body.embeds).toBeUndefined();
+});
+
+test.each(everyWay)("a long private reply stays private to the end (%s)", async (way) => {
+  const fromStart = await refundBot(way, { defer: true, ephemeral: true, run: () => long });
+  const atTheEnd = await refundBot(way, { defer: true, run: () => ephemeral(long) });
+
+  expect(await fromStart.refund()).toMatchObject([
+    deferredPrivately,
+    edited(start),
+    followedUpPrivately(end),
+  ]);
+  expect(await atTheEnd.refund()).toMatchObject([
+    deferred,
+    edited("Responded privately."),
+    followedUpPrivately(start),
+    followedUpPrivately(end),
+  ]);
+});
+
+test("a long update is as private as the message that the button is on", async () => {
+  const read = button({ id: "read", update: true, defer: true, run: () => long });
+  const bot = await gatewayDiscord({ modules: [{ components: [read] }] });
+  const { custom_id } = await read.make({ label: "Read", shared: true });
+
+  expect(await bot.click(custom_id)).toMatchObject([
+    deferredUpdate,
+    edited(start),
+    followedUp(end),
+  ]);
+  expect(await bot.click(custom_id, { flags: MessageFlags.Ephemeral })).toMatchObject([
+    deferredUpdate,
+    edited(start),
+    followedUpPrivately(end),
+  ]);
+});
+
+test.each(everyWay)("a long reply that isn't deferred is an error (%s)", async (way) => {
+  const { bot, refund } = await refundBot(way, { run: () => long });
+
+  expect(await refund()).toMatchObject([repliedPrivately("Something went wrong.")]);
+  expect(bot.logged).toMatchObject([
+    { error: { message: "Replies over 2,000 characters need `defer: true`" } },
+  ]);
+});
+
 test("an update button that already replied follows up instead of updating", async () => {
   const confirm = button({
     id: "confirm",
