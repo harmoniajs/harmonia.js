@@ -1,9 +1,9 @@
 import type { RepliableInteraction } from "discord.js";
 
-import type { GuardValues } from "./internal/guard-values.js";
+import { guardResult, type Denial, type GuardAllow } from "./guard-checks.js";
 import type { ResponseValue, WrappedResponse } from "./responses.js";
 
-const guardResult = Symbol("harmonia.guard-result");
+export { allow } from "./guard-checks.js";
 
 /** What every guard receives. */
 export interface GuardBaseContext {
@@ -16,27 +16,17 @@ export interface GuardBaseContext {
  *
  * @typeParam Previous - Values from the guards before it.
  */
-export type GuardContext<Previous extends object = object> = GuardBaseContext &
-  Previous & {
-    /** Runs the handler, with these values added to its context. */
-    allow<Extension extends GuardValues = object>(extension?: Extension): GuardAllow<Extension>;
-    /** Stops the handler and sends a reply. */
-    deny(response: ResponseValue | WrappedResponse): GuardDeny;
-  };
-
-/** A result that lets the handler run. Create one with {@link allow}. */
-export interface GuardAllow<Extension extends object> {
-  readonly [guardResult]: "allow";
-  /** The values added to the handler's context. */
-  readonly extension: Extension;
+export interface GuardContext<Previous extends object = object> extends GuardBaseContext {
+  /** The values from the checks before it in `.and()`. */
+  guards: Previous;
+  /** Runs the handler, with these values added to its `guards`. */
+  allow<Extension extends object>(extension?: Extension): GuardAllow<Extension>;
+  /** Stops the handler and sends a reply. */
+  deny(reply: ResponseValue | WrappedResponse): GuardDeny;
 }
 
 /** A result that stops the handler. Create one with {@link deny}. */
-export interface GuardDeny {
-  readonly [guardResult]: "deny";
-  /** The reply to send. */
-  readonly response: ResponseValue | WrappedResponse;
-}
+export type GuardDeny = Denial<ResponseValue | WrappedResponse>;
 
 /** A guard's check. */
 export type GuardCallback<Previous extends object, Extension extends object> = (
@@ -46,7 +36,7 @@ export type GuardCallback<Previous extends object, Extension extends object> = (
 /**
  * A check that runs before handlers. Create one with {@link guard}.
  *
- * @typeParam Extension - The values it adds to the handler's context.
+ * @typeParam Extension - The values it adds to the handler's `guards`.
  * @typeParam Previous - The values it needs from guards before it.
  */
 export class Guard<Extension extends object, Previous extends object = object> {
@@ -67,8 +57,8 @@ export class Guard<Extension extends object, Previous extends object = object> {
    *
    * @example
    * ```ts
-   * const inServerWithOwner = inServer.and(async ({ guild, allow }) =>
-   *   allow({ owner: await guild.fetchOwner() }),
+   * const inServerWithOwner = inServer.and(async ({ guards, allow }) =>
+   *   allow({ owner: await guards.guild.fetchOwner() }),
    * );
    * ```
    */
@@ -82,14 +72,20 @@ export class Guard<Extension extends object, Previous extends object = object> {
 /** Any guard, whatever values it adds. */
 export type AnyGuard = Guard<object, object>;
 
-/** The values a guard adds to the handler's context. */
+/** The values a guard adds to the handler's `guards`. */
 export type GuardExtension<Value> =
   Value extends Guard<infer Extension, object> ? Extension : object;
 
-/** The values a list of guards adds to the handler's context. */
+/** The values a list of guards adds to the handler's `guards`. */
 export type GuardExtensions<Guards> = Guards extends readonly unknown[]
   ? UnionToIntersection<GuardExtension<Guards[number]>>
   : object;
+
+/** What a handler gets from its guards. */
+export interface GuardedContext<Guards> {
+  /** The values from the handler's own guards. */
+  guards: GuardExtensions<Guards>;
+}
 
 type UnionToIntersection<Union> = (Union extends unknown ? (value: Union) => void : never) extends (
   value: infer Intersection,
@@ -117,38 +113,11 @@ export function guard<Extension extends object>(
 }
 
 /**
- * Lets the handler run.
- *
- * @returns The result, for a guard to return.
- */
-export function allow(): GuardAllow<Record<never, never>>;
-/**
- * Lets the handler run and adds values to its context.
- *
- * @param extension - The values to add. They can't use a name that handlers already have, such as
- * `options`, or that another guard adds.
- * @returns The result, for a guard to return.
- */
-export function allow<Extension extends GuardValues>(extension: Extension): GuardAllow<Extension>;
-export function allow(extension: object = {}): GuardAllow<object> {
-  return {
-    [guardResult]: "allow",
-    extension,
-  };
-}
-
-/**
  * Stops the handler.
  *
- * @param response - The reply to send.
+ * @param reply - The reply to send.
  * @returns The result, for a guard to return.
  */
-export function deny(response: ResponseValue | WrappedResponse): GuardDeny {
-  return { [guardResult]: "deny", response };
-}
-
-export function isGuardDenied<Extension extends object>(
-  result: GuardAllow<Extension> | GuardDeny,
-): result is GuardDeny {
-  return result[guardResult] === "deny";
+export function deny(reply: ResponseValue | WrappedResponse): GuardDeny {
+  return { [guardResult]: "deny", reply };
 }

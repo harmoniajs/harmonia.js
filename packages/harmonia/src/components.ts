@@ -21,7 +21,7 @@ import {
 
 import type { FieldDescriptor } from "./field-descriptor.js";
 import type { FieldMap, InferFields } from "./fields.js";
-import type { AnyGuard, GuardExtensions } from "./guards.js";
+import type { AnyGuard, GuardedContext } from "./guards.js";
 import { isPrimitive } from "./internal/values.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
@@ -131,7 +131,7 @@ export type DirectButtonMakeOptions<Schema extends StandardSchemaV1 | undefined>
 export type BoundButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
   ButtonMakeOptions & ComponentStateInput<Schema>;
 
-/** What a component handler receives, before guards add their values. */
+/** What a component's `run` receives, except for `guards`. */
 export type ComponentRouteContext<
   Schema extends StandardSchemaV1 | undefined,
   Interaction,
@@ -150,13 +150,13 @@ export type ComponentRouteContext<
     mount: BoundMount;
   };
 
-/** What a component's `run` receives, including values from its guards. */
+/** What a component's `run` receives. */
 export type ComponentContext<
   Schema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
   Interaction,
   Extra extends object = object,
-> = ComponentRouteContext<Schema, Interaction, Extra> & GuardExtensions<Guards>;
+> = ComponentRouteContext<Schema, Interaction, Extra> & GuardedContext<Guards>;
 
 /** Returns the reply when a component's guard or `run` throws. */
 export type ComponentErrorHandler<

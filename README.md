@@ -97,7 +97,7 @@ Press the button and the card turns green with your name on it. `shared: true` l
 ## Already handled
 
 - When two people click a durable view at once, even on different processes, the first change is saved and the other person is told to try again.
-- What a guard loads arrives in `run`, with its type.
+- What a guard loads arrives in `run` as `guards`, with its type.
 - A durable view's JSX runs on Workers, where nothing stays in memory between clicks.
 - You return a value, and Harmonia works out whether Discord needs a reply, an edit or a follow-up.
 - Replies don't ping anyone unless you ask.

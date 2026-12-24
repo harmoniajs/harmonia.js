@@ -6,7 +6,7 @@ import type {
   APIModalSubmitInteraction,
 } from "discord-api-types/v10";
 import type { OptionalArguments } from "./components.js";
-import type { GuardCheck, GuardExtensions } from "./http-guards.js";
+import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
 import type { HttpResult } from "./http-replies.js";
 import type { BoundMount } from "./integrations.js";
@@ -97,7 +97,7 @@ export interface Handler<
   /** Checks that run in order before `run`, after the module's guards. */
   readonly guards?: Guards;
   /** Handles the interaction and returns the reply. */
-  run(context: Context & GuardExtensions<Guards>): Result | Promise<Result>;
+  run(context: Context & GuardedContext<Guards>): Result | Promise<Result>;
   /**
    * Returns the reply when a guard or `run` throws.
    *

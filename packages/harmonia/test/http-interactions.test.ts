@@ -70,7 +70,7 @@ test("a one-use button runs once, and only after its guards allow it", async () 
     id: "claim",
     consume: "once",
     guards: [() => (open ? allow({ prize: "cake" }) : deny(ephemeral("Not yet.")))],
-    run: ({ prize }) => `${prize} ${++runs}`,
+    run: ({ guards }) => `${guards.prize} ${++runs}`,
   });
   const bot = httpDiscord({
     state: createMemoryStore(),
@@ -313,7 +313,7 @@ test("app and module guards run before a handler's own", async () => {
     order.push("own");
     return allow({ kind: interaction.type });
   });
-  const press = button({ id: "press", guards: [own], run: ({ kind }) => `Kind ${kind}` });
+  const press = button({ id: "press", guards: [own], run: ({ guards }) => `Kind ${guards.kind}` });
   const bot = httpDiscord({
     state: createMemoryStore(),
     guards: [track("app")],
@@ -337,13 +337,13 @@ test("app and module guards run before a handler's own", async () => {
 
 test("run only gets values from the handler's own guards", async () => {
   const adds = (values: object) => () => allow(values);
-  let names: string[] = [];
+  let values: unknown;
   const refund = command({
     name: "refund",
     description: "Refund an order",
     guards: [adds({ order: "A-1" })],
-    run(context) {
-      names = Object.keys(context);
+    run({ guards }) {
+      values = guards;
       return "Refunded";
     },
   });
@@ -354,9 +354,7 @@ test("run only gets values from the handler's own guards", async () => {
 
   await bot.command("refund");
 
-  expect(names).toContain("order");
-  expect(names).not.toContain("server");
-  expect(names).not.toContain("plan");
+  expect(values).toEqual({ order: "A-1" });
 });
 
 test("a guard listed many times runs once per interaction", async () => {
@@ -365,13 +363,13 @@ test("a guard listed many times runs once per interaction", async () => {
     checks++;
     return allow({ server: "Shop" });
   });
-  const isStaff = inServer.and(({ server }) => allow({ role: `${server} staff` }));
-  const isPremium = inServer.and(({ server }) => allow({ plan: `${server} premium` }));
+  const isStaff = inServer.and(({ guards }) => allow({ role: `${guards.server} staff` }));
+  const isPremium = inServer.and(({ guards }) => allow({ plan: `${guards.server} premium` }));
   const refund = command({
     name: "refund",
     description: "Refund an order",
     guards: [isStaff, isPremium],
-    run: ({ server, role, plan }) => `${server}, ${role}, ${plan}`,
+    run: ({ guards }) => `${guards.server}, ${guards.role}, ${guards.plan}`,
   });
   const bot = httpDiscord({
     guards: [inServer],
@@ -385,25 +383,29 @@ test("a guard listed many times runs once per interaction", async () => {
   expect(checks).toBe(2);
 });
 
-test("a guard can't replace a value that's already there", async () => {
-  const adds = (values: object) => () => allow(values);
-  const refund = (...guards: ReturnType<typeof adds>[]) =>
-    command({
-      name: "refund",
-      description: "Refund an order",
-      guards,
-      run: () => "unreachable",
-      onError: ({ error }) => error.message,
-    });
-  const own = httpDiscord({ commands: [refund(adds({ env: "mine" }))] });
-  const other = httpDiscord({ commands: [refund(adds({ order: 1 }), adds({ order: 2 }))] });
+test("a guard's value can't replace what the handler has", async () => {
+  const refund = command({
+    name: "refund",
+    description: "Refund an order",
+    guards: [() => allow({ interaction: "Mine" })],
+    run: ({ interaction, guards }) => `${guards.interaction}, not ${interaction.type}`,
+  });
+  const bot = httpDiscord({ commands: [refund] });
 
-  expect((await own.command("refund")).data.content).toBe(
-    "A guard added `env`, but the handler already has one",
-  );
-  expect((await other.command("refund")).data.content).toBe(
-    "A guard added `order`, but the handler already has one",
-  );
+  expect((await bot.command("refund")).data.content).toBe("Mine, not 2");
+});
+
+test("two guards can't add the same name", async () => {
+  const refund = command({
+    name: "refund",
+    description: "Refund an order",
+    guards: [() => allow({ order: "A-1" }), () => allow({ order: "B-2" })],
+    run: () => "unreachable",
+    onError: ({ error }) => error.message,
+  });
+  const bot = httpDiscord({ commands: [refund] });
+
+  expect((await bot.command("refund")).data.content).toBe("Another guard already added `order`");
 });
 
 test("explains missing stores, duplicate definitions and unregistered controls", async () => {
@@ -452,13 +454,13 @@ test("types state, values, fields and optional arguments", () => {
   button({
     id: "guarded",
     guards: [anywhere, ({ interaction }) => allow({ clicked: interaction.message.id })],
-    run: ({ clicked, sentBy }) => `${clicked.length} ${sentBy.length}`,
+    run: ({ guards }) => `${guards.clicked.length} ${guards.sentBy.length}`,
   });
   command({
     name: "guarded",
     description: "Guarded",
     guards: [anywhere],
-    run: ({ sentBy }) => sentBy,
+    run: ({ guards }) => guards.sentBy,
   });
   defineModule({ guards: [anywhere] });
   const typed = button({ id: "typed", state: z.object({ id: z.number() }), run: () => "ok" });

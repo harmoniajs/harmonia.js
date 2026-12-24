@@ -24,14 +24,8 @@ import type {
   ComponentOpener,
   OptionalArguments,
 } from "../components.js";
-import {
-  allow,
-  deny,
-  isGuardDenied,
-  type AnyGuard,
-  type GuardBaseContext,
-  type GuardCallback,
-} from "../guards.js";
+import { isDenied, runGuards } from "../guard-checks.js";
+import { allow, deny, type AnyGuard, type GuardBaseContext } from "../guards.js";
 import { isViewResponse, type BoundMount, type ViewInstance } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
@@ -49,7 +43,6 @@ import { componentKey, loadComponent } from "./component-state.js";
 import { readerFor } from "./gateway-components.js";
 import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
-import { addValues } from "./guard-values.js";
 import { findRoute } from "./slash-route.js";
 import { isObject, toError } from "./values.js";
 
@@ -225,16 +218,11 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   });
 
   async function run(context: GuardBaseContext) {
-    const ran: RanChecks = new Map();
-    for (const guard of [...(app.guards ?? []), ...(module?.guards ?? [])]) {
-      // Its values are dropped, because `run` has no types for them.
-      const checked = await runGuards([guard], context, ran);
-      if (isGuardDenied(checked)) return checked.response;
-    }
-    const guarded = await runGuards(handler.guards ?? [], context, ran);
-    if (isGuardDenied(guarded)) return guarded.response;
+    const shared = [...(app.guards ?? []), ...(module?.guards ?? [])];
+    const result = await runGuards(shared, handler.guards ?? [], { ...context, allow, deny });
+    if (isDenied(result)) return result.reply;
     if (route.claim && !(await route.claim())) return unavailable;
-    return handler.run({ ...context, ...guarded.extension });
+    return handler.run({ ...context, guards: result.extension });
   }
 
   /** Runs an `onError`. Returns whether it replied, by returning something or by itself. */
@@ -294,25 +282,6 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     };
     return { make, open, mount };
   }
-}
-
-/** The checks that ran for an interaction, with the values they added. */
-type RanChecks = Map<GuardCallback<any, object>, object>;
-
-/** Returns the first denial, or all the values that the guards add. Skips checks that already ran. */
-async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext, ran: RanChecks) {
-  let values = {};
-  for (const check of new Set(guards.flatMap(({ checks }) => checks))) {
-    let added = ran.get(check);
-    if (!added) {
-      const result = await check({ ...context, ...values, allow, deny });
-      if (isGuardDenied(result)) return result;
-      added = result.extension;
-      ran.set(check, added);
-    }
-    values = addValues(context, values, added);
-  }
-  return allow(values);
 }
 
 function isModal(response: CommandResponse): response is APIModalInteractionResponseCallbackData {

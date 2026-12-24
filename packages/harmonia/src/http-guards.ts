@@ -1,24 +1,13 @@
+import { checksOf, guardResult, runChecks, type Denial, type GuardAllow } from "./guard-checks.js";
 import type { MessageContext, SlashContext, UserContext } from "./http-commands.js";
 import type { ComponentContext } from "./http-components.js";
 import type { HandlerContext } from "./http-handlers.js";
 import type { EphemeralReply, HttpReply } from "./http-replies.js";
-import { addValues, type GuardValues } from "./internal/guard-values.js";
 
-const guardResult = Symbol("harmonia.http.guard-result");
-
-/** A result that lets the handler run. Create one with {@link allow}. */
-export interface GuardAllow<Extension extends object> {
-  readonly [guardResult]: "allow";
-  /** The values added to the handler's context. */
-  readonly extension: Extension;
-}
+export { allow, type GuardAllow } from "./guard-checks.js";
 
 /** A result that stops the handler. Create one with {@link deny}. */
-export interface GuardDeny {
-  readonly [guardResult]: "deny";
-  /** The reply to send. */
-  readonly reply: HttpReply | EphemeralReply;
-}
+export type GuardDeny = Denial<HttpReply | EphemeralReply>;
 
 /** What a guard returns. */
 export type GuardResult<Extension extends object> = GuardAllow<Extension> | GuardDeny;
@@ -27,7 +16,7 @@ export type GuardResult<Extension extends object> = GuardAllow<Extension> | Guar
  * A check that runs before a handler. Any function of this shape works as a guard.
  *
  * @typeParam Context - What the check receives.
- * @typeParam Extension - The values it adds to the handler's context.
+ * @typeParam Extension - The values it adds to the handler's `guards`.
  */
 export type GuardCheck<Context, Extension extends object = object> = (
   context: Context,
@@ -37,7 +26,7 @@ export type GuardCheck<Context, Extension extends object = object> = (
  * A guard that more checks can be added to. Create one with {@link guard}.
  *
  * @typeParam Context - What the guard receives.
- * @typeParam Extension - The values it adds to the handler's context.
+ * @typeParam Extension - The values it adds to the handler's `guards`.
  */
 export interface HttpGuard<Context, Extension extends object = object> extends GuardCheck<
   Context,
@@ -53,34 +42,14 @@ export interface HttpGuard<Context, Extension extends object = object> extends G
    *
    * @example
    * ```ts
-   * const smallAudio = audio.and(({ audio }) =>
-   *   audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
+   * const smallAudio = hasAudio.and(({ guards }) =>
+   *   guards.audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
    * );
    * ```
    */
   and<Next extends object>(
-    next: GuardCheck<Context & Extension, Next>,
+    next: GuardCheck<Context & { guards: Extension }, Next>,
   ): HttpGuard<Context, Extension & Next>;
-}
-
-/**
- * Lets the handler run.
- *
- * @returns The result, for a guard to return.
- */
-export function allow(): GuardAllow<Record<never, never>>;
-/**
- * Lets the handler run and adds values to its context.
- *
- * @param extension - The values to add. They can't use a name that handlers already have, such as
- * `options`, or that another guard adds.
- * @returns The result, for a guard to return.
- */
-export function allow<Extension extends GuardValues<"env">>(
-  extension: Extension,
-): GuardAllow<Extension>;
-export function allow(extension: object = {}): GuardAllow<object> {
-  return { [guardResult]: "allow", extension };
 }
 
 /**
@@ -112,7 +81,7 @@ export interface GuardFactory {
    *
    * @example
    * ```ts
-   * const audio = guard.message(({ target }) => {
+   * const hasAudio = guard.message(({ target }) => {
    *   const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
    *   return file ? allow({ audio: file }) : deny(ephemeral("Pick a voice message."));
    * });
@@ -153,16 +122,13 @@ export interface GuardFactory {
 function chain<Context extends object, Extension extends object>(
   checks: readonly GuardCheck<any>[],
 ): HttpGuard<Context, Extension> {
-  const check = (context: Context) => runGuards(checks, context) as Promise<GuardResult<Extension>>;
+  const check = (context: Context) => runChecks(checks, context) as Promise<GuardResult<Extension>>;
   return Object.assign(check, {
     checks,
-    and: <Next extends object>(next: GuardCheck<Context & Extension, Next>) =>
+    and: <Next extends object>(next: GuardCheck<Context & { guards: Extension }, Next>) =>
       chain<Context, Extension & Next>([...checks, ...checksOf(next)]),
   });
 }
-
-const checksOf = (guard: GuardCheck<any> & { checks?: readonly GuardCheck<any>[] }) =>
-  guard.checks ?? [guard];
 
 const define = <Context extends object, Extension extends object>(
   check: GuardCheck<Context, Extension>,
@@ -187,33 +153,13 @@ type UnionToIntersection<Union> = (Union extends unknown ? (value: Union) => voi
   ? Intersection
   : never;
 
-/** The values a list of guards adds to the handler's context. */
+/** The values a list of guards adds to the handler's `guards`. */
 export type GuardExtensions<Guards> = Guards extends readonly unknown[]
   ? UnionToIntersection<GuardExtension<Guards[number]>>
   : object;
 
-/** Returns the first denial, or all the values that the guards add. Skips checks that already ran. */
-export async function runGuards<Context extends object>(
-  guards: readonly GuardCheck<Context>[],
-  context: Context,
-  ran = new Map<GuardCheck<any>, object>(),
-): Promise<GuardResult<object>> {
-  let values = {};
-  for (const check of new Set(guards.flatMap(checksOf))) {
-    let added = ran.get(check);
-    if (!added) {
-      const result = await check({ ...context, ...values });
-      if (isDenied(result)) return result;
-      added = result.extension;
-      ran.set(check, added);
-    }
-    values = addValues(context, values, added);
-  }
-  return allow(values);
-}
-
-export function isDenied<Extension extends object>(
-  result: GuardResult<Extension>,
-): result is GuardDeny {
-  return result[guardResult] === "deny";
+/** What a handler gets from its guards. */
+export interface GuardedContext<Guards> {
+  /** The values from the handler's own guards. */
+  guards: GuardExtensions<Guards>;
 }

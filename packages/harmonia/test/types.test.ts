@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Attachment, User } from "discord.js";
 import {
-  allow,
   button,
   channelSelect,
   command,
@@ -16,7 +15,7 @@ import {
   userCommand,
   userSelect,
 } from "../src/index.js";
-import { allow as httpAllow, field as httpField } from "../src/http.js";
+import { field as httpField } from "../src/http.js";
 import { z } from "zod";
 
 const users = userSelect({
@@ -167,20 +166,6 @@ test("a command has to return a reply, and a component doesn't", () => {
   userCommand({ name, run: ({ target }) => target });
   // @ts-expect-error a denial needs a reply
   guard(({ deny }) => deny());
-});
-
-test("a guard can't add a value under a name that handlers already use", () => {
-  const order = { id: 7 };
-  allow({ order });
-  httpAllow({ order });
-  guard(({ allow }) => allow({ order }));
-
-  // @ts-expect-error every handler has an interaction
-  allow({ order, interaction: order });
-  // @ts-expect-error commands have options
-  guard(({ allow }) => allow({ options: order }));
-  // @ts-expect-error every HTTP handler has an env
-  httpAllow({ env: order });
 });
 
 test("a modal takes its own runtime's fields, and a checkbox is never optional", () => {

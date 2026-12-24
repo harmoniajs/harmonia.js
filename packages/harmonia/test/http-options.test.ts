@@ -245,13 +245,13 @@ test("types options in run, guards and autocomplete", () => {
       },
       days: async () => [{ name: "One", value: 1 }],
     },
-    run({ options, count, shout }) {
+    run({ options, guards }) {
       const city: string = options.city;
       const days: number | undefined = options.days;
       const guide: string | undefined = options.guide?.username;
       // @ts-expect-error there is no such option
       const missing = options.country;
-      return `${city} ${days} ${guide} ${count} ${shout} ${missing}`;
+      return `${city} ${days} ${guide} ${guards.count} ${guards.shout} ${missing}`;
     },
   });
 
