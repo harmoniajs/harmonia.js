@@ -4,5 +4,5 @@
     "allowImportingTsExtensions": false,
     "noEmit": true
   },
-  "include": ["public-api.ts", "http.ts"]
+  "include": ["public-api.ts"]
 }

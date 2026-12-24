@@ -1,4 +1,9 @@
-import type { StandardSchemaV1, ViewDefinition, ViewMountOptions, ViewResponse } from "harmonia.js";
+import type {
+  StandardSchemaV1,
+  ViewDefinition,
+  ViewMountOptions,
+  ViewResponse,
+} from "harmonia.js/integrations";
 import type { Element, Store, StoreSetter } from "solid-js";
 import type { Duration } from "./lifecycle.js";
 

@@ -4,10 +4,10 @@ import {
   type Interaction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord.js";
+import type { ComponentOwnership } from "./component-settings.js";
 import {
   bindComponent,
   type ComponentDefinitionBase,
-  type ComponentOwnership,
   type ComponentStateInputValue,
 } from "./components.js";
 import type { AnyGuard } from "./guards.js";

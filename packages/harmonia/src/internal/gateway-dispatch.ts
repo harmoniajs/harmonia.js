@@ -16,13 +16,13 @@ import type {
   AutocompleteContext,
   OptionMap,
 } from "../commands.js";
+import type { OptionalArguments } from "../component-settings.js";
 import type {
   AnyComponentDefinition,
   BoundMake,
   BoundOpen,
   ComponentMaker,
   ComponentOpener,
-  OptionalArguments,
 } from "../components.js";
 import { isDenied, runGuards } from "../guard-checks.js";
 import { allow, deny, type AnyGuard } from "../guards.js";

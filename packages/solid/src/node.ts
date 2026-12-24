@@ -1,6 +1,5 @@
 import {
   ComponentType,
-  type APIMessageComponentInteraction,
   type APIComponentInContainer,
   type APIComponentInMessageActionRow,
   type APIMediaGalleryItem,
@@ -9,7 +8,7 @@ import {
   type APISelectMenuOption,
   type APITextDisplayComponent,
 } from "discord-api-types/v10";
-import type { InteractionReplyOptions, MessageComponentInteraction } from "discord.js";
+import type { ViewClick, ViewMessage } from "harmonia.js/integrations";
 import { children, type Element } from "solid-js";
 
 export type Wire =
@@ -20,7 +19,7 @@ export type Wire =
 /** What `onClick` and `onChange` receive. */
 export interface ActionEvent {
   /** The Discord.js interaction, or Discord's payload over HTTP. Harmonia answers it for you. */
-  readonly interaction: MessageComponentInteraction | APIMessageComponentInteraction;
+  readonly interaction: ViewClick["interaction"];
   /** The user who clicked. */
   readonly userId: string;
   /** What the user picked in a select menu. Empty for buttons. */
@@ -53,7 +52,7 @@ export class Node {
   ) {
     this.children = content ? children(content).toArray : () => [];
   }
-  message?: Pick<InteractionReplyOptions, "files" | "allowedMentions">;
+  message?: Partial<Pick<ViewMessage, "files" | "allowedMentions">>;
   option?: (node: Node) => APISelectMenuOption;
   media?: (node: Node) => APIMediaGalleryItem;
   parent?: Node;

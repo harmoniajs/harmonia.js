@@ -3,7 +3,11 @@ title: HTTP and Workers
 description: Answer Discord's interactions from Cloudflare Workers or any Fetch server.
 ---
 
-Discord can send interactions to a URL instead of a Gateway connection. `createHandler()` answers them, so your bot can run on Cloudflare Workers or any server that speaks Fetch.
+Discord can send interactions to a URL instead of a Gateway connection. `createHandler()` answers them, so your bot can run on Cloudflare Workers or any server that speaks Fetch. It doesn't need discord.js:
+
+```package-install
+harmonia.js@alpha
+```
 
 ```ts title="src/index.ts"
 import { createHandler, messageCommand } from "harmonia.js/http";
@@ -24,7 +28,7 @@ export default createHandler({
 });
 ```
 
-Import everything from `harmonia.js/http` rather than `harmonia.js`. It has no Discord.js in it, so handlers get [Discord's own payloads](https://discord.com/developers/docs/interactions/receiving-and-responding): names are in `snake_case` and `attachments` is an array.
+Import everything from `harmonia.js/http` rather than `harmonia.js`. Handlers get [Discord's own payloads](https://discord.com/developers/docs/interactions/receiving-and-responding): names are in `snake_case` and `attachments` is an array.
 
 `install: "user"` lets people add the app to their account and use it anywhere. Leave it out for a normal server app.
 

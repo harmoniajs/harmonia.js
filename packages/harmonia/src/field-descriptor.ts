@@ -6,7 +6,8 @@ import {
   type APILabelComponent,
   type ChannelType,
 } from "discord-api-types/v10";
-import { stringSelectOptions, type StringSelectChoice } from "./components.js";
+import type { StringSelectChoice } from "./component-settings.js";
+import { stringSelectOptions } from "./internal/component-payloads.js";
 import { isPrimitive } from "./internal/values.js";
 import type { ResolvedValues } from "./option-descriptor.js";
 

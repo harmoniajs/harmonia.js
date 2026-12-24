@@ -60,7 +60,11 @@ jobs:
       - *node
       - *install
       - run: bun run build
-      - run: bunx tsc -p packages/harmonia/consumer/tsconfig.json
+      - run: bunx tsc -p packages/harmonia/consumer
+      - name: Check the types of HTTP apps without discord.js
+        run: |
+          bunx tsc -p packages/harmonia/consumer/http
+          bunx tsc -p packages/solid/consumer/http
       - run: bunx publint@0.3.24 packages/harmonia
       - run: bunx publint@0.3.24 packages/solid
       - name: Test Solid JSX on Node and Bun

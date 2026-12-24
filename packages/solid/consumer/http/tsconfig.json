@@ -1,0 +1,9 @@
+// A Solid view over HTTP, without discord.js or Node's types.
+{
+  "extends": "../../../harmonia/consumer/http/tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@harmonia.js/solid"
+  },
+  "include": ["."]
+}
