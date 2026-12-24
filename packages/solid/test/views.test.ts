@@ -266,14 +266,13 @@ test("a handler can end its own view with the latest state", async () => {
   const definition = finishable(() => cleaned++);
   await using bot = discord([definition]);
   const handle = await bot.mount(definition({ count: 10 }));
-  const id = bot.id();
-  await bot.click(id).dispatch();
+  const late = bot.click();
+  await bot.click().dispatch();
   expect(bot.json()).toContain("Done: 11");
   expect(cleaned).toBe(1);
   expect(await bot.store.get(storeKey(handle.id))).toBeNull();
-  const stale = bot.click(id);
-  await stale.dispatch();
-  expect(stale.replies[0]).toContain("no longer available");
+  await late.dispatch();
+  expect(late.replies[0]).toContain("no longer available");
 });
 
 test("rolls state back if storage fails before delivery", async () => {
