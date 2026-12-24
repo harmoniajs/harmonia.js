@@ -5,6 +5,12 @@ import type {
   APIMessage,
   APIUser,
 } from "discord-api-types/v10";
+import type {
+  CommandSettings,
+  CommandTranslation,
+  Translation,
+  Translations,
+} from "./command-settings.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { Handler, HandlerContext, HttpEnv } from "./http-handlers.js";
 import type { HttpOptionMap } from "./http-options.js";
@@ -63,7 +69,7 @@ export interface Availability {
 }
 
 interface CommandConfig<Context, Guards>
-  extends Availability, Handler<Context, Guards, HttpResult> {
+  extends Availability, CommandSettings, Handler<Context, Guards, HttpResult> {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
 }
@@ -100,17 +106,21 @@ interface SlashCommandConfig<Options extends HttpOptionMap, Guards> extends Comm
   readonly description: string;
   /** The command's options. Each key names the value in `run`'s `options`. */
   readonly options?: Options;
+  /** The name, description and options in other languages. */
+  readonly translations?: Translations<CommandTranslation<NoInfer<Options>>>;
   /** Suggests up to 25 choices while the user types, by option key. Guards don't run first. */
   readonly autocomplete?: AutocompleteHandlers<Options>;
   readonly commands?: never;
   readonly groups?: never;
 }
 
-interface SlashRootConfig extends Availability {
+interface SlashRootConfig extends Availability, CommandSettings {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
   /** The command's description, up to 100 characters. Discord doesn't show it for subcommands. */
   readonly description: string;
+  /** The name and description in other languages. Subcommands have their own. */
+  readonly translations?: Translations<Translation>;
   /** Subcommands, such as `/config show`. */
   readonly commands?: readonly SlashCommand[];
   /** Groups of subcommands, such as `/config roles add`. Create them with `command.group()`. */
@@ -136,6 +146,7 @@ export interface SlashCommand extends Partial<CommandDefinition<SlashContext>> {
   readonly name: string;
   readonly description: string;
   readonly options?: HttpOptionMap;
+  readonly translations?: Translations<CommandTranslation>;
   readonly autocomplete?: Readonly<
     Record<
       string,
@@ -152,6 +163,8 @@ export interface CommandGroup {
   readonly name: string;
   /** The group's description, up to 100 characters. */
   readonly description: string;
+  /** The name and description in other languages. */
+  readonly translations?: Translations<Translation>;
   /** The group's subcommands. */
   readonly commands: readonly SlashCommand[];
 }

@@ -1,7 +1,3 @@
-import {
-  ApplicationCommandType,
-  type RESTPostAPIApplicationCommandsJSONBody,
-} from "discord-api-types/v10";
 import type {
   AutocompleteInteraction,
   ChatInputCommandInteraction,
@@ -9,8 +5,13 @@ import type {
   UserContextMenuCommandInteraction,
 } from "discord.js";
 
+import type {
+  CommandSettings,
+  CommandTranslation,
+  Translation,
+  Translations,
+} from "./command-settings.js";
 import type { CommandAvailability } from "./internal/command-registry.js";
-import { serializeSlash } from "./internal/serialize-command.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
 import type { HandlerContext } from "./handler-context.js";
 import type {
@@ -65,13 +66,16 @@ export type AutocompleteHandlers<Options extends OptionMap> = Partial<{
 export interface SlashLeafConfig<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
-> extends CommandAvailability {
+>
+  extends CommandAvailability, CommandSettings {
   /** The name shown in Discord: lowercase, without spaces, up to 32 characters. */
   name: string;
   /** The description shown in Discord, up to 100 characters. */
   description: string;
   /** The command's options. Each key names the value in `run`'s `options`. */
   options?: Options;
+  /** The name, description and options in other languages. */
+  translations?: Translations<CommandTranslation<NoInfer<Options>>>;
   /** Checks that run in order before `run`, after the module's guards. */
   guards?: Guards;
   /** Suggests up to 25 choices while the user types, by option key. Guards don't run first. */
@@ -106,11 +110,13 @@ export interface SlashLeafConfig<
 }
 
 /** A slash command that only holds subcommands. */
-export interface SlashRootConfig extends CommandAvailability {
+export interface SlashRootConfig extends CommandAvailability, CommandSettings {
   /** The name shown in Discord: lowercase, without spaces, up to 32 characters. */
   name: string;
   /** The command's description, up to 100 characters. Discord doesn't show it for subcommands. */
   description: string;
+  /** The name and description in other languages. Subcommands have their own. */
+  translations?: Translations<Translation>;
   /** Subcommands, such as `/config show`. */
   commands?: readonly AnySlashCommandDefinition[];
   /** Groups of subcommands, such as `/config roles add`. Create them with `command.group()`. */
@@ -128,11 +134,13 @@ export interface SlashRootConfig extends CommandAvailability {
 export interface SlashCommandDefinition<
   Options extends OptionMap = OptionMap,
   Guards extends readonly AnyGuard[] | undefined = readonly AnyGuard[] | undefined,
-> extends CommandAvailability {
+>
+  extends CommandAvailability, CommandSettings {
   readonly commandKind: "slash";
   readonly name: string;
   readonly description: string;
   readonly options?: Options;
+  readonly translations?: Translations<CommandTranslation<Options>>;
   readonly guards?: Guards;
   readonly autocomplete?: AutocompleteHandlers<Options>;
   readonly defer?: boolean;
@@ -150,6 +158,8 @@ export interface CommandGroupDefinition {
   readonly name: string;
   /** The group's description, up to 100 characters. */
   readonly description: string;
+  /** The name and description in other languages. */
+  readonly translations?: Translations<Translation>;
   /** The group's subcommands. */
   readonly commands: readonly AnySlashCommandDefinition[];
 }
@@ -234,10 +244,8 @@ export const command: CommandFactory = Object.assign(
 );
 
 /** A user or message command. */
-interface ContextCommandConfig<
-  Interaction,
-  Guards extends readonly AnyGuard[] | undefined,
-> extends CommandAvailability {
+interface ContextCommandConfig<Interaction, Guards extends readonly AnyGuard[] | undefined>
+  extends CommandAvailability, CommandSettings {
   /** The name shown in the **Apps** menu, up to 32 characters. */
   name: string;
   /** Checks that run in order before `run`, after the module's guards. */
@@ -342,18 +350,6 @@ export type AnyCommandDefinition =
   | AnySlashCommandDefinition
   | UserCommandDefinition<any>
   | MessageCommandDefinition<any>;
-
-export function serializeCommand(
-  command: AnyCommandDefinition,
-): RESTPostAPIApplicationCommandsJSONBody {
-  if (command.commandKind === "user") {
-    return { name: command.name, type: ApplicationCommandType.User };
-  }
-  if (command.commandKind === "message") {
-    return { name: command.name, type: ApplicationCommandType.Message };
-  }
-  return serializeSlash(command);
-}
 
 function validateName(name: string, kind: string): void {
   if (!name.length) throw new Error(`${kind} name cannot be empty`);

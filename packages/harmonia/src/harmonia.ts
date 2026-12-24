@@ -4,7 +4,6 @@ import {
   type Interaction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord.js";
-import { serializeCommand } from "./commands.js";
 import {
   bindComponent,
   type ComponentDefinitionBase,
@@ -21,6 +20,7 @@ import {
   type RegisteredComponent,
 } from "./internal/gateway-dispatch.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
+import { serializeCommand } from "./internal/serialize-command.js";
 import { toError } from "./internal/values.js";
 import { createLog, createLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";

@@ -32,6 +32,9 @@ export default defineModule({ name: "greetings", commands: [greet] });
 | `guards`       | [Checks](../guards) to run first.                                                   |
 | `autocomplete` | [Suggestions](../options#autocomplete) while the user types.                        |
 | `onError`      | Replies when something throws. See [Errors](../responses#errors).                   |
+| `permissions`  | The [permissions](#permissions) a member needs to see it.                           |
+| `translations` | Its text in [other languages](#translations).                                       |
+| `nsfw`         | Marks it as age-restricted.                                                         |
 
 ## Subcommands
 
@@ -68,7 +71,7 @@ const note = command({
 export default defineModule({ name: "notes", commands: [note] });
 ```
 
-This makes `/notes list` and `/notes admin add`. The parent only holds subcommands, so set `guards`, `defer` and the rest on each subcommand.
+This makes `/notes list` and `/notes admin add`. The parent only holds subcommands, so set `guards`, `defer` and the rest on each subcommand. Only `permissions` and `nsfw` go on the parent, because Discord applies them to all of it.
 
 ## Apps menu commands
 
@@ -91,3 +94,61 @@ export default defineModule({ name: "context", commands: [avatar, quote] });
 ```
 
 These have no description or options. Their names can have capitals and spaces.
+
+## Permissions
+
+Discord hides a command from members who don't have every permission in `permissions`:
+
+```ts
+const lock = command({
+  name: "lock",
+  description: "Stop new messages in this channel",
+  permissions: ["ManageChannels"],
+  run: () => "Locked.",
+});
+```
+
+A server's admins can still give the command to other people. If they shouldn't, check the permission in a [guard](../guards) too.
+
+Discord doesn't check permissions in DMs. If you publish globally, set `contexts: [InteractionContextType.Guild]` to keep the command out of them, or `contexts: ["guild"]` [over HTTP](../http).
+
+## Translations
+
+Discord shows a command in the user's language if you translate it:
+
+```ts
+const greet = command({
+  name: "greet",
+  description: "Greet someone",
+  options: {
+    user: option.user("Who to greet"),
+    tone: option.string("How to say it", {
+      choices: [
+        { name: "Friendly", value: "friendly" },
+        { name: "Formal", value: "formal" },
+      ],
+    }),
+  },
+  translations: {
+    de: {
+      name: "grüßen",
+      description: "Jemanden grüßen",
+      options: {
+        user: { name: "person", description: "Wen du grüßen willst" },
+        tone: {
+          name: "tonfall",
+          description: "Wie es klingen soll",
+          choices: { friendly: "Freundlich", formal: "Förmlich" },
+        },
+      },
+    },
+  },
+  run: ({ options }) => (options.tone === "formal" ? "Good day." : "Hey!"),
+});
+```
+
+Options go by their key and choices by their value. `run` gets the same `options` in every language. Whatever you leave out stays as it is. Subcommands and groups have their own `translations`.
+
+The languages are [Discord's codes](https://discord.com/developers/docs/reference#locales), such as `de` or `pt-BR`. If you add `en-GB`, add `en-US` too, or Americans get the British text.
+
+To translate the reply, check `interaction.locale`.
