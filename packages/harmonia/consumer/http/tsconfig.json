@@ -1,0 +1,13 @@
+// An HTTP app on Workers, without discord.js or Node's types.
+{
+  "extends": "../../../../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": false,
+    "lib": ["ESNext", "WebWorker"],
+    "noEmit": true,
+    "paths": { "discord.js": ["./no-discord-js.d.ts"] },
+    "skipLibCheck": false,
+    "types": []
+  },
+  "include": ["."]
+}

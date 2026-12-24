@@ -32,7 +32,9 @@ There are no custom IDs, and nothing to register. Everything else about Solid wo
 harmonia.js@alpha @harmonia.js/solid@alpha discord.js solid-js
 ```
 
-You need Solid 2. Write JSX in `.tsx` files and add this to your TypeScript config:
+You need Solid 2. If your bot runs over [HTTP](../../http), leave out discord.js.
+
+Write JSX in `.tsx` files and add this to your TypeScript config:
 
 ```json title="tsconfig.json"
 {
@@ -84,7 +86,7 @@ Only the person who opened it. To let everyone click:
 view(() => <Counter />, { shared: true });
 ```
 
-Click handlers get `{ interaction, userId, values }`, so you can check who it was. Don't reply through `interaction`. Harmonia answers it for you.
+Click handlers get `{ interaction, userId, values }`, so you can check who it was. `interaction` is a Discord.js interaction, or Discord's payload over HTTP. Don't reply through `interaction`. Harmonia answers it for you.
 
 A command's guards only run when the view opens, not on each click.
 

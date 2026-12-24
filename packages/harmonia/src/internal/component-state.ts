@@ -1,10 +1,9 @@
-import {
-  lifetimeMs,
-  type ComponentConsume,
-  type ComponentLifetime,
-  type ComponentOwnership,
-  type ComponentState,
-} from "../components.js";
+import type {
+  ComponentConsume,
+  ComponentLifetime,
+  ComponentOwnership,
+  ComponentState,
+} from "../component-settings.js";
 import {
   isJsonValue,
   jsonRoundTrip,
@@ -14,7 +13,7 @@ import {
   type StandardSchemaV1,
 } from "../schema.js";
 import type { LoggerFactory } from "../logger.js";
-import type { StateStore } from "../store.js";
+import { assertLifetime, type StateStore } from "../store.js";
 import { isObject, isPrimitive, toError } from "./values.js";
 
 interface Definition<Schema extends StandardSchemaV1 | undefined> {
@@ -109,6 +108,39 @@ export async function mintComponent<Input>(
     lifetimeMs(definition.lifetime),
   );
   return `h:${token}`;
+}
+
+function lifetimeMs(lifetime: ComponentLifetime | undefined): number | null {
+  if (lifetime === null) return null;
+  if (isPrimitive(lifetime, "number")) {
+    assertLifetime(lifetime);
+    return lifetime;
+  }
+
+  const value = lifetime ?? "24h";
+  const match = /^(\d+)(s|m|h|d)$/.exec(value);
+  if (!match) throw new Error(`Invalid component lifetime: ${value}`);
+  const amount = Number(match[1]);
+  const unit = match[2];
+  let result: number;
+  switch (unit) {
+    case "s":
+      result = amount * 1_000;
+      break;
+    case "m":
+      result = amount * 60_000;
+      break;
+    case "h":
+      result = amount * 3_600_000;
+      break;
+    case "d":
+      result = amount * 86_400_000;
+      break;
+    default:
+      throw new Error(`Invalid component lifetime unit: ${unit}`);
+  }
+  assertLifetime(result);
+  return result;
 }
 
 async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(

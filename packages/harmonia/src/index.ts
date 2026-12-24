@@ -1,3 +1,5 @@
+import type { InteractionReplyOptions, MessageComponentInteraction } from "discord.js";
+
 export {
   button,
   channelSelect,
@@ -14,14 +16,13 @@ export { Harmonia } from "./harmonia.js";
 export { defineModule } from "./modules.js";
 export { option } from "./options.js";
 export { ephemeral } from "./responses.js";
+export type { ButtonMakeOptions, ComponentLifetime } from "./component-settings.js";
 export type {
   AnyComponentDefinition,
   BoundMake,
   BoundOpen,
   ButtonDefinition,
-  ButtonMakeOptions,
   ChannelSelectDefinition,
-  ComponentLifetime,
   DirectOwnership,
   MentionableSelectDefinition,
   ModalDefinition,
@@ -95,6 +96,7 @@ export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 export type { StateStore, AtomicStateStore } from "./store.js";
 export { createViewResponse } from "./integrations.js";
 export type {
+  AllowedMentions,
   Integration,
   IntegrationContext,
   IntegrationRuntime,
@@ -111,3 +113,12 @@ export type {
   ViewHandle,
   viewHandle,
 } from "./integrations.js";
+
+declare module "./integrations.js" {
+  interface Runtimes {
+    gateway: {
+      interaction: MessageComponentInteraction;
+      files: InteractionReplyOptions["files"];
+    };
+  }
+}

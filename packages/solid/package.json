@@ -65,8 +65,7 @@
     "harmonia.js": "workspace:*"
   },
   "peerDependencies": {
-    "discord.js": "^14.26.0",
-    "harmonia.js": "~0.1.0-alpha.4",
+    "harmonia.js": "~0.1.0-alpha.5",
     "solid-js": "^2.0.6"
   },
   "engines": {

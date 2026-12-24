@@ -1,5 +1,5 @@
 import type { Element } from "solid-js";
-import type { InteractionReplyOptions } from "discord.js";
+import type { AllowedMentions, ViewMessage } from "harmonia.js/integrations";
 import {
   ButtonStyle,
   ComponentType,
@@ -41,13 +41,13 @@ import {
 /** Props for {@link Message}. */
 export interface MessageProps extends ChildrenProps {
   /** Files to upload. Show them with {@link File}, or in a {@link Gallery}. */
-  files?: InteractionReplyOptions["files"];
+  files?: ViewMessage["files"];
   /**
    * Who the message can notify.
    *
    * @defaultValue Nobody.
    */
-  allowedMentions?: InteractionReplyOptions["allowedMentions"];
+  allowedMentions?: AllowedMentions;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { ButtonStyle, ComponentType } from "discord-api-types/v10";
+import { ComponentType } from "discord-api-types/v10";
 import {
   type ChannelType,
   type GuildMember,
@@ -19,21 +19,30 @@ import {
   type UserSelectMenuInteraction,
 } from "discord.js";
 
-import type { FieldDescriptor } from "./field-descriptor.js";
+import {
+  validateResponsePolicy,
+  type BoundButtonMakeOptions,
+  type BoundNativeSelectMakeOptions,
+  type BoundStringSelectMakeOptions,
+  type ComponentConsume,
+  type ComponentLifetime,
+  type ComponentOwnership,
+  type ComponentState,
+  type ComponentStateInput,
+  type ModalContent,
+  type OptionalArguments,
+} from "./component-settings.js";
 import type { FieldMap, InferFields } from "./fields.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
 import type { HandlerContext } from "./handler-context.js";
-import { isPrimitive } from "./internal/values.js";
+import {
+  buttonPayload,
+  modalPayload,
+  nativeSelectPayload,
+  stringSelectPayload,
+} from "./internal/component-payloads.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
-import { assertLifetime } from "./store.js";
-
-/** Milliseconds, a duration such as `"10m"` or `"7d"`, or `null` for no expiry. */
-export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | null;
-/** `"once"` for a component that works one time, or `"many"`. */
-export type ComponentConsume = "once" | "many";
-/** Blurple, grey, green or red. */
-export type ButtonStyleName = "primary" | "secondary" | "success" | "danger";
 
 /** What every component definition has. */
 export interface ComponentDefinitionBase<
@@ -63,14 +72,6 @@ export type ComponentKind =
   | "mentionable-select"
   | "modal";
 
-/** What a handler receives as `state`: the schema's output. */
-export type ComponentState<Schema extends StandardSchemaV1 | undefined> =
-  Schema extends StandardSchemaV1 ? SchemaOutput<Schema> : undefined;
-
-/** What `make()` and `open()` take as `state`: the schema's input. */
-export type ComponentStateInput<Schema extends StandardSchemaV1 | undefined> =
-  Schema extends StandardSchemaV1 ? { state: SchemaInput<Schema> } : { state?: never };
-
 export type ComponentStateInputValue<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? SchemaInput<Schema> : undefined;
 
@@ -78,11 +79,6 @@ export type ComponentStateInputValue<Schema extends StandardSchemaV1 | undefined
 export type DirectOwnership =
   | { ownerId: string; shared?: never }
   | { ownerId?: never; shared: true };
-
-export interface ComponentOwnership {
-  ownerId?: string;
-  shared: boolean;
-}
 
 export interface ComponentRuntime {
   mint<Schema extends StandardSchemaV1 | undefined, Guards extends readonly AnyGuard[] | undefined>(
@@ -92,31 +88,8 @@ export interface ComponentRuntime {
   ): Promise<string>;
 }
 
-/** How a button looks. It needs a label, an emoji or both. */
-export interface ButtonMakeOptions {
-  /** The button's text, up to 80 characters. */
-  label?: string;
-  /** A Unicode emoji shown before the label. */
-  emoji?: string;
-  /**
-   * The button's color.
-   *
-   * @defaultValue "secondary"
-   */
-  style?: ButtonStyleName;
-  /**
-   * Shows the button greyed out.
-   *
-   * @defaultValue false
-   */
-  disabled?: boolean;
-}
-
 export type DirectButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  ButtonMakeOptions & ComponentStateInput<Schema> & DirectOwnership;
-
-export type BoundButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  ButtonMakeOptions & ComponentStateInput<Schema>;
+  BoundButtonMakeOptions<Schema> & DirectOwnership;
 
 /** What a component's `run` receives, except for `guards`. */
 export type ComponentRouteContext<
@@ -264,53 +237,8 @@ export function button<
   return definition;
 }
 
-/** Settings for one select menu. */
-export interface SelectMakeOptions {
-  /** The text shown before anything is picked, up to 150 characters. */
-  placeholder?: string;
-  /**
-   * The fewest items the user has to pick.
-   *
-   * @defaultValue 1
-   */
-  minValues?: number;
-  /**
-   * The most items the user can pick, up to 25.
-   *
-   * @defaultValue 1
-   */
-  maxValues?: number;
-  /**
-   * Shows the menu greyed out.
-   *
-   * @defaultValue false
-   */
-  disabled?: boolean;
-}
-
-/** An item in a string select menu. */
-export interface StringSelectChoice {
-  /** The text the user sees, up to 100 characters. */
-  label: string;
-  /** The value the handler receives, up to 100 characters. */
-  value: string;
-  /** Smaller text under the label, up to 100 characters. */
-  description?: string;
-  /** A Unicode emoji shown before the label. */
-  emoji?: string;
-  /** Picks the item when the menu first shows. */
-  default?: boolean;
-}
-
 export type DirectStringSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
   BoundStringSelectMakeOptions<Schema> & DirectOwnership;
-
-export type BoundStringSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  SelectMakeOptions &
-    ComponentStateInput<Schema> & {
-      /** The menu's 1 to 25 items. */
-      options: readonly StringSelectChoice[];
-    };
 
 /** Options for {@link stringSelect}. */
 export interface StringSelectConfig<
@@ -416,9 +344,6 @@ interface NativeSelectConfig<
     context: ComponentContext<Schema, Guards, Interaction, { values: Value[] }>,
   ): ComponentResponse | Promise<ComponentResponse>;
 }
-
-export type BoundNativeSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  SelectMakeOptions & ComponentStateInput<Schema>;
 
 type DirectNativeSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
   BoundNativeSelectMakeOptions<Schema> & DirectOwnership;
@@ -636,14 +561,6 @@ export function mentionableSelect<
   return definition;
 }
 
-/** What a modal shows besides its fields. */
-export interface ModalContent {
-  /** The modal's title, up to 45 characters. */
-  readonly title: string;
-  /** Text above the fields. Supports Markdown. */
-  readonly content?: string;
-}
-
 /** Options for {@link modal}. */
 export interface ModalConfig<
   Schema extends StandardSchemaV1 | undefined,
@@ -744,10 +661,6 @@ export interface ComponentOpener<Options extends object, Result> {
   open(options: Options & DirectOwnership): Promise<Result>;
 }
 
-/** Lets a call leave out its options if none are required. */
-export type OptionalArguments<Options extends object> =
-  Record<never, never> extends Options ? [options?: Options] : [options: Options];
-
 /** Creates a button or select menu for the user of the current interaction. */
 export interface BoundMake {
   /**
@@ -785,112 +698,6 @@ export function bindComponent(definition: AnyComponentDefinition, runtime: Compo
   definition.runtime = runtime;
 }
 
-export function lifetimeMs(lifetime: ComponentLifetime | undefined): number | null {
-  if (lifetime === null) return null;
-  if (isPrimitive(lifetime, "number")) {
-    assertLifetime(lifetime);
-    return lifetime;
-  }
-
-  const value = lifetime ?? "24h";
-  const match = /^(\d+)(s|m|h|d)$/.exec(value);
-  if (!match) throw new Error(`Invalid component lifetime: ${value}`);
-  const amount = Number(match[1]);
-  const unit = match[2];
-  let result: number;
-  switch (unit) {
-    case "s":
-      result = amount * 1_000;
-      break;
-    case "m":
-      result = amount * 60_000;
-      break;
-    case "h":
-      result = amount * 3_600_000;
-      break;
-    case "d":
-      result = amount * 86_400_000;
-      break;
-    default:
-      throw new Error(`Invalid component lifetime unit: ${unit}`);
-  }
-  assertLifetime(result);
-  return result;
-}
-
-export function modalPayload(
-  customId: string,
-  { title, content, fields }: ModalContent & { fields: Record<string, FieldDescriptor<any, any>> },
-): APIModalInteractionResponseCallbackData {
-  const labels = Object.entries(fields).map(([key, field]) => field.toJSON(key));
-  return {
-    custom_id: customId,
-    title,
-    components: content ? [{ type: ComponentType.TextDisplay, content }, ...labels] : labels,
-  };
-}
-
-export const stringSelectOptions = (options: readonly StringSelectChoice[]) =>
-  options.map(({ emoji, ...option }) => ({
-    ...option,
-    emoji: emoji ? { name: emoji } : undefined,
-  }));
-
-export function stringSelectPayload(
-  customId: string,
-  options: SelectMakeOptions & { options: readonly StringSelectChoice[] },
-): APIStringSelectComponent {
-  return {
-    type: ComponentType.StringSelect,
-    custom_id: customId,
-    options: stringSelectOptions(options.options),
-    placeholder: options.placeholder,
-    min_values: options.minValues,
-    max_values: options.maxValues,
-    disabled: options.disabled,
-  };
-}
-
-export function buttonPayload(
-  customId: string,
-  options: ButtonMakeOptions,
-): APIButtonComponentWithCustomId {
-  const style = buttonStyle(options.style ?? "secondary");
-  if (!options.label && !options.emoji) throw new Error("Button requires a label or emoji");
-
-  return {
-    type: ComponentType.Button,
-    custom_id: customId,
-    style,
-    label: options.label,
-    emoji: options.emoji ? { name: options.emoji } : undefined,
-    disabled: options.disabled,
-  };
-}
-
-type NativeSelect =
-  | APIUserSelectComponent
-  | APIRoleSelectComponent
-  | APIChannelSelectComponent
-  | APIMentionableSelectComponent;
-
-export function nativeSelectPayload<Type extends NativeSelect["type"]>(
-  customId: string,
-  options: SelectMakeOptions,
-  type: Type,
-  channelTypes?: readonly ChannelType[],
-): Extract<NativeSelect, { type: Type }> {
-  return {
-    type,
-    custom_id: customId,
-    placeholder: options.placeholder,
-    min_values: options.minValues,
-    max_values: options.maxValues,
-    disabled: options.disabled,
-    channel_types: channelTypes,
-  } as Extract<NativeSelect, { type: Type }>;
-}
-
 async function mint<
   Schema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
@@ -910,25 +717,4 @@ async function mint<
     ownerId: options.ownerId,
     shared: options.shared === true,
   });
-}
-
-function buttonStyle(
-  style: ButtonStyleName,
-): Exclude<ButtonStyle, ButtonStyle.Link | ButtonStyle.Premium> {
-  const styles = {
-    primary: ButtonStyle.Primary,
-    secondary: ButtonStyle.Secondary,
-    success: ButtonStyle.Success,
-    danger: ButtonStyle.Danger,
-  } satisfies Record<ButtonStyleName, Exclude<ButtonStyle, ButtonStyle.Link | ButtonStyle.Premium>>;
-  return styles[style];
-}
-
-export function validateResponsePolicy(definition: {
-  update?: boolean;
-  ephemeral?: boolean;
-}): void {
-  if (definition.update && definition.ephemeral) {
-    throw new Error("update: true cannot be combined with ephemeral: true");
-  }
 }

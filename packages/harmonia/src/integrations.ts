@@ -1,12 +1,20 @@
-import type { InteractionReplyOptions, MessageComponentInteraction } from "discord.js";
 import type {
-  APIMessageComponentInteraction,
   APIMessageTopLevelComponent,
   ComponentType,
   MessageFlags,
 } from "discord-api-types/v10";
+import type { HttpFile } from "./http-replies.js";
 import { hasProperty } from "./internal/values.js";
 import type { StateStore } from "./store.js";
+
+export type { StandardSchemaV1 } from "./schema.js";
+export type { StateStore } from "./store.js";
+
+/**
+ * The runtimes an app uses, for the types that depend on them. Importing `harmonia.js` adds the
+ * Gateway, and importing `harmonia.js/http` adds HTTP, which doesn't need discord.js.
+ */
+export interface Runtimes {}
 
 /** Holds a view's handle type. It doesn't exist at runtime. */
 export declare const viewHandle: unique symbol;
@@ -115,6 +123,18 @@ export interface ViewTarget {
   messageId: string;
 }
 
+/** Who a message can notify. */
+export interface AllowedMentions {
+  /** Notifies everyone mentioned in the text, for these kinds of mentions. */
+  parse?: readonly ("users" | "roles" | "everyone")[];
+  /** The IDs of the users to notify. */
+  users?: readonly string[];
+  /** The IDs of the roles to notify. */
+  roles?: readonly string[];
+  /** Whether to notify the author of the message that this one replies to. */
+  repliedUser?: boolean;
+}
+
 /** A Components V2 message that works on the Gateway and over HTTP. */
 export interface ViewMessage {
   /** Marks the message as Components V2. */
@@ -122,9 +142,9 @@ export interface ViewMessage {
   /** The message's top-level components. */
   components: APIMessageTopLevelComponent[];
   /** Who the message can notify. */
-  allowedMentions: NonNullable<InteractionReplyOptions["allowedMentions"]>;
+  allowedMentions: AllowedMentions;
   /** Files to upload. */
-  files?: InteractionReplyOptions["files"];
+  files?: Runtimes extends { gateway: { files: infer Files } } ? Files : readonly HttpFile[];
 }
 
 /** The interaction that opens a view. */
@@ -144,7 +164,9 @@ export interface ViewMount {
 /** A click on one of a view's controls. */
 export interface ViewClick extends ViewTarget {
   /** The Discord.js interaction, or Discord's payload over HTTP. */
-  interaction: MessageComponentInteraction | APIMessageComponentInteraction;
+  interaction: Runtimes[keyof Runtimes] extends { interaction: infer Interaction }
+    ? Interaction
+    : never;
   /** The control's custom ID. */
   customId: string;
   /** The kind of control. */

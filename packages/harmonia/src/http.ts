@@ -2,6 +2,7 @@ import {
   InteractionResponseType,
   InteractionType,
   type APIInteraction,
+  type APIMessageComponentInteraction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
 import type { Availability } from "./command-settings.js";
@@ -87,6 +88,12 @@ export {
 } from "./http-replies.js";
 export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
+
+declare module "./integrations.js" {
+  interface Runtimes {
+    http: { interaction: APIMessageComponentInteraction };
+  }
+}
 
 /** What a module's or app's `onError` receives. */
 export interface HttpErrorContext {

@@ -1,5 +1,5 @@
 import { createStore, flush, reconcile, snapshot } from "solid-js";
-import type { StateStore } from "harmonia.js";
+import type { StateStore } from "harmonia.js/integrations";
 import { storeKey, validateState, type SavedView } from "./record.js";
 import { layout, type Frame } from "./tree.js";
 import type { DurableRequest } from "./view.js";

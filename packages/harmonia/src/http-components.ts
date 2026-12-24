@@ -17,10 +17,6 @@ import {
   type ChannelType,
 } from "discord-api-types/v10";
 import {
-  buttonPayload,
-  modalPayload,
-  nativeSelectPayload,
-  stringSelectPayload,
   validateResponsePolicy,
   type BoundButtonMakeOptions,
   type BoundNativeSelectMakeOptions,
@@ -30,12 +26,18 @@ import {
   type ComponentState,
   type ComponentStateInput,
   type ModalContent,
-} from "./components.js";
+} from "./component-settings.js";
 import { readFields, type InferFields, type SubmittedModal } from "./field-descriptor.js";
 import type { HttpFieldMap } from "./http-fields.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { Handler, HandlerContext } from "./http-handlers.js";
 import type { HttpOptionValues } from "./http-options.js";
+import {
+  buttonPayload,
+  modalPayload,
+  nativeSelectPayload,
+  stringSelectPayload,
+} from "./internal/component-payloads.js";
 import { parseSelectValues } from "./internal/component-state.js";
 import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
 

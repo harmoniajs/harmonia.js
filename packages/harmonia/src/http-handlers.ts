@@ -5,7 +5,7 @@ import type {
   APIModalInteractionResponseCallbackData,
   APIModalSubmitInteraction,
 } from "discord-api-types/v10";
-import type { OptionalArguments } from "./components.js";
+import type { OptionalArguments } from "./component-settings.js";
 import type { HttpModule } from "./http.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";

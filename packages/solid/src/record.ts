@@ -1,5 +1,4 @@
-import type { ViewTarget } from "harmonia.js/integrations";
-import type { StandardSchemaV1 } from "harmonia.js";
+import type { StandardSchemaV1, ViewTarget } from "harmonia.js/integrations";
 
 export interface SavedView {
   definition: string;
