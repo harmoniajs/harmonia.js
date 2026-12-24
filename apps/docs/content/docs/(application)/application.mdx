@@ -22,7 +22,7 @@ export const app = new Harmonia({
 | `state`   | The [store](../stores) that saves components and views.                                     |
 | `guards`  | [Guards](../guards#guard-a-module-or-the-whole-app) for every command and component.        |
 | `onError` | Handles errors that no command, component or module did. See [Errors](../responses#errors). |
-| `logger`  | Replaces the default logger, which prints errors. See [Logging](#logging).                  |
+| `logger`  | Replaces the default logger, which prints to the console. See [Logging](#logging).          |
 
 Creating an app doesn't connect to anything, so scripts and tests can import it.
 
@@ -57,7 +57,34 @@ process.once("SIGTERM", async () => {
 
 ## Logging
 
-By default, Harmonia prints every error as soon as it happens, before any `onError` runs. The name in brackets is the module's:
+Handlers, guards and a module's `setup` get a `log`:
+
+```ts title="modules/payments.ts"
+const refund = command({
+  name: "refund",
+  description: "Refund an order",
+  options: { order: option.string("Order number") },
+  async run({ options, log }) {
+    await sendRefund(options.order);
+    log.info({ order: options.order }, "refunded");
+    return "Refunded.";
+  },
+});
+```
+
+It prints the module's name, your message, and which command and interaction it came from:
+
+```
+[payments] refunded {
+  order: 'A-1',
+  handler: 'refund',
+  interactionId: '1187643190845030410'
+}
+```
+
+There's also `log.warn()`, `log.error()`, and `log.debug()`, which isn't printed by default. The data is optional, so `log.info("refunded")` works too.
+
+You don't need to log what you throw. Harmonia does that as soon as it happens, before any `onError` runs:
 
 ```
 [payments] interaction failed {
@@ -68,7 +95,7 @@ By default, Harmonia prints every error as soon as it happens, before any `onErr
 }
 ```
 
-Pass your own logger to print more, send errors somewhere else, or skip the ones you throw on purpose:
+Pass your own logger to send all of this somewhere else, print more, or skip errors that you throw on purpose:
 
 ```ts
 const app = new Harmonia({
@@ -86,4 +113,4 @@ const app = new Harmonia({
 });
 ```
 
-`name` is the module's name, or the command's or component's if the module has none. `data` holds the `error`, the `handler`'s name and the `interactionId`.
+`name` is the module's name, or the command's or component's if the module has none.

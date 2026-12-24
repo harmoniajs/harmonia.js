@@ -9,10 +9,10 @@ import type {
   UserContextMenuCommandInteraction,
 } from "discord.js";
 
-import type { BoundMake, BoundOpen } from "./components.js";
 import type { CommandAvailability } from "./internal/command-registry.js";
 import { serializeSlash } from "./internal/serialize-command.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
+import type { HandlerContext } from "./handler-context.js";
 import type {
   AutocompleteKey,
   AutocompleteOptionValues,
@@ -20,28 +20,15 @@ import type {
 } from "./option-descriptor.js";
 import type { OptionDescriptor, OptionValues } from "./options.js";
 import type { CommandResponse, ComponentResponse } from "./responses.js";
-import type { BoundMount } from "./integrations.js";
 
 /** A command's options by handler key. */
 export type OptionMap = Record<string, OptionDescriptor<any>>;
-
-/** What every command handler receives. */
-export interface CommandBaseContext<Interaction> {
-  /** The Discord.js interaction. */
-  interaction: Interaction;
-  /** Creates a button or select menu that only this user can use. */
-  make: BoundMake;
-  /** Creates a modal that only this user can submit. Return it to show it. */
-  open: BoundOpen;
-  /** Sends a view and returns its handle. */
-  mount: BoundMount;
-}
 
 /** What a slash command's `run` receives. */
 export type SlashCommandContext<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
-> = CommandBaseContext<ChatInputCommandInteraction> &
+> = HandlerContext<ChatInputCommandInteraction> &
   GuardedContext<Guards> & {
     /** The options the user filled in, by handler key. */
     options: OptionValues<Options>;
@@ -106,7 +93,7 @@ export interface SlashLeafConfig<
    * runs.
    */
   onError?: (
-    context: CommandBaseContext<ChatInputCommandInteraction> & {
+    context: HandlerContext<ChatInputCommandInteraction> & {
       options: OptionValues<Options>;
       /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
       error: Error;
@@ -272,7 +259,7 @@ interface ContextCommandConfig<
    * runs.
    */
   onError?: (
-    context: CommandBaseContext<Interaction> & {
+    context: HandlerContext<Interaction> & {
       target: InteractionTarget<Interaction>;
       /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
       error: Error;
@@ -280,7 +267,7 @@ interface ContextCommandConfig<
   ) => ComponentResponse | Promise<ComponentResponse>;
   /** Handles the command and returns its reply. `target` is the selected user or message. */
   run(
-    context: CommandBaseContext<Interaction> &
+    context: HandlerContext<Interaction> &
       GuardedContext<Guards> & { target: InteractionTarget<Interaction> },
   ): CommandResponse | Promise<CommandResponse>;
 }

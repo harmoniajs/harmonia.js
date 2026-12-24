@@ -25,9 +25,10 @@ import type {
   OptionalArguments,
 } from "../components.js";
 import { isDenied, runGuards } from "../guard-checks.js";
-import { allow, deny, type AnyGuard, type GuardBaseContext } from "../guards.js";
+import { allow, deny, type AnyGuard } from "../guards.js";
+import type { HandlerContext } from "../handler-context.js";
 import { isViewResponse, type BoundMount, type ViewInstance } from "../integrations.js";
-import type { LoggerFactory } from "../logger.js";
+import { createLog, type LoggerFactory } from "../logger.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
 import { readOptions } from "../option-descriptor.js";
 import {
@@ -189,35 +190,36 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 /** Runs a handler and sends its reply, or the reply of the first `onError` that has one. */
 async function answer(app: GatewayApp, interaction: RepliableInteraction, route: Route) {
   const { name, module, handler } = route;
-  const log = app.logger(module?.name ?? name);
-  const about = { handler: name, interactionId: interaction.id };
-  const report = (cause: unknown, message: string) =>
-    log.error({ error: toError(cause), ...about }, message);
-  log.debug(about, "dispatching interaction");
+  const log = createLog(app.logger(module?.name ?? name), {
+    handler: name,
+    interactionId: interaction.id,
+  });
+  log.debug("dispatching interaction");
 
   let mounted: ViewInstance | undefined;
-  let context: GuardBaseContext | undefined;
+  let context: HandlerContext<RepliableInteraction> | undefined;
   let response: ComponentResponse;
   try {
     if (handler.defer) await defer(interaction, handler);
-    context = { ...actions(), ...(await route.read()), interaction };
+    // `module` is only missing for a component that couldn't be loaded, and then `read()` throws.
+    context = { ...actions(), ...(await route.read()), interaction, module: module!, log };
     response = await run(context);
   } catch (cause) {
     const error = toError(cause);
-    report(error, "interaction failed");
+    log.error({ error }, "interaction failed");
     // Without a context, the handler's own `onError` would miss what its type promises.
     if (context && (await handles(handler.onError, { ...context, error }))) return;
-    const shared = { error, interaction, module };
+    const shared = { error, interaction, module, log };
     if (await handles(module?.onError, shared)) return;
     if (await handles(app.onError, shared)) return;
     return apologize();
   }
-  await send(response, handler).catch((cause: unknown) => {
-    report(cause, "failed to send reply");
+  await send(response, handler).catch((error: unknown) => {
+    log.error({ error }, "failed to send reply");
     return apologize();
   });
 
-  async function run(context: GuardBaseContext) {
+  async function run(context: HandlerContext<RepliableInteraction>) {
     const shared = [...(app.guards ?? []), ...(module?.guards ?? [])];
     const result = await runGuards(shared, handler.guards ?? [], { ...context, allow, deny });
     if (isDenied(result)) return result.reply;
@@ -235,15 +237,15 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
         return interaction.deferred !== deferred || interaction.replied !== replied;
       await send(response, { ephemeral: handler.ephemeral, update: false });
       return true;
-    } catch (cause) {
-      report(cause, "onError failed");
+    } catch (error) {
+      log.error({ error }, "onError failed");
       return false;
     }
   }
 
   async function apologize() {
-    await reply(interaction, ephemeral("Something went wrong.")).catch((cause: unknown) =>
-      report(cause, "failed to send error reply"),
+    await reply(interaction, ephemeral("Something went wrong.")).catch((error: unknown) =>
+      log.error({ error }, "failed to send error reply"),
     );
   }
 

@@ -53,9 +53,10 @@ export type {
   SelectFieldConfig,
   TextFieldConfig,
 } from "./fields.js";
-export type { AnyGuard, GuardBaseContext, GuardContext, GuardExtensions } from "./guards.js";
+export type { AnyGuard, GuardContext, GuardExtensions } from "./guards.js";
+export type { HandlerContext } from "./handler-context.js";
 export type { HarmoniaConfig } from "./harmonia.js";
-export type { ErrorLog, Logger, LoggerFactory } from "./logger.js";
+export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
 export type {
   HarmoniaModule,
   InteractionErrorContext,

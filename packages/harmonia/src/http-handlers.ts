@@ -6,10 +6,12 @@ import type {
   APIModalSubmitInteraction,
 } from "discord-api-types/v10";
 import type { OptionalArguments } from "./components.js";
+import type { HttpModule } from "./http.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
 import type { HttpResult } from "./http-replies.js";
 import type { BoundMount } from "./integrations.js";
+import type { Log } from "./logger.js";
 
 /**
  * Sets the type of `env`. Cloudflare's generated `Env` is used by default.
@@ -59,6 +61,10 @@ export interface HandlerContext {
     | APIApplicationCommandInteraction
     | APIMessageComponentInteraction
     | APIModalSubmitInteraction;
+  /** The module that has the command or component, unless `createHandler()` has it directly. */
+  module?: HttpModule;
+  /** Logs under the module's name, with the handler's name and the interaction's ID. */
+  log: Log;
   /**
    * Creates a button or select menu. Only this user can use it, unless you pass `shared: true` or
    * an `ownerId`.

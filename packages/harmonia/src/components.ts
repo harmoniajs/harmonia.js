@@ -22,11 +22,11 @@ import {
 import type { FieldDescriptor } from "./field-descriptor.js";
 import type { FieldMap, InferFields } from "./fields.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
+import type { HandlerContext } from "./handler-context.js";
 import { isPrimitive } from "./internal/values.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 import { assertLifetime } from "./store.js";
-import type { BoundMount } from "./integrations.js";
 
 /** Milliseconds, a duration such as `"10m"` or `"7d"`, or `null` for no expiry. */
 export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | null;
@@ -34,19 +34,6 @@ export type ComponentLifetime = `${number}${"s" | "m" | "h" | "d"}` | number | n
 export type ComponentConsume = "once" | "many";
 /** Blurple, grey, green or red. */
 export type ButtonStyleName = "primary" | "secondary" | "success" | "danger";
-
-/** What every component handler receives. */
-export interface ComponentInteractionContext {
-  /** The Discord.js interaction. */
-  interaction:
-    | ButtonInteraction
-    | StringSelectMenuInteraction
-    | UserSelectMenuInteraction
-    | RoleSelectMenuInteraction
-    | ChannelSelectMenuInteraction
-    | MentionableSelectMenuInteraction
-    | ModalSubmitInteraction;
-}
 
 /** What every component definition has. */
 export interface ComponentDefinitionBase<
@@ -136,18 +123,10 @@ export type ComponentRouteContext<
   Schema extends StandardSchemaV1 | undefined,
   Interaction,
   Extra extends object = object,
-> = ComponentInteractionContext &
+> = HandlerContext<Interaction> &
   Extra & {
-    /** The Discord.js interaction. */
-    interaction: Interaction;
     /** The data saved by `make()` or `open()`, or `undefined` if there's no schema. */
     state: ComponentState<Schema>;
-    /** Creates a button or select menu that only this user can use. */
-    make: BoundMake;
-    /** Creates a modal that only this user can submit. Return it to show it. */
-    open: BoundOpen;
-    /** Sends a view and returns its handle. */
-    mount: BoundMount;
   };
 
 /** What a component's `run` receives. */

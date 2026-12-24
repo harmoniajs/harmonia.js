@@ -1,22 +1,19 @@
 import type { RepliableInteraction } from "discord.js";
 
 import { guardResult, type Denial, type GuardAllow } from "./guard-checks.js";
+import type { HandlerContext } from "./handler-context.js";
 import type { ResponseValue, WrappedResponse } from "./responses.js";
 
 export { allow } from "./guard-checks.js";
-
-/** What every guard receives. */
-export interface GuardBaseContext {
-  /** The Discord.js interaction. */
-  interaction: RepliableInteraction;
-}
 
 /**
  * What a guard's callback receives.
  *
  * @typeParam Previous - Values from the guards before it.
  */
-export interface GuardContext<Previous extends object = object> extends GuardBaseContext {
+export interface GuardContext<
+  Previous extends object = object,
+> extends HandlerContext<RepliableInteraction> {
   /** The values from the checks before it in `.and()`. */
   guards: Previous;
   /** Runs the handler, with these values added to its `guards`. */
