@@ -16,13 +16,14 @@ export const app = new Harmonia({
 });
 ```
 
-| Setting   | What it does                                                                                                     |
-| --------- | ---------------------------------------------------------------------------------------------------------------- |
-| `modules` | The [modules](./modules.mdx) to register.                                                                        |
-| `state`   | The [store](../stores/index.mdx) that saves components and views.                                                |
-| `guards`  | [Guards](<../(interactions)/guards.mdx#guard-a-module-or-the-whole-app>) for every command and component.        |
-| `onError` | Handles errors that no command, component or module did. See [Errors](<../(interactions)/responses.mdx#errors>). |
-| `logger`  | Replaces the default logger, which prints to the console. See [Logging](#logging).                               |
+| Setting    | What it does                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| `modules`  | The [modules](./modules.mdx) to register.                                                                        |
+| `state`    | The [store](../stores/index.mdx) that saves components, views and cooldowns.                                     |
+| `guards`   | [Guards](<../(interactions)/guards.mdx#guard-a-module-or-the-whole-app>) for every command and component.        |
+| `messages` | Replaces [Harmonia's own messages](<../(interactions)/cooldowns.mdx#change-the-message>).                        |
+| `onError`  | Handles errors that no command, component or module did. See [Errors](<../(interactions)/responses.mdx#errors>). |
+| `logger`   | Replaces the default logger, which prints to the console. See [Logging](#logging).                               |
 
 Creating an app doesn't connect to anything, so your scripts can import it. To try your commands without Discord, see [Testing](./testing.mdx).
 

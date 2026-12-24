@@ -10,6 +10,7 @@ import type { HttpCommand } from "./http-commands.js";
 import type { HttpComponent } from "./http-components.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { HandlerContext, HttpEnv } from "./http-handlers.js";
+import type { Messages } from "./http-messages.js";
 import type { HttpResult } from "./http-replies.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
@@ -78,6 +79,7 @@ export {
   type HttpGuard,
 } from "./http-guards.js";
 export type { HandlerContext, HttpEnv, HttpOwner, Register } from "./http-handlers.js";
+export type { Cooldown, CooldownContext, CooldownReply, Messages } from "./http-messages.js";
 export {
   ephemeral,
   type EphemeralReply,
@@ -87,6 +89,8 @@ export {
   type HttpReply,
   type HttpResult,
 } from "./http-replies.js";
+export type { CooldownScope, CooldownSettings } from "./cooldown.js";
+export type { Duration } from "./duration.js";
 export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 
@@ -154,8 +158,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   /** Groups of commands, components and views. */
   readonly modules?: readonly HttpModule[];
   /**
-   * Where components and views are saved, or a function that creates the store from `env`. Required
-   * if you use either. Durable views need a store with `compareAndSet()`.
+   * Where components, views and cooldowns are saved, or a function that creates the store from
+   * `env`. Required if you use any of them. Durable views need a store with `compareAndSet()`.
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
@@ -181,6 +185,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
    * @defaultValue Prints everything except `debug` to the console.
    */
   readonly logger?: LoggerFactory;
+  /** Replaces Harmonia's own messages. */
+  readonly messages?: Messages;
   /** Handles errors that no command, component or module handled. */
   readonly onError?: HttpErrorHandler;
   /** Replaces the global `fetch` for calls to Discord. */
@@ -264,9 +270,18 @@ function register(config: HttpConfig): HttpApp {
       views.set(view.id, view);
     }
   }
-  if (!config.state && (components.size || views.size || config.resident))
-    throw new Error("Set `state` in createHandler to use components and views");
+  const limited = [config, ...modules].some((source) => source.commands?.some(hasCooldown));
+  if (!config.state && (components.size || views.size || limited || config.resident))
+    throw new Error("Set `state` in createHandler to use components, views and cooldowns");
   return { config, commands, components, views, logger: createLoggerFactory(config.logger) };
+}
+
+/** Whether a command or one of its subcommands has a cooldown. */
+function hasCooldown(command: HttpCommand): boolean {
+  if (command.cooldown !== undefined) return true;
+  if (command.commandKind !== "slash") return false;
+  const { commands = [], groups = [] } = command;
+  return [...commands, ...groups.flatMap((group) => group.commands)].some(hasCooldown);
 }
 
 /**
@@ -274,7 +289,7 @@ function register(config: HttpConfig): HttpApp {
  *
  * @param config - The public key, and the commands, components and views to serve.
  * @returns A handler to export from a Worker, or to call from any Fetch server.
- * @throws Error if there are components or views but no `state`.
+ * @throws Error if there are components, views or cooldowns but no `state`.
  *
  * @example
  * ```ts

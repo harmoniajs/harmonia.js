@@ -41,6 +41,7 @@ import {
   nativeSelectPayload,
   stringSelectPayload,
 } from "./internal/component-payloads.js";
+import type { Cooldown } from "./messages.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
@@ -52,6 +53,7 @@ export interface ComponentDefinitionBase<
   readonly id: string;
   readonly state?: StateSchema;
   readonly guards?: Guards;
+  readonly cooldown?: Cooldown;
   readonly consume?: ComponentConsume;
   readonly lifetime?: ComponentLifetime;
   readonly defer?: boolean;
@@ -135,6 +137,13 @@ interface CommonComponentConfig<
   state?: Schema;
   /** Checks that run in order before `run`, after the module's guards. */
   guards?: Guards;
+  /**
+   * How long people wait after using this, such as `"10m"`, or an object to change who waits and
+   * what they see. It doesn't count if a guard says no or something throws.
+   *
+   * @defaultValue No cooldown.
+   */
+  cooldown?: Cooldown;
   /**
    * Use `"once"` to delete an instance before `run`, so only the first click counts. It stays
    * deleted if `run` fails.

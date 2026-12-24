@@ -9,6 +9,7 @@ import type { OptionalArguments } from "./component-settings.js";
 import type { HttpModule } from "./http.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
+import type { Cooldown } from "./http-messages.js";
 import type { HttpResult } from "./http-replies.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
@@ -102,6 +103,13 @@ export interface Handler<
   readonly ephemeral?: boolean;
   /** Checks that run in order before `run`, after the module's guards. */
   readonly guards?: Guards;
+  /**
+   * How long people wait after using this, such as `"10m"`, or an object to change who waits and
+   * what they see. It doesn't count if a guard says no or something throws.
+   *
+   * @defaultValue No cooldown.
+   */
+  readonly cooldown?: Cooldown;
   /** Handles the interaction and returns the reply. */
   run(context: Context & GuardedContext<Guards>): Result | Promise<Result>;
   /**

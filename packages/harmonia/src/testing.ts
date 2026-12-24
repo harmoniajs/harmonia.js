@@ -34,7 +34,7 @@ export type TestRequest = Pick<DiscordRequest, "method" | "path" | "body">;
 /** Options for {@link testBot}. */
 export interface TestBotConfig extends Omit<HarmoniaConfig, "state"> {
   /**
-   * Where components and views are saved.
+   * Where components, views and cooldowns are saved.
    *
    * @defaultValue In memory.
    */

@@ -1,9 +1,9 @@
 ---
 title: State stores
-description: Choose where buttons, menus, modals and views are saved.
+description: Choose where buttons, menus, modals, views and cooldowns are saved.
 ---
 
-Harmonia saves the data behind every button, select menu, modal and [durable view](../ui/durable.mdx). A store decides where.
+Harmonia saves the data behind every button, select menu, modal and [durable view](../ui/durable.mdx), and who still has a [cooldown](<../(interactions)/cooldowns.mdx>). A store decides where.
 
 | Store                                    | Use it for                                        | After a restart                        |
 | ---------------------------------------- | ------------------------------------------------- | -------------------------------------- |
@@ -41,7 +41,7 @@ interface StateStore {
 
 `take` and `compareAndSet` have to be atomic in the database itself. A lock in your code can't stop another process.
 
-You only need `compareAndSet` for durable views, where it stops two processes from overwriting each other. In SQL it's an `UPDATE ... WHERE key = ? AND value = ?` and a look at how many rows changed. Workers KV can't do it.
+You need `compareAndSet` for durable views, where it stops two processes from overwriting each other. [Cooldowns](<../(interactions)/cooldowns.mdx>) work without it, but someone who's fast enough can use a command twice. In SQL it's an `UPDATE ... WHERE key = ? AND value = ?` and a look at how many rows changed. Workers KV can't do it.
 
 ## Test it
 

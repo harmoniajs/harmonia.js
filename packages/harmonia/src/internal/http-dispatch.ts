@@ -16,6 +16,7 @@ import { isDenied, runGuards } from "../guard-checks.js";
 import type { GuardCheck } from "../http-guards.js";
 import type { HttpComponent } from "../http-components.js";
 import type { HandlerContext, HttpEnv, HttpOwner } from "../http-handlers.js";
+import type { Cooldown } from "../http-messages.js";
 import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
 import {
   isViewResponse,
@@ -36,6 +37,7 @@ import {
   mintComponent,
   type Refusal,
 } from "./component-state.js";
+import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
 import type { ReplyPolicy, Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
@@ -78,6 +80,9 @@ type Result = HttpResult | void | Promise<HttpResult | void>;
 
 /** A command or component, once its types no longer matter. */
 interface Handler {
+  /** Missing for a component. */
+  readonly commandKind?: "slash" | "user" | "message";
+  readonly cooldown?: Cooldown;
   readonly defer?: boolean;
   readonly ephemeral?: boolean;
   readonly guards?: readonly GuardCheck<any>[];
@@ -104,6 +109,7 @@ interface CreateOptions {
 }
 
 const unavailable = ephemeral(gone.refusal);
+const privately: ReplyPolicy = { ephemeral: true, update: false };
 
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
 const unreadable = (cause: unknown): Route => ({
@@ -249,19 +255,24 @@ export async function dispatch(
   async function answer(interaction: Handled, route: Route) {
     const { name, module, guards = [], handler } = route;
     const { ephemeral } = handler;
-    const policy = { update: route.update, ephemeral };
+    let policy: ReplyPolicy = { update: route.update, ephemeral };
     const log = createLog(logger(module?.name ?? name), { handler: name, interactionId });
     log.debug("dispatching interaction");
 
     let context: HandlerContext | undefined;
     let result: HttpResult | void;
     let mounted: ViewInstance | undefined;
+    let cooldown: ReturnType<typeof limit>;
     try {
+      cooldown = limit();
       context = { ...actions(), ...(await route.read()), interaction, module, log };
       result = await run(context);
     } catch (cause) {
       const error = toError(cause);
       log.error({ error }, "interaction failed");
+      await cooldown?.undo().catch((error: unknown) => {
+        log.error({ error }, "failed to reset cooldown");
+      });
       // Without a context, the handler's own `onError` would miss what its type promises.
       if (context && (await handles(handler.onError, { ...context, error }))) return;
       const shared = { error, env, interaction, module, log };
@@ -277,9 +288,29 @@ export async function dispatch(
     async function run(context: HandlerContext) {
       const result = await runGuards(guards, handler.guards ?? [], context);
       if (isDenied(result)) return result.reply;
-      if (route.claim && !(await route.claim())) return unavailable;
+      const wait = await cooldown?.start();
+      if (wait) {
+        policy = privately;
+        const message = cooldown?.reply ?? config.messages?.cooldown ?? defaultCooldownReply;
+        return message instanceof Function ? message({ ...wait, env, interaction }) : message;
+      }
+      if (route.claim && !(await route.claim())) {
+        await cooldown?.undo();
+        return unavailable;
+      }
       if (handler.defer) responder.defer(policy);
       return handler.run({ ...context, guards: result.extension });
+    }
+
+    /** Creates the handler's cooldown, if it has one. */
+    function limit() {
+      if (handler.cooldown === undefined) return undefined;
+      const { application_id, guild_id, channel } = interaction;
+      return createCooldown(handler.cooldown, {
+        store: state(),
+        owner: [application_id, handler.commandKind ?? "component", name],
+        sender: { user: userId, guild: guild_id, channel: channel?.id },
+      });
     }
 
     /** Runs an `onError`. Returns whether it replied, by returning something or mounting a view. */
