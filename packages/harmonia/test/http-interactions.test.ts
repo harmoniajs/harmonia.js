@@ -294,7 +294,7 @@ test("an ephemeral reply stays private after a public deferral, and files are up
   });
   expect(await bot.command("secret")).toEqual({ type: 5, data: {} });
   expect(bot.calls).toMatchObject([
-    { method: "PATCH", body: { content: "Responded privately." } },
+    { method: "DELETE", path: "/messages/@original" },
     { method: "POST", body: { content: "Secret", flags: 64 } },
   ]);
   expect((await bot.command("file")).type).toBe(5);
@@ -303,6 +303,23 @@ test("an ephemeral reply stays private after a public deferral, and files are up
     body: { content: "Here" },
     files: ["a.txt"],
   });
+});
+
+test("the fallback for a private reply to a public deferral is private too", async () => {
+  const bot = httpDiscord({
+    commands: [
+      command({ name: "secret", description: "S", defer: true, run: () => ephemeral("Secret") }),
+    ],
+  });
+  Object.assign(bot.failure, { status: 400, method: "POST" });
+
+  await bot.command("secret");
+
+  expect(bot.calls).toMatchObject([
+    { method: "DELETE", path: "/messages/@original" },
+    { method: "POST", body: { content: "Secret", flags: 64 } },
+    { method: "POST", body: { content: "Something went wrong.", flags: 64 } },
+  ]);
 });
 
 test("a long update is as private as the message that the button is on", async () => {

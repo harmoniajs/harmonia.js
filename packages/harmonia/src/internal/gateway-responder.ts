@@ -59,9 +59,12 @@ export async function reply(
     await interaction.editReply(edited(first));
     isPrivate = ephemeral ?? isOnPrivateMessage(interaction);
   } else {
-    // Discord turns the first follow-up into an edit of a public deferral.
-    if (deferred && !replied && ephemeral === false)
-      await interaction.editReply({ content: "Responded privately." });
+    // A message can't become private, so this replaces the one that says "thinking...".
+    if (deferred && !replied && ephemeral === false) {
+      await interaction.deleteReply();
+      // Discord.js would still try to edit it if the follow-up fails.
+      interaction.replied = true;
+    }
     await interaction.followUp(first);
   }
 

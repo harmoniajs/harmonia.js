@@ -47,11 +47,11 @@ const report = command({
 });
 ```
 
-The user sees "thinking..." in the meantime. [Guards](./guards.mdx#slow-guards) don't get the extra time.
+Everyone sees "thinking..." in the meantime, unless you also set `ephemeral: true`. [Guards](./guards.mdx#slow-guards) don't get the extra time.
 
 Text over 2,000 characters continues in more messages. Without `defer`, it's an error.
 
-Deferring decides whether the reply is private, so set `ephemeral: true` as well if it should be. If you return `ephemeral()` from a public deferral, the public reply becomes "Responded privately." and yours follows it.
+You can still return `ephemeral()` after a public "thinking...". It disappears then, and Discord shows "Message could not be loaded" above the private reply.
 
 ## Edit the message
 

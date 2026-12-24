@@ -33,6 +33,8 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   const webhook = `https://discord.com/api/v10/webhooks/${application}/${encodeURIComponent(token)}`;
   const { promise: response, resolve } = Promise.withResolvers<Response>();
   let deferral: ReplyPolicy | undefined;
+  /** Whether the message that says "thinking..." is gone. */
+  let deleted = false;
   let replied = false;
 
   function respond(body: APIInteractionResponse) {
@@ -48,6 +50,11 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   async function edit(data: MessageData, files?: readonly Upload[]) {
     const init = { method: "PATCH", ...encode(data, files) };
     await call("reply edit", "/messages/@original", init);
+  }
+
+  async function remove() {
+    await call("reply deletion", "/messages/@original", { method: "DELETE" });
+    deleted = true;
   }
 
   async function followUp(data: MessageData, hidden: boolean, files?: readonly Upload[]) {
@@ -84,14 +91,14 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     }
 
     const first = { ...data, content };
-    const pending = !replied && deferral;
+    const pending = !replied && !deleted && deferral;
     let isPrivate = hidden;
     if (pending && (pending.update ? update : !marked || pending.ephemeral)) {
       await edit(update ? edited(first) : first, files);
       if (pending.update) isPrivate = isOnPrivateMessage(interaction);
     } else {
-      // Discord turns the first follow-up into an edit of a public deferral.
-      if (pending && !pending.update) await edit({ content: "Responded privately." });
+      // A message can't become private, so this replaces the one that says "thinking...".
+      if (pending && !pending.update) await remove();
       await followUp(first, hidden, files);
     }
     replied = true;

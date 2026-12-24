@@ -250,8 +250,9 @@ describe.each(runtimes)("over $runtime", (library) => {
     expect(content).toBe("a".repeat(2000));
     expect(followUps.map((message) => message.content)).toEqual(["b".repeat(2000), "c"]);
     expect(await bot.command("secret")).toMatchObject({
-      ephemeral: false,
-      followUps: [{ content: "The code is 1234.", ephemeral: true }],
+      content: "The code is 1234.",
+      ephemeral: true,
+      followUps: [],
     });
   });
 
@@ -551,6 +552,21 @@ describe("over Gateway", () => {
       await interaction.guild?.members.ban(target, { reason: "Spam" });
       return `Banned ${target.username}.`;
     },
+  });
+
+  test("has no text if the bot deletes its reply", async () => {
+    const vanish = gateway.command({
+      ...about,
+      name: "vanish",
+      async run({ interaction }) {
+        const reply = await interaction.reply("Gone in a second.");
+        await interaction.deleteReply();
+        await expect(interaction.fetchReply()).rejects.toThrow("Unknown Message");
+        return reply;
+      },
+    });
+    const bot = testBot({ modules: [{ commands: [vanish] }] });
+    expect(await bot.command("vanish")).toMatchObject({ content: "", followUps: [] });
   });
 
   test("hands other requests to `onRequest`", async () => {

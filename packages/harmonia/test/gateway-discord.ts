@@ -79,7 +79,7 @@ export async function gatewayDiscord(
       async makeRequest(url, init) {
         const [, path = ""] = decodeURIComponent(new URL(url).pathname).split("/tok");
         const body = init.body ? JSON.parse(String(init.body)) : undefined;
-        const flags = (path === "/callback" ? body.data?.flags : body.flags) ?? 0;
+        const flags = (path === "/callback" ? body.data?.flags : body?.flags) ?? 0;
         calls.push({ method: String(init.method), path, body, private: (flags & 64) !== 0 });
         if (path !== "/callback") return Response.json(message("50"));
         if (!url.includes("with_response=true")) return new Response(null, { status: 204 });
@@ -250,6 +250,7 @@ export const updated = (content: string) => ({ ...callback(7, { content }), priv
 export const deferred = { ...callback(5), private: false };
 export const deferredPrivately = { ...callback(5), private: true };
 export const deferredUpdate = callback(6);
+export const deletedReply = { method: "DELETE", path: "/messages/@original" };
 /** An edit can't change who sees a message, so there is no private form. */
 export const edited = (content: string) => ({
   method: "PATCH",
