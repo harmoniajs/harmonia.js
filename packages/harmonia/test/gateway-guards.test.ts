@@ -126,6 +126,31 @@ test.each(everyWay)("values from .and() and from several guards reach run (%s)",
   expect(await refund()).toMatchObject([replied("A-1, A-1 costs $5, USD")]);
 });
 
+test.each(everyWay)("a guard listed many times runs once per interaction (%s)", async (way) => {
+  let checks = 0;
+  const inServer = guard(() => {
+    checks++;
+    return allow({ server: "Shop" });
+  });
+  const isStaff = inServer.and(({ server, allow }) => allow({ role: `${server} staff` }));
+  const isPremium = inServer.and(({ server, allow }) => allow({ plan: `${server} premium` }));
+  const { refund } = await refundBot(
+    way,
+    {
+      guards: [isStaff, isPremium],
+      run: ({ server, role, plan }) => `${server}, ${role}, ${plan}`,
+    },
+    { guards: [isStaff] },
+    { guards: [inServer] },
+  );
+
+  expect(await refund()).toMatchObject([replied("Shop, Shop staff, Shop premium")]);
+  expect(checks).toBe(1);
+
+  await refund();
+  expect(checks).toBe(2);
+});
+
 test("either side of .and() can deny, and the first denial wins", async () => {
   const staffAndOwner = guard(({ interaction, allow, deny }) =>
     interaction.user.id === "5" ? allow() : deny(ephemeral("Staff only.")),

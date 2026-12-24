@@ -271,12 +271,13 @@ export async function dispatch(
     });
 
     async function run(context: HandlerContext) {
+      const ran = new Map<GuardCheck<any>, object>();
       for (const guard of guards) {
         // Its values are dropped, because `run` has no types for them.
-        const checked = await runGuards([guard], context);
+        const checked = await runGuards([guard], context, ran);
         if (isDenied(checked)) return checked.reply;
       }
-      const guarded = await runGuards(handler.guards, context);
+      const guarded = await runGuards(handler.guards ?? [], context, ran);
       if (isDenied(guarded)) return guarded.reply;
       if (route.claim && !(await route.claim())) return unavailable;
       if (handler.defer) responder.defer(policy);

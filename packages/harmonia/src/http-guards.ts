@@ -42,6 +42,8 @@ export interface HttpGuard<Context, Extension extends object = object> extends G
   Context,
   Extension
 > {
+  /** The check, after the ones it was added to with `.and()`. Each runs once per interaction. */
+  readonly checks: readonly GuardCheck<any>[];
   /**
    * Adds a check that can read this guard's values.
    *
@@ -73,7 +75,7 @@ export function allow(): GuardAllow<Record<never, never>>;
  * @returns The result, for a guard to return.
  */
 export function allow<Extension extends object>(extension: Extension): GuardAllow<Extension>;
-export function allow(extension: Record<never, never> = {}): GuardAllow<Record<never, never>> {
+export function allow(extension: object = {}): GuardAllow<object> {
   return { [guardResult]: "allow", extension };
 }
 
@@ -144,26 +146,29 @@ export interface GuardFactory {
   ): HttpGuard<ComponentContext, Extension>;
 }
 
-function chainable<Context, Extension extends object>(
-  check: GuardCheck<Context, Extension>,
+function chain<Context extends object, Extension extends object>(
+  checks: readonly GuardCheck<any>[],
 ): HttpGuard<Context, Extension> {
-  return Object.assign((context: Context) => check(context), {
-    and<Next extends object>(next: GuardCheck<Context & Extension, Next>) {
-      return chainable(async (context: Context): Promise<GuardResult<Extension & Next>> => {
-        const first = await check(context);
-        if (first[guardResult] === "deny") return first;
-        const second = await next({ ...context, ...first.extension });
-        if (second[guardResult] === "deny") return second;
-        return allow({ ...first.extension, ...second.extension });
-      });
-    },
+  const check = (context: Context) => runGuards(checks, context) as Promise<GuardResult<Extension>>;
+  return Object.assign(check, {
+    checks,
+    and: <Next extends object>(next: GuardCheck<Context & Extension, Next>) =>
+      chain<Context, Extension & Next>([...checks, ...checksOf(next)]),
   });
 }
 
+const checksOf = (guard: GuardCheck<any> & { checks?: readonly GuardCheck<any>[] }) =>
+  guard.checks ?? [guard];
+
+const define = <Context extends object, Extension extends object>(
+  check: GuardCheck<Context, Extension>,
+) => chain<Context, Extension>([check]);
+
 /** Defines a check to share between commands, components or modules. */
 export const guard: GuardFactory = Object.assign(
-  <Context, Extension extends object>(check: GuardCheck<Context, Extension>) => chainable(check),
-  { message: chainable, user: chainable, slash: chainable, component: chainable },
+  <Context extends object, Extension extends object>(check: GuardCheck<Context, Extension>) =>
+    define(check),
+  { message: define, user: define, slash: define, component: define },
 );
 
 type GuardExtension<Guard> = Guard extends (context: never) => infer Result
@@ -183,17 +188,24 @@ export type GuardExtensions<Guards> = Guards extends readonly unknown[]
   ? UnionToIntersection<GuardExtension<Guards[number]>>
   : object;
 
-export async function runGuards<Context>(
-  guards: readonly GuardCheck<Context>[] | undefined,
+/** Returns the first denial, or all the values that the guards add. Skips checks that already ran. */
+export async function runGuards<Context extends object>(
+  guards: readonly GuardCheck<Context>[],
   context: Context,
+  ran = new Map<GuardCheck<any>, object>(),
 ): Promise<GuardResult<object>> {
-  let extension = {};
-  for (const check of guards ?? []) {
-    const result = await check({ ...context, ...extension });
-    if (isDenied(result)) return result;
-    extension = { ...extension, ...result.extension };
+  let values = {};
+  for (const check of guards.flatMap(checksOf)) {
+    let added = ran.get(check);
+    if (!added) {
+      const result = await check({ ...context, ...values });
+      if (isDenied(result)) return result;
+      added = result.extension;
+      ran.set(check, added);
+    }
+    values = { ...values, ...added };
   }
-  return allow(extension);
+  return allow(values);
 }
 
 export function isDenied<Extension extends object>(

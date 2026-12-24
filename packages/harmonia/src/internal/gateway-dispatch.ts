@@ -24,7 +24,14 @@ import type {
   ComponentOpener,
   OptionalArguments,
 } from "../components.js";
-import { allow, deny, isGuardDenied, type AnyGuard, type GuardBaseContext } from "../guards.js";
+import {
+  allow,
+  deny,
+  isGuardDenied,
+  type AnyGuard,
+  type GuardBaseContext,
+  type GuardCallback,
+} from "../guards.js";
 import { isViewResponse, type BoundMount, type ViewInstance } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
@@ -217,12 +224,13 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   });
 
   async function run(context: GuardBaseContext) {
+    const ran: RanChecks = new Map();
     for (const guard of [...(app.guards ?? []), ...(module?.guards ?? [])]) {
       // Its values are dropped, because `run` has no types for them.
-      const checked = await runGuards([guard], context);
+      const checked = await runGuards([guard], context, ran);
       if (isGuardDenied(checked)) return checked.response;
     }
-    const guarded = await runGuards(handler.guards ?? [], context);
+    const guarded = await runGuards(handler.guards ?? [], context, ran);
     if (isGuardDenied(guarded)) return guarded.response;
     if (route.claim && !(await route.claim())) return unavailable;
     return handler.run({ ...context, ...guarded.extension });
@@ -287,14 +295,23 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   }
 }
 
-async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext) {
-  let extension = {};
-  for (const { callback } of guards) {
-    const result = await callback({ ...context, ...extension, allow, deny });
-    if (isGuardDenied(result)) return result;
-    extension = { ...extension, ...result.extension };
+/** The checks that ran for an interaction, with the values they added. */
+type RanChecks = Map<GuardCallback<any, object>, object>;
+
+/** Returns the first denial, or all the values that the guards add. Skips checks that already ran. */
+async function runGuards(guards: readonly AnyGuard[], context: GuardBaseContext, ran: RanChecks) {
+  let values = {};
+  for (const check of guards.flatMap(({ checks }) => checks)) {
+    let added = ran.get(check);
+    if (!added) {
+      const result = await check({ ...context, ...values, allow, deny });
+      if (isGuardDenied(result)) return result;
+      added = result.extension;
+      ran.set(check, added);
+    }
+    values = { ...values, ...added };
   }
-  return allow(extension);
+  return allow(values);
 }
 
 function isModal(response: CommandResponse): response is APIModalInteractionResponseCallbackData {

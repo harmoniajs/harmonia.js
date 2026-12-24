@@ -70,7 +70,7 @@ export const app = new Harmonia({
 
 The app's guards run first, then the module's, then the handler's own, each in the order you list them. The first denial stops everything after it.
 
-`run` only gets values from the handler's own guards. If `ban` needs `guild`, put `inServer` on `ban` as well.
+`run` only gets values from the handler's own guards. If `ban` needs `guild`, put `inServer` on `ban` as well. It still runs once per interaction, even though `isOwner` uses it too.
 
 ## Good to know
 
