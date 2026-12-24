@@ -1,3 +1,19 @@
+## 0.1.0-alpha.4 (2026-12-24)
+
+### Breaking Changes
+
+- support every modal field ([#38](https://github.com/harmoniajs/harmonia.js/pull/38)) ([`d6e0a8c`](https://github.com/harmoniajs/harmonia.js/commit/d6e0a8c5ec243286c4f6728b21829303a4b9045e))
+
+### Features
+
+- make discord.js optional for HTTP apps ([#59](https://github.com/harmoniajs/harmonia.js/pull/59)) ([`7f51194`](https://github.com/harmoniajs/harmonia.js/commit/7f5119418d9e1d079b3d648ffeef37078eb98246))
+- let running handlers finish before detaching ([#66](https://github.com/harmoniajs/harmonia.js/pull/66)) ([`9f41d9f`](https://github.com/harmoniajs/harmonia.js/commit/9f41d9fb26d27b9a72caff3692f463fd032c057e))
+
+### Fixes
+
+- inline Discord's enums, so bots load under Vitest ([#61](https://github.com/harmoniajs/harmonia.js/pull/61)) ([`068ba66`](https://github.com/harmoniajs/harmonia.js/commit/068ba6659c93327ed04bfc2ff2edcd497c922337))
+- recover views from failures and changes elsewhere ([#64](https://github.com/harmoniajs/harmonia.js/pull/64)) ([`5dce6cc`](https://github.com/harmoniajs/harmonia.js/commit/5dce6cc4950b275d3a10e15b7854eec579947635))
+
 ## 0.1.0-alpha.3 (2026-12-21)
 
 ### Breaking Changes
