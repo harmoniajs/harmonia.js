@@ -35,9 +35,11 @@ test.each(everyWay)(
       way,
       { run: fail, onError: pass("handler") },
       { onError: pass("module") },
-      (context) => {
-        pass("app")(context);
-        return "Try again later.";
+      {
+        onError(context) {
+          pass("app")(context);
+          return "Try again later.";
+        },
       },
     );
 
@@ -60,7 +62,7 @@ test.each(everyWay)("the first onError that replies stops the others (%s)", asyn
     way,
     { run: fail, onError: () => "Refund failed." },
     { onError: other },
-    other,
+    { onError: other },
   );
 
   expect(await refund()).toMatchObject([replied("Refund failed.")]);
@@ -190,7 +192,7 @@ for (const level of ["handler", "module", "app"] as const) {
         way,
         { ephemeral: true, run: fail, onError: at("handler") },
         { onError: at("module") },
-        at("app"),
+        { onError: at("app") },
       );
 
       expect(await refund()).toMatchObject([repliedPrivately("Refund failed.")]);

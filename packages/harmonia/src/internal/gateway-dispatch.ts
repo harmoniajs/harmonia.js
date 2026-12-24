@@ -61,6 +61,7 @@ export interface GatewayApp {
   readonly views: GatewayViews;
   readonly state: StateStore;
   readonly logger: LoggerFactory;
+  readonly guards?: readonly AnyGuard[];
   readonly onError?: InteractionErrorHandler;
 }
 
@@ -216,8 +217,12 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   });
 
   async function run(context: GuardBaseContext) {
-    const guards = [...(module?.guards ?? []), ...(handler.guards ?? [])];
-    const guarded = await runGuards(guards, context);
+    for (const guard of [...(app.guards ?? []), ...(module?.guards ?? [])]) {
+      // Its values are dropped, because `run` has no types for them.
+      const checked = await runGuards([guard], context);
+      if (isGuardDenied(checked)) return checked.response;
+    }
+    const guarded = await runGuards(handler.guards ?? [], context);
     if (isGuardDenied(guarded)) return guarded.response;
     if (route.claim && !(await route.claim())) return unavailable;
     return handler.run({ ...context, ...guarded.extension });

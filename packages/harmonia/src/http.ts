@@ -117,7 +117,7 @@ export interface HttpModule {
   readonly components?: readonly HttpComponent[];
   /** Durable views to register. */
   readonly views?: readonly ViewDefinition[];
-  /** Checks that run before the guards of every command and component in the module. */
+  /** Checks that run before every command and component in the module, and before their guards. */
   readonly guards?: readonly GuardCheck<HandlerContext>[];
   /** Handles errors that a command's or component's own `onError` doesn't. */
   readonly onError?: HttpErrorHandler;

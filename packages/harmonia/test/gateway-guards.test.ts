@@ -13,7 +13,7 @@ import {
 const unpaid = guard(({ deny }) => deny("Not paid yet."));
 
 test.each(everyWay)(
-  "module guards run before the handler's own, each from left to right (%s)",
+  "the app's guards run first, then the module's, then the handler's (%s)",
   async (way) => {
     const order: string[] = [];
     const check = (name: string) =>
@@ -26,11 +26,20 @@ test.each(everyWay)(
       way,
       { guards: [check("signed in"), check("owns order")], run: () => void order.push("run") },
       { guards: [check("in server"), check("is staff")] },
+      { guards: [check("not banned"), check("not limited")] },
     );
 
     await refund();
 
-    expect(order).toEqual(["in server", "is staff", "signed in", "owns order", "run"]);
+    expect(order).toEqual([
+      "not banned",
+      "not limited",
+      "in server",
+      "is staff",
+      "signed in",
+      "owns order",
+      "run",
+    ]);
   },
 );
 
@@ -52,20 +61,40 @@ test.each(everyWay)(
   },
 );
 
-test.each(everyWay)("a module guard's denial stops the handler's guards (%s)", async (way) => {
-  let audits = 0;
-  const audit = guard(() => {
-    audits++;
-    return allow();
+for (const level of ["app", "module"] as const) {
+  test.each(everyWay)(`a denial by the ${level} stops the guards after it (%s)`, async (way) => {
+    let audits = 0;
+    const audit = guard(() => {
+      audits++;
+      return allow();
+    });
+    const { refund } = await refundBot(
+      way,
+      { guards: [audit], run: () => "Refunded" },
+      { guards: level === "module" ? [unpaid] : [audit] },
+      { guards: level === "app" ? [unpaid] : [] },
+    );
+
+    expect(await refund()).toMatchObject([replied("Not paid yet.")]);
+    expect(audits).toBe(0);
   });
+}
+
+test.each(everyWay)("run only gets values from the handler's own guards (%s)", async (way) => {
+  const adds = (values: object) => guard(() => allow(values));
+  let names: string[] = [];
   const { refund } = await refundBot(
     way,
-    { guards: [audit], run: () => "Refunded" },
-    { guards: [unpaid] },
+    { guards: [adds({ order: "A-1" })], run: (context) => void (names = Object.keys(context)) },
+    { guards: [adds({ server: "Shop" })] },
+    { guards: [adds({ plan: "free" })] },
   );
 
-  expect(await refund()).toMatchObject([replied("Not paid yet.")]);
-  expect(audits).toBe(0);
+  await refund();
+
+  expect(names).toContain("order");
+  expect(names).not.toContain("server");
+  expect(names).not.toContain("plan");
 });
 
 test.each(everyWay)("defer: true acknowledges before any guard runs (%s)", async (way) => {

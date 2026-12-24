@@ -335,6 +335,30 @@ test("app and module guards run before a handler's own", async () => {
   expect(order).toEqual(["app", "module", "own"]);
 });
 
+test("run only gets values from the handler's own guards", async () => {
+  const adds = (values: object) => () => allow(values);
+  let names: string[] = [];
+  const refund = command({
+    name: "refund",
+    description: "Refund an order",
+    guards: [adds({ order: "A-1" })],
+    run(context) {
+      names = Object.keys(context);
+      return "Refunded";
+    },
+  });
+  const bot = httpDiscord({
+    guards: [adds({ plan: "free" })],
+    modules: [{ guards: [adds({ server: "Shop" })], commands: [refund] }],
+  });
+
+  await bot.command("refund");
+
+  expect(names).toContain("order");
+  expect(names).not.toContain("server");
+  expect(names).not.toContain("plan");
+});
+
 test("explains missing stores, duplicate definitions and unregistered controls", async () => {
   const press = button({ id: "press", run: () => "ok" });
   const setup = (config: Partial<HttpConfig>) => () => createHandler({ publicKey, ...config });

@@ -39,6 +39,8 @@ export interface HarmoniaConfig {
    * @defaultValue Prints errors to the console.
    */
   logger?: LoggerFactory;
+  /** Checks that run before every command and component, and before their module's guards. */
+  guards?: readonly AnyGuard[];
   /** Handles errors that no command, component or module handled. */
   onError?: InteractionErrorHandler;
 }
@@ -60,6 +62,7 @@ export class Harmonia {
 
   private readonly state: StateStore;
   private readonly logger: LoggerFactory;
+  private readonly guards?: readonly AnyGuard[];
   private readonly onError?: InteractionErrorHandler;
   private readonly commands = new CommandRegistry<RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
@@ -86,6 +89,7 @@ export class Harmonia {
     this.modules = config.modules;
     this.state = config.state;
     this.logger = createLoggerFactory(config.logger);
+    this.guards = config.guards;
     this.onError = config.onError;
 
     const views = new Map<string, ViewDefinition>();
@@ -128,8 +132,8 @@ export class Harmonia {
     if (this.attached) throw new Error("This Harmonia instance is already attached");
     this.attached = true;
 
-    const { commands, components, mounted: views, state, logger, onError } = this;
-    const app = { commands, components, views, state, logger, onError };
+    const { commands, components, mounted: views, state, logger, guards, onError } = this;
+    const app = { commands, components, views, state, logger, guards, onError };
     const listener = (interaction: Interaction) => {
       dispatch(app, interaction).catch((cause: unknown) => {
         const data = { error: toError(cause), interactionId: interaction.id };
