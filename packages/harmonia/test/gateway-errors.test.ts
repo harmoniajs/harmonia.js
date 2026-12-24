@@ -5,6 +5,7 @@ import { button, command, guard, modal, option, stringSelect } from "../src/inde
 import { createMemoryStore } from "../src/stores/memory.js";
 import {
   deferred,
+  deferredPrivately,
   deferredUpdate,
   edited,
   everyWay,
@@ -272,12 +273,26 @@ test.each(everyWay)("after deferring, a silent onError passes the error on (%s)"
   expect(await refund()).toMatchObject([deferred, edited("Refund failed.")]);
 });
 
-test.each(everyWay)("after a public deferral, the fallback stays private (%s)", async (way) => {
-  const { refund } = await refundBot(way, { defer: true, run: fail });
+test.each(everyWay)("the fallback takes the place of a deferral (%s)", async (way) => {
+  const inPublic = await refundBot(way, { defer: true, run: fail });
+  const inPrivate = await refundBot(way, { defer: true, ephemeral: true, run: fail });
+
+  expect(await inPublic.refund()).toMatchObject([deferred, edited(wentWrong)]);
+  expect(await inPrivate.refund()).toMatchObject([deferredPrivately, edited(wentWrong)]);
+});
+
+test.each(everyWay)("the fallback never replaces what a handler sent (%s)", async (way) => {
+  const { refund } = await refundBot(way, {
+    defer: true,
+    async run({ interaction }) {
+      await interaction.editReply("Refunding...");
+      throw outage;
+    },
+  });
 
   expect(await refund()).toMatchObject([
     deferred,
-    edited("Responded privately."),
+    edited("Refunding..."),
     followedUpPrivately(wentWrong),
   ]);
 });
@@ -291,11 +306,7 @@ test.each(everyWay)("a reply that can't be sent skips every onError (%s)", async
     { onError },
   );
 
-  expect(await refund()).toMatchObject([
-    deferred,
-    edited("Responded privately."),
-    followedUpPrivately(wentWrong),
-  ]);
+  expect(await refund()).toMatchObject([deferred, edited(wentWrong)]);
   expect(bot.logged).toMatchObject([{ error: { code: "InteractionAlreadyReplied" } }]);
   expect(asked).toBe(0);
 });
