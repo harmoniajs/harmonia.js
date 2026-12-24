@@ -36,6 +36,8 @@ interface CommandData extends Sender {
 interface ComponentData extends Sender {
   /** The message that the component is on. Replies are `50`. */
   on?: string;
+  /** That message's flags, such as `64` for a private one. */
+  flags?: number;
   type?: ComponentType;
   values?: string[];
   resolved?: object;
@@ -153,10 +155,17 @@ export async function gatewayDiscord(
       }),
     click: (
       customId: string,
-      { type = ComponentType.Button, on = "40", values, resolved, ...sender }: ComponentData = {},
+      {
+        type = ComponentType.Button,
+        on = "40",
+        flags = 0,
+        values,
+        resolved,
+        ...sender
+      }: ComponentData = {},
     ) =>
       send(3, { custom_id: customId, component_type: type, values, resolved }, sender, {
-        message: message(on),
+        message: { ...message(on), flags },
       }),
     submit: (
       customId: string,

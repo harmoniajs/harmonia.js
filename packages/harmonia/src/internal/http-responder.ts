@@ -16,6 +16,7 @@ import {
   type Send,
   type Upload,
 } from "./discord-request.js";
+import { splitContent, tooLong } from "./split-content.js";
 import { hasProperty, isPrimitive } from "./values.js";
 
 export interface ReplyPolicy {
@@ -23,8 +24,6 @@ export interface ReplyPolicy {
   update?: boolean;
   ephemeral?: boolean;
 }
-
-const maximumContent = 2000;
 
 /** Answers one interaction: first in the HTTP response, then through its webhook. */
 export function createResponder(interaction: APIInteraction, send: Send) {
@@ -69,11 +68,11 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     const hidden = marked || !!policy.ephemeral;
     const update = !!policy.update && !marked;
     const { data, files } = outgoing(marked ? value.reply : value);
+    const [content, ...rest] = splitContent(data.content);
 
     if (files.length) defer({ update, ephemeral: hidden });
     if (!deferral && !replied) {
-      if (data.content && data.content.length > maximumContent)
-        throw new RangeError("Immediate replies cannot exceed 2,000 characters; use defer: true");
+      if (rest.length) throw new RangeError(tooLong);
       replied = true;
       if (update)
         return respond({ type: InteractionResponseType.UpdateMessage, data: edited(data) });
@@ -82,19 +81,21 @@ export function createResponder(interaction: APIInteraction, send: Send) {
       return respond({ type, data: { ...data, flags } });
     }
 
-    const [content, ...rest] = split(data.content);
     const first = { ...data, content };
     const pending = !replied && deferral;
+    let isPrivate = hidden;
     if (pending && (pending.update ? update : !marked || pending.ephemeral)) {
       await edit(update ? edited(first) : first, files);
+      if (pending.update) isPrivate = isOnPrivateMessage(interaction);
     } else {
       // Discord turns the first follow-up into an edit of a public deferral.
       if (pending && !pending.update) await edit({ content: "Responded privately." });
       await followUp(first, hidden, files);
     }
     replied = true;
-    for (const content of rest)
-      await followUp({ content, allowed_mentions: data.allowed_mentions }, hidden);
+    // The rest is as private as the message it continues.
+    const { allowed_mentions } = data;
+    for (const content of rest) await followUp({ content, allowed_mentions }, isPrivate);
   }
 
   async function original(): Promise<ViewTarget> {
@@ -131,16 +132,7 @@ function withVisibility(flags: MessageFlags | undefined, hidden: boolean) {
   return (hidden ? (flags ?? 0) | MessageFlags.Ephemeral : flags) || undefined;
 }
 
-/** Splits text at Discord's limit without separating surrogate pairs. */
-function split(content: string | undefined) {
-  const chunks = [];
-  let rest = content ?? "";
-  while (rest.length > maximumContent) {
-    const end = /[\uD800-\uDBFF]/.test(rest.charAt(maximumContent - 1))
-      ? maximumContent - 1
-      : maximumContent;
-    chunks.push(rest.slice(0, end));
-    rest = rest.slice(end);
-  }
-  return [...chunks, rest || undefined];
+function isOnPrivateMessage(interaction: APIInteraction) {
+  const flags = ("message" in interaction && interaction.message?.flags) || 0;
+  return (flags & MessageFlags.Ephemeral) !== 0;
 }

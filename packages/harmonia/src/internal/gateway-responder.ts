@@ -7,6 +7,7 @@ import {
   type RepliableInteraction,
 } from "discord.js";
 import { responseData, type ResponseValue, type WrappedResponse } from "../responses.js";
+import { splitContent, tooLong } from "./split-content.js";
 
 export interface ReplyPolicy {
   /** Edit the message that the component is on. By default, only after `deferUpdate()`. */
@@ -22,7 +23,7 @@ export async function defer(interaction: RepliableInteraction, policy: ReplyPoli
     await interaction.deferReply({ flags: policy.ephemeral ? MessageFlags.Ephemeral : undefined });
 }
 
-/** Sends a message in whichever way the interaction still allows. */
+/** Sends a reply in whichever way the interaction still allows. */
 export async function reply(
   interaction: RepliableInteraction,
   response: ResponseValue | WrappedResponse,
@@ -31,8 +32,10 @@ export async function reply(
   const { deferred, replied } = interaction;
   const data = responseData(response, policy.ephemeral);
   const hidden = has(data.flags, MessageFlags.Ephemeral);
+  const [content, ...rest] = splitContent(data.content);
 
   if (!deferred && !replied) {
+    if (rest.length) throw new RangeError(tooLong);
     if (!hidden && updates(interaction, policy)) await interaction.update(edited(data));
     else await interaction.reply(data);
     return;
@@ -41,14 +44,22 @@ export async function reply(
   // After `deferUpdate()` this is null, and an edit changes the message that the component is on.
   const { ephemeral } = interaction;
   const fits = ephemeral === null ? !hidden && policy.update !== false : ephemeral || !hidden;
+  const first = { ...data, content };
+  let isPrivate = hidden;
   if (deferred && fits) {
-    await interaction.editReply(edited(data));
-    return;
+    await interaction.editReply(edited(first));
+    isPrivate = ephemeral ?? isOnPrivateMessage(interaction);
+  } else {
+    // Discord turns the first follow-up into an edit of a public deferral.
+    if (deferred && !replied && ephemeral === false)
+      await interaction.editReply({ content: "Responded privately." });
+    await interaction.followUp(first);
   }
-  // Discord turns the first follow-up into an edit of a public deferral.
-  if (deferred && !replied && ephemeral === false)
-    await interaction.editReply({ content: "Responded privately." });
-  await interaction.followUp(data);
+
+  // The rest is as private as the message it continues.
+  const { allowedMentions } = data;
+  const flags = isPrivate ? MessageFlags.Ephemeral : undefined;
+  for (const content of rest) await interaction.followUp({ content, allowedMentions, flags });
 }
 
 /** Ends an interaction with nothing left to send. A component's message can stay as it is. */
@@ -68,6 +79,10 @@ function updates(
   { update }: ReplyPolicy,
 ): interaction is Extract<RepliableInteraction, MessageComponentInteraction> {
   return !!update && interaction.isMessageComponent();
+}
+
+function isOnPrivateMessage(interaction: RepliableInteraction) {
+  return "message" in interaction && !!interaction.message?.flags.has(MessageFlags.Ephemeral);
 }
 
 /** The parts of a reply that an edit accepts. */

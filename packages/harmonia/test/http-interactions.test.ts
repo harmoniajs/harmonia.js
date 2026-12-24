@@ -303,6 +303,32 @@ test("an ephemeral reply stays private after a public deferral, and files are up
   });
 });
 
+test("a long update is as private as the message that the button is on", async () => {
+  const start = "A".repeat(2000);
+  const read = button({ id: "read", update: true, defer: true, run: () => `${start}the end` });
+  const state = createMemoryStore();
+  const bot = httpDiscord({
+    state,
+    components: [read],
+    commands: [
+      reply(async ({ make }) => ({
+        components: [ui.row(await make(read, { label: "Read" }))],
+      })),
+    ],
+  });
+  const id = await control(bot);
+
+  for (const flags of [undefined, 64]) {
+    bot.calls.length = 0;
+    await bot.click(id, { flags });
+    expect(bot.calls).toMatchObject([
+      { method: "PATCH", body: { content: start } },
+      { method: "POST", body: { content: "the end" } },
+    ]);
+    expect(bot.calls[1]?.body.flags).toBe(flags);
+  }
+});
+
 test("app and module guards run before a handler's own", async () => {
   const order: string[] = [];
   const track = (name: string) => () => {
