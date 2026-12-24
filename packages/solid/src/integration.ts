@@ -7,12 +7,11 @@ import type {
   ViewResponse,
 } from "harmonia.js/integrations";
 import { parseCustomId } from "./discord.js";
+import { day, milliseconds } from "./lifecycle.js";
 import { StaleView } from "./persistence.js";
 import { readRecord, storeKey } from "./record.js";
 import { changed, openSession, tokenLifetime, unavailable, type Session } from "./session.js";
 import type { DurableView, Request } from "./view.js";
-
-const durableLifetime = 24 * 60 * 60_000;
 
 /** Each try uses the store twice, and a free Worker gets 50 requests to other services. */
 const maxTries = 20;
@@ -46,17 +45,21 @@ function create(app: IntegrationContext): IntegrationRuntime {
     const { definition } = request;
     if (definitions.get(definition.id) !== definition)
       throw new Error(`Register ${definition.id} in \`views\` before using it`);
-    return openSession(options(id, owner, Date.now() + durableLifetime), request, context);
+    const { lifetime = day } = definition;
+    const expiresAt = lifetime === null ? Infinity : Date.now() + milliseconds(lifetime);
+    return openSession(options(id, owner, expiresAt), request, context);
   }
 
   async function restore(id: string) {
     const encoded = await app.state.get(storeKey(id));
     const record = encoded && readRecord(encoded);
-    if (!record || record.expiresAt <= Date.now()) return;
+    if (!record) return;
+    const expiresAt = record.expiresAt ?? Infinity;
+    if (expiresAt <= Date.now()) return;
     const definition = definitions.get(record.definition);
     if (definition?.version !== record.version) return;
     return openSession(
-      options(id, record.owner, record.expiresAt),
+      options(id, record.owner, expiresAt),
       { definition, initial: record.state },
       { record, encoded },
     );

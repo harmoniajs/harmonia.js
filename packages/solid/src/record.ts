@@ -11,7 +11,8 @@ export interface SavedView {
   /** Identifies the controls that `revision` rendered. */
   layout: string;
   idleAt: number | null;
-  expiresAt: number;
+  /** Null if it never expires. */
+  expiresAt: number | null;
 }
 
 export function storeKey(id: string): string {
@@ -48,7 +49,7 @@ export function readRecord(encoded: string): SavedView | undefined {
       revision: integer(data.revision),
       layout: id(data.layout),
       idleAt: data.idleAt === null ? null : integer(data.idleAt),
-      expiresAt: integer(data.expiresAt),
+      expiresAt: data.expiresAt === null ? null : integer(data.expiresAt),
     };
   } catch {
     return undefined;

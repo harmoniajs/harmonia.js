@@ -145,7 +145,7 @@ test("a process with an outdated copy reloads it after losing a write", async ()
   await using bot = discord([definition]);
   const handle = await bot.mount(definition(initial));
   await bot.click().dispatch(bot.peer());
-  await expect(handle.setState((draft) => draft.count++)).rejects.toThrow("changed elsewhere");
+  await expect(handle.setState((draft) => draft.count++)).rejects.toThrow("out of date");
   const current = await bot.get(definition, handle.id);
   await current?.setState((draft) => draft.count++);
   expect(bot.json()).toContain("**Counter:** 2 / 4");
@@ -193,7 +193,7 @@ test("a view that changed elsewhere can still be ended after loading it again", 
   await using bot = discord([definition]);
   const handle = await bot.mount(definition(initial));
   await bot.click().dispatch(bot.peer());
-  await expect(handle.end()).rejects.toThrow("changed elsewhere");
+  await expect(handle.end()).rejects.toThrow("out of date");
   await (await bot.get(definition, handle.id))?.end();
   expect(bot.json()).toContain('"disabled":true');
 });

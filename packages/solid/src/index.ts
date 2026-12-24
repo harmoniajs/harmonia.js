@@ -92,13 +92,13 @@ export function view(render: () => Element, options: ViewOptions = {}): ViewResp
 }
 
 /**
- * Defines a view that keeps working after a restart, for up to 24 hours. Register it in a module's
- * `views`.
+ * Defines a view that keeps working after a restart, for 24 hours unless you set a `lifetime`.
+ * Register it in a module's `views`.
  *
  * @typeParam State - The saved state, inferred from the schema.
  * @param options - The view's ID, state schema and component.
  * @returns The definition. Call it with the first state to create a view.
- * @throws TypeError or RangeError if the ID, `version` or `idle` is invalid.
+ * @throws TypeError or RangeError if the ID, `version`, `lifetime` or `idle` is invalid.
  *
  * @example
  * ```tsx
@@ -121,6 +121,7 @@ export function durable<State extends object>(options: DurableOptions<State>): D
   if (!Number.isSafeInteger(version) || version < 1)
     throw new RangeError("View versions must be positive integers");
   if (options.idle !== undefined) milliseconds(options.idle);
+  if (options.lifetime != null) milliseconds(options.lifetime);
   const response = (initial: State, sharing: ViewMountOptions = {}) =>
     createViewResponse<DurableRequest<State>, DurableHandle<State>>(integration, sharing, {
       definition,
