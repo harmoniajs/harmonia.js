@@ -19,7 +19,7 @@ export const app = new Harmonia({
 | Setting    | What it does                                                                                                     |
 | ---------- | ---------------------------------------------------------------------------------------------------------------- |
 | `modules`  | The [modules](./modules.mdx) to register.                                                                        |
-| `state`    | The [store](../stores/index.mdx) that saves components, views and cooldowns.                                     |
+| `state`    | The [store](../stores/index.mdx) that saves components, views, cooldowns and [tasks](./tasks.mdx).               |
 | `guards`   | [Guards](<../(interactions)/guards.mdx#guard-a-module-or-the-whole-app>) for every command and component.        |
 | `messages` | Replaces [Harmonia's own messages](#messages).                                                                   |
 | `onError`  | Handles errors that no command, component or module did. See [Errors](<../(interactions)/responses.mdx#errors>). |
@@ -145,4 +145,4 @@ const app = new Harmonia({
 });
 ```
 
-`name` is the module's name, or the command's or component's if the module has none.
+`name` is the module's name, or the command's, component's or task's if the module has none.

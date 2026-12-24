@@ -124,15 +124,15 @@ await deployCommands({
 
 The key and the store aren't used for this. If your handler sets `install`, `contexts` or `commands`, add them here too.
 
-## Idle views and lists
+## Alarms
 
-A [durable view](../ui/durable.mdx) or a [list](<../(components)/pagination.mdx#grey-out-unused-buttons>) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
+[Scheduled tasks](<../(application)/tasks.mdx>) have to run on time, and so does the end of a [view](../ui/durable.mdx) or a [list](<../(components)/pagination.mdx#grey-out-unused-buttons>) with `idle`. But on Workers, nothing is running then. Harmonia calls `schedule` with the time, and an alarm can call back:
 
 ```ts title="src/timer.ts"
 import { DurableObject } from "cloudflare:workers";
 import app from "./app";
 
-export class ViewTimer extends DurableObject<Env> {
+export class Timer extends DurableObject<Env> {
   async start(id: string, deadline: number) {
     await this.ctx.storage.put("id", id);
     await this.ctx.storage.setAlarm(deadline);
@@ -140,14 +140,14 @@ export class ViewTimer extends DurableObject<Env> {
 
   async alarm() {
     const id = await this.ctx.storage.get<string>("id");
-    if (id) await app.views.wake(this.env, id);
+    if (id) await app.wake(this.env, id);
     // Someone may have just clicked. Then there's a new alarm.
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.deleteAll();
   }
 }
 ```
 
-The timer needs to import the handler, so move that to its own file. `token` lets Harmonia edit a view's message when nobody clicked anything. Lists don't need it:
+The timer needs to import the handler, so move that to its own file. `token` lets Harmonia edit a view's message when nobody clicked anything. Tasks and lists don't need it:
 
 ```ts title="src/app.ts"
 import { exports } from "cloudflare:workers";
@@ -159,17 +159,17 @@ export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
   token: (env) => env.DISCORD_TOKEN,
   state,
-  schedule: (id, deadline) => exports.ViewTimer.getByName(id).start(id, deadline),
+  schedule: (id, deadline) => exports.Timer.getByName(id).start(id, deadline),
   modules: [counter],
 });
 ```
 
 ```ts title="src/index.ts"
 export { State } from "./state";
-export { ViewTimer } from "./timer";
+export { Timer } from "./timer";
 export { default } from "./app";
 ```
 
-Add `ViewTimer` to `exports` in your configuration, next to `State`. Set `DISCORD_TOKEN` as a secret.
+Add `Timer` to `exports` in your configuration, next to `State`. Set `DISCORD_TOKEN` as a secret.
 
-Without the alarm, an idle view ends the next time someone clicks it, and a list keeps its buttons on.
+Without the alarm, tasks can't be scheduled, an idle view ends the next time someone clicks it, and a list keeps its buttons on.

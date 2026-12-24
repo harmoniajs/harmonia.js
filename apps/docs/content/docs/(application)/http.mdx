@@ -237,5 +237,6 @@ declare module "harmonia.js/http" {
 | ------------------------------ | ----------------------------------- | -------------------------------------------------- |
 | Handlers get                   | Discord.js objects                  | Discord's payloads, and `env`                      |
 | Sharing a button               | `definition.make({ shared: true })` | `make(definition, { shared: true })`               |
+| [Tasks](./tasks.mdx#over-http) | `definition.schedule({ in: "1h" })` | `schedule(definition, { in: "1h" })`               |
 | [Solid views](../ui/solid.mdx) | Live or durable                     | [Durable](../ui/durable.mdx#on-workers) on Workers |
 | Unknown commands               | Left to your own Discord.js code    | Answered as unavailable                            |

@@ -37,7 +37,7 @@ declare module "cloudflare:workers" {
     State: Namespace<
       Omit<import("harmonia.js/http").AtomicStateStore, "delete"> & { delete(): Promise<void> }
     >;
-    ViewTimer: Namespace<{ start(id: string, deadline: number): Promise<void> }>;
+    Timer: Namespace<{ start(id: string, deadline: number): Promise<void> }>;
   };
 }
 

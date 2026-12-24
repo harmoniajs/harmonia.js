@@ -564,12 +564,12 @@ describe("on a host that forgets everything after a request", () => {
     expect(second?.deadline).toBe(Date.parse("2026-01-01T12:09:00Z"));
 
     setSystemTime(first!.deadline);
-    await bot.app.views.wake({} as http.HttpEnv, first!.id);
+    await bot.app.wake({} as http.HttpEnv, first!.id);
     expect(buttons(reply)).toEqual(["◀", "Page 2 of 5", "▶"]);
     expect(scheduled[2]).toEqual(second!);
 
     setSystemTime(second!.deadline);
-    await bot.app.views.wake({} as http.HttpEnv, first!.id);
+    await bot.app.wake({} as http.HttpEnv, first!.id);
     expect(buttons(reply)).toEqual(["[◀]", "[Page 2 of 5]", "[▶]"]);
     expect(reply.content).toBe("b");
     expect(reply.ephemeral).toBe(true);
@@ -585,7 +585,7 @@ describe("on a host that forgets everything after a request", () => {
     await bot.command("list");
     const { id, deadline } = scheduled[0]!;
     setSystemTime(deadline);
-    const wake = () => bot.app.views.wake({} as http.HttpEnv, id);
+    const wake = () => bot.app.wake({} as http.HttpEnv, id);
     Object.assign(bot.failure, { status: 404, code: RESTJSONErrorCodes.UnknownMessage });
     await wake();
     expect(bot.calls).toMatchObject([{ method: "GET", path: "/messages/@original" }]);
@@ -594,9 +594,8 @@ describe("on a host that forgets everything after a request", () => {
   });
 
   test("still shows the list without `schedule`", async () => {
-    const { logger, logged } = errorLog();
-    const bot = httpBot({ modules, logger, schedule: undefined });
-    expect((await bot.command("list")).content).toBe("a");
-    expect(logged[0]?.error.message).toContain("Set `schedule`");
+    const bot = httpDiscord({ modules, state: createMemoryStore() });
+    expect((await bot.command("list")).data.content).toBe("a");
+    expect(bot.logged[0]?.error.message).toContain("Set `schedule`");
   });
 });

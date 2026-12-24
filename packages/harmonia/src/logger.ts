@@ -4,9 +4,11 @@ import { isObject, isPrimitive, toError } from "./internal/values.js";
 export interface ErrorLog {
   /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
   error: Error;
-  /** The command's name or the component's ID. */
+  /** The command's name, or the component's or task's ID. */
   handler?: string;
   interactionId?: string;
+  /** What `schedule()` returned, if a task failed. */
+  taskId?: string;
 }
 
 /** Receives what Harmonia logs, and what your own code logs with {@link Log}. */
@@ -46,7 +48,7 @@ export interface Log {
 /**
  * Creates a logger.
  *
- * @param name - The module's name, or the command's or component's if the module has none.
+ * @param name - The module's name, or the command's, component's or task's if the module has none.
  */
 export type LoggerFactory = (name: string) => Logger;
 

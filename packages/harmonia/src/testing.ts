@@ -34,7 +34,7 @@ export type TestRequest = Pick<DiscordRequest, "method" | "path" | "body">;
 /** Options for {@link testBot}. */
 export interface TestBotConfig extends Omit<HarmoniaConfig, "state"> {
   /**
-   * Where components, views and cooldowns are saved.
+   * Where components, views, cooldowns and tasks are saved.
    *
    * @defaultValue In memory.
    */
@@ -98,8 +98,8 @@ const shared = createMemoryStore();
  * ```
  */
 export function testBot({ state = shared, onRequest, ...config }: TestBotConfig): GatewayTestBot {
-  for (const { components = [] } of config.modules)
-    for (const definition of components) definition.runtime = undefined;
+  for (const { components = [], tasks = [] } of config.modules)
+    for (const definition of [...components, ...tasks]) definition.runtime = undefined;
 
   const app = new Harmonia({ ...config, state });
   const server = createTestServer();
@@ -149,6 +149,10 @@ export function testBot({ state = shared, onRequest, ...config }: TestBotConfig)
       }
       gateway.dispatch(GatewayDispatchEvents.InteractionCreate, JSON.parse(interaction));
       await listeners();
+    },
+    async runTasks() {
+      await (started ??= start());
+      await app["tasks"].runAll();
     },
     async stop() {
       const detach = await started;

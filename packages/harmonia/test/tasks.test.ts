@@ -1,0 +1,525 @@
+import { afterEach, describe, expect, jest, test } from "bun:test";
+import { EventEmitter } from "node:events";
+import { Events, type Client } from "discord.js";
+import { z } from "zod";
+import { milliseconds, type Duration } from "../src/duration.js";
+import * as http from "../src/http.js";
+import { testBot as httpBot } from "../src/http/testing.js";
+import * as gateway from "../src/index.js";
+import type { TaskConfig, TaskOptions } from "../src/index.js";
+import type { StateStore } from "../src/store.js";
+import { createMemoryStore } from "../src/stores/memory.js";
+import { testBot } from "../src/testing.js";
+import { errorLog } from "./error-log.js";
+import { httpDiscord } from "./http-discord.js";
+
+const noon = new Date("2026-01-01T12:00:00Z");
+const state = z.object({ text: z.string() });
+type Reminder = TaskOptions<typeof state>;
+
+/** Starts a clock that only moves with `later()`. */
+function stopClock() {
+  jest.useFakeTimers();
+  jest.setSystemTime(noon);
+}
+
+/** Moves the clock a minute at a time, and lets what was waiting for it finish. */
+async function later(time: Duration) {
+  for (let left = milliseconds(time); left > 0; left -= 60_000) {
+    jest.advanceTimersByTime(Math.min(left, 60_000));
+    await settled();
+  }
+}
+
+async function settled() {
+  for (let turn = 0; turn < 10; turn++) await new Promise(setImmediate);
+}
+
+afterEach(() => void jest.useRealTimers());
+
+interface Actions {
+  schedule(options: Reminder): Promise<string>;
+  cancel(id: string): Promise<boolean>;
+}
+
+/** A bot with one task and a `/do` command. They're written differently, but do the same. */
+const runtimes = [
+  {
+    runtime: "Gateway",
+    createBot(run: TaskConfig<typeof state>["run"], act: (actions: Actions) => Promise<string>) {
+      const { logged, logger } = errorLog();
+      const remind = gateway.task({ id: "remind", state, run });
+      const perform = gateway.command({
+        name: "do",
+        description: "Do something",
+        run: () => act(remind),
+      });
+      const bot = testBot({ modules: [{ commands: [perform], tasks: [remind] }], logger });
+      return { bot, logged };
+    },
+  },
+  {
+    runtime: "HTTP",
+    createBot(
+      run: (context: { state: { text: string } }) => void | Promise<unknown>,
+      act: (actions: Actions) => Promise<string>,
+    ) {
+      const { logged, logger } = errorLog();
+      const remind = http.task({ id: "remind", state, run });
+      const perform = http.command({
+        name: "do",
+        description: "Do something",
+        run: ({ schedule, cancel }) =>
+          act({ schedule: (options) => schedule(remind, options), cancel }),
+      });
+      const bot = httpBot({ modules: [{ commands: [perform], tasks: [remind] }], logger });
+      return { bot, logged };
+    },
+  },
+];
+
+describe.each(runtimes)("over $runtime", ({ createBot }) => {
+  test("runs a task with the state that it was scheduled with", async () => {
+    const reminders: string[] = [];
+    let text = "Stretch!";
+    const { bot } = createBot(
+      ({ state }) => void reminders.push(state.text),
+      async ({ schedule }) => {
+        await schedule({ in: "2h", state: { text } });
+        return "I'll remind you.";
+      },
+    );
+    expect((await bot.command("do")).content).toBe("I'll remind you.");
+    text = "Drink water!";
+    await bot.command("do");
+    expect(reminders).toEqual([]);
+
+    await bot.runTasks();
+    expect(reminders).toEqual(["Stretch!", "Drink water!"]);
+    await bot.runTasks();
+    expect(reminders).toHaveLength(2);
+  });
+
+  test("cancels a task once", async () => {
+    let runs = 0;
+    let id = "";
+    const { bot } = createBot(
+      () => void runs++,
+      async ({ schedule, cancel }) => {
+        if (id) return String(await cancel(id));
+        return (id = await schedule({ in: "2h", state: { text: "" } }));
+      },
+    );
+    await bot.command("do");
+    expect((await bot.command("do")).content).toBe("true");
+    expect((await bot.command("do")).content).toBe("false");
+    await bot.runTasks();
+    expect(runs).toBe(0);
+  });
+
+  test("logs a task that fails, and doesn't run it again", async () => {
+    let id = "";
+    const { bot, logged } = createBot(
+      async () => {
+        throw new Error("Their DMs are closed");
+      },
+      async ({ schedule }) => (id = await schedule({ in: "2h", state: { text: "" } })),
+    );
+    await bot.command("do");
+    await bot.runTasks();
+    await bot.runTasks();
+    expect(logged).toEqual([
+      { error: new Error("Their DMs are closed"), handler: "remind", taskId: id },
+    ]);
+  });
+
+  test("doesn't save a task that couldn't run", async () => {
+    let options: any;
+    let runs = 0;
+    const { bot, logged } = createBot(
+      () => void runs++,
+      ({ schedule }) => schedule(options),
+    );
+    for (options of [
+      { in: "2h" },
+      { in: "2h", state: { text: 1 } },
+      { in: "soon", state: { text: "" } },
+      { at: new Date("soon"), state: { text: "" } },
+    ])
+      await bot.command("do");
+    expect(logged.map(({ error }) => error.message)).toEqual([
+      "Task remind is missing state",
+      expect.stringContaining("text: "),
+      'Expected positive milliseconds or text such as "10m", not soon',
+      "`at` isn't a valid date",
+    ]);
+    await bot.runTasks();
+    expect(runs).toBe(0);
+  });
+
+  test("a task can schedule another one", async () => {
+    const reminders: string[] = [];
+    let again: Actions["schedule"];
+    const { bot } = createBot(
+      async ({ state: { text } }) => {
+        reminders.push(text);
+        await again({ in: "1d", state: { text: `${text} again` } });
+      },
+      ({ schedule }) => (again = schedule)({ in: "1d", state: { text: "Stretch" } }),
+    );
+    await bot.command("do");
+    await bot.runTasks();
+    await bot.runTasks();
+    expect(reminders).toEqual(["Stretch", "Stretch again"]);
+  });
+});
+
+/** A Discord.js client, as far as tasks need one. */
+function createClient(application: string, ready = true) {
+  const client = { application: { id: application }, isReady: () => ready };
+  return Object.assign(new EventEmitter(), client) as unknown as Client;
+}
+
+/** A bot that remembers its reminders. Bots with the same `store` can be from the same process. */
+async function reminderBot(
+  store: StateStore,
+  { application = "1", schema = state, tasks = true, client = createClient(application) } = {},
+) {
+  const reminders: string[] = [];
+  const { logged, logger } = errorLog();
+  const remind = gateway.task({
+    id: "remind",
+    state: schema,
+    run: ({ state }) => void reminders.push(state.text),
+  });
+  const modules = [{ tasks: tasks ? [remind] : [gateway.task({ id: "other", run() {} })] }];
+  const detach = await new gateway.Harmonia({ modules, state: store, logger }).attach(client);
+  await settled();
+  return { remind, reminders, logged, detach };
+}
+
+describe("on Discord.js", () => {
+  test("runs tasks on time", async () => {
+    stopClock();
+    const { remind, reminders } = await reminderBot(createMemoryStore());
+    await remind.schedule({ in: "2h", state: { text: "in 2 hours" } });
+    await remind.schedule({ in: "5s", state: { text: "in 5 seconds" } });
+    await remind.schedule({ at: new Date("2026-01-01T12:30:00Z"), state: { text: "at 12:30" } });
+    await remind.schedule({ at: new Date("2025-01-01T00:00:00Z"), state: { text: "last year" } });
+    await later("1s");
+    expect(reminders).toEqual(["last year"]);
+    await later("4s");
+    expect(reminders).toEqual(["last year", "in 5 seconds"]);
+    await later("29m");
+    expect(reminders).toHaveLength(2);
+    await later("1m");
+    expect(reminders).toHaveLength(3);
+    await later("89m");
+    expect(reminders).toEqual(["last year", "in 5 seconds", "at 12:30"]);
+    await later("1m");
+    expect(reminders.at(-1)).toBe("in 2 hours");
+  });
+
+  test("waits longer than a timer can", async () => {
+    const { remind, reminders, detach } = await reminderBot(createMemoryStore());
+    await remind.schedule({ in: "60d", state: { text: "too early" } });
+    await Bun.sleep(5);
+    expect(reminders).toEqual([]);
+    await detach();
+  });
+
+  test("runs what it missed while it was off", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const before = await reminderBot(store);
+    await before.remind.schedule({ in: "1h", state: { text: "missed" } });
+    await before.remind.schedule({ in: "3h", state: { text: "on time" } });
+    await before.detach();
+    await later("2h");
+    expect(before.reminders).toEqual([]);
+
+    const after = await reminderBot(store);
+    await later("1s");
+    expect(after.reminders).toEqual(["missed"]);
+    await later("1h");
+    expect(after.reminders).toEqual(["missed", "on time"]);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+  });
+
+  test("forgets a task that's cancelled", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const { remind, reminders } = await reminderBot(store);
+    const id = await remind.schedule({ in: "1m", state: { text: "Stretch!" } });
+    expect(await remind.cancel(id)).toBe(true);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+    await later("5m");
+    expect(reminders).toEqual([]);
+  });
+
+  test("runs a task once if several processes share a store", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const other = await reminderBot(store, { application: "2" });
+    const bots = [await reminderBot(store), await reminderBot(store)] as const;
+    await bots[0].remind.schedule({ in: "10m", state: { text: "once" } });
+    await bots[0].remind.schedule({ in: "20m", state: { text: "after one stops" } });
+    await later("10m");
+    expect(bots.flatMap(({ reminders }) => reminders)).toEqual(["once"]);
+
+    await bots[0].detach();
+    await later("10m");
+    expect(bots[1].reminders).toContain("after one stops");
+    expect(other.reminders).toEqual([]);
+    expect(bots.flatMap(({ logged }) => logged)).toEqual([]);
+  });
+
+  test("keeps every task when several are scheduled at once", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const bots = [await reminderBot(store), await reminderBot(store)];
+    const numbers = Array.from({ length: 50 }, (_, index) => String(index));
+    await Promise.all(
+      numbers.map((text, index) => bots[index % 2]!.remind.schedule({ in: "1h", state: { text } })),
+    );
+    await later("1h");
+    const reminders = bots.flatMap((bot) => bot.reminders);
+    expect(reminders.sort((a, b) => Number(a) - Number(b))).toEqual(numbers);
+  });
+
+  test("keeps a task that doesn't fit the code anymore", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const before = await reminderBot(store);
+    const taskId = await before.remind.schedule({ in: "1m", state: { text: "Stretch!" } });
+    await before.detach();
+
+    const missing = await reminderBot(store, { tasks: false });
+    await later("5m");
+    expect(missing.logged).toEqual([
+      {
+        error: new Error("Register remind in `tasks` to run it"),
+        handler: "remind",
+        taskId,
+      },
+    ]);
+    await missing.detach();
+
+    const schema = state.extend({ at: z.string() });
+    const changed = await reminderBot(store, { schema });
+    await later("5m");
+    expect(changed.logged).toHaveLength(1);
+    await changed.detach();
+
+    const undone = await reminderBot(store);
+    await later("1s");
+    expect(undone.reminders).toEqual(["Stretch!"]);
+  });
+
+  test("gives up a task that doesn't fit after a week", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const before = await reminderBot(store);
+    await before.remind.schedule({ in: "1m", state: { text: "Stretch!" } });
+    await before.detach();
+    jest.setSystemTime(new Date("2026-01-09T12:00:00Z"));
+    const missing = await reminderBot(store, { tasks: false });
+    await later("1s");
+    expect(missing.logged).toHaveLength(1);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+    const undone = await reminderBot(store);
+    await later("1h");
+    expect(undone.reminders).toEqual([]);
+  });
+
+  test("tries again when the store was down", async () => {
+    stopClock();
+    const memory = createMemoryStore();
+    let down = false;
+    const { remind, reminders, logged } = await reminderBot({
+      ...memory,
+      async get(key) {
+        if (down) throw new Error("No connection");
+        return memory.get(key);
+      },
+    });
+    await remind.schedule({ in: "1m", state: { text: "late" } });
+    down = true;
+    await later("5m");
+    expect(reminders).toEqual([]);
+    expect(logged[0]).toEqual({ error: new Error("No connection") });
+    down = false;
+    await later("2m");
+    expect(reminders).toEqual(["late"]);
+  });
+
+  test("a shutdown waits for a running task, and keeps what it schedules", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const saving = Promise.withResolvers<void>();
+    const events: string[] = [];
+    const save = gateway.task({
+      id: "save",
+      async run() {
+        await saving.promise;
+        await save.schedule({ in: "1m" });
+        events.push("saved");
+      },
+    });
+    const modules = [{ tasks: [save], setup: () => () => void events.push("cleaned up") }];
+    const app = new gateway.Harmonia({ modules, state: store });
+    const detach = await app.attach(createClient("1"));
+    await save.schedule({ in: "1s" });
+    await later("1s");
+    const detaching = detach();
+    await settled();
+    expect(events).toEqual([]);
+    saving.resolve();
+    await detaching;
+    expect(events).toEqual(["saved", "cleaned up"]);
+
+    await later("5m");
+    expect(events).toHaveLength(2);
+    await app.attach(createClient("1"));
+    await settled();
+    await later("1s");
+    expect(events).toEqual(["saved", "cleaned up", "saved"]);
+  });
+
+  test("starts when the client is ready", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const before = await reminderBot(store);
+    await before.remind.schedule({ in: "1m", state: { text: "Stretch!" } });
+    await before.detach();
+
+    const client = createClient("1", false);
+    const { remind, reminders, detach } = await reminderBot(store, { client });
+    await later("5m");
+    expect(reminders).toEqual([]);
+    await expect(remind.schedule({ in: "1m", state: { text: "" } })).rejects.toThrow("Log in");
+    client.emit(Events.ClientReady, client as Client<true>);
+    await settled();
+    await later("1s");
+    expect(reminders).toEqual(["Stretch!"]);
+
+    await detach();
+
+    const never = createClient("1", false);
+    const stopped = await reminderBot(store, { client: never });
+    await stopped.detach();
+    expect(never.listenerCount(Events.ClientReady)).toBe(0);
+  });
+
+  test("explains what's wrong with the setup", async () => {
+    const remind = gateway.task({ id: "remind", run() {} });
+    await expect(remind.schedule({ in: "1m" })).rejects.toThrow(
+      "Register remind in a module's `tasks` before using it",
+    );
+    const create = (tasks: gateway.AnyTaskDefinition[], state: StateStore = createMemoryStore()) =>
+      new gateway.Harmonia({ modules: [{ tasks }], state });
+    expect(() => create([remind, remind])).toThrow("Duplicate task: remind");
+    const { compareAndSet: _, ...store } = createMemoryStore();
+    expect(() => create([remind], store)).toThrow("Tasks need a store with `compareAndSet()`");
+    create([remind]);
+    expect(() => create([remind])).toThrow("already bound to another Harmonia instance");
+  });
+});
+
+describe("on a host that forgets everything after a request", () => {
+  /** A bot that remembers its reminders, and what it has to be woken up for. */
+  function reminderBot(config: Partial<http.HttpConfig> = {}) {
+    const reminders: object[] = [];
+    const scheduled: { id: string; deadline: number }[] = [];
+    const remind = http.task({
+      id: "remind",
+      state,
+      run: ({ env, state }) => void reminders.push({ env, ...state }),
+    });
+    const command = http.command({
+      name: "remind",
+      description: "Get a reminder",
+      run: ({ schedule }) => schedule(remind, { in: "2h", state: { text: "Stretch!" } }),
+    });
+    const bot = httpDiscord({
+      modules: [{ commands: [command], tasks: [remind] }],
+      state: createMemoryStore(),
+      schedule: (id, deadline) => void scheduled.push({ id, deadline }),
+      ...config,
+    });
+    return { bot, remind, reminders, scheduled };
+  }
+
+  test("runs a task when `schedule` calls back", async () => {
+    stopClock();
+    const { bot, reminders, scheduled } = reminderBot();
+    await bot.command("remind");
+    const [{ id, deadline } = { id: "", deadline: 0 }] = scheduled;
+    expect(new Date(deadline)).toEqual(new Date("2026-01-01T14:00:00Z"));
+    const env = { key: "secret" } as http.HttpEnv;
+    await Promise.all([bot.app.wake(env, id), bot.app.wake(env, id)]);
+    expect(reminders).toEqual([{ env, text: "Stretch!" }]);
+  });
+
+  test("asks for another call if the task doesn't fit the code anymore", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const before = reminderBot({ state: store });
+    await before.bot.command("remind");
+    const { id } = before.scheduled[0]!;
+    await later("2h");
+
+    const missing = reminderBot({ state: store, modules: [] });
+    await missing.bot.app.wake({} as http.HttpEnv, id);
+    expect(missing.bot.logged[0]?.error.message).toBe("Register remind in `tasks` to run it");
+    expect(missing.scheduled).toEqual([{ id, deadline: Date.parse("2026-01-01T15:00:00Z") }]);
+
+    const undone = reminderBot({ state: store });
+    await undone.bot.app.wake({} as http.HttpEnv, id);
+    expect(undone.reminders).toMatchObject([{ text: "Stretch!" }]);
+    expect(undone.scheduled).toEqual([]);
+  });
+
+  test("a resident handler runs tasks by itself", async () => {
+    stopClock();
+    const config = { state: createMemoryStore(), schedule: undefined, resident: true };
+    const before = reminderBot(config);
+    await before.bot.command("remind", before.bot.app);
+    expect(before.bot.logged[0]?.error.message).toContain("Call `attach()`");
+    await before.bot.app.attach();
+    await before.bot.command("remind", before.bot.app);
+    await before.bot.app.detach();
+    await later("3h");
+    expect(before.reminders).toEqual([]);
+
+    const after = reminderBot(config);
+    await after.bot.app.attach();
+    await after.bot.command("remind", after.bot.app);
+    await later("1s");
+    expect(after.reminders).toEqual([{ env: {}, text: "Stretch!" }]);
+    await later("2h");
+    expect(after.reminders).toHaveLength(2);
+    await after.bot.app.detach();
+  });
+
+  test("explains what's wrong with the setup", async () => {
+    const { bot, remind } = reminderBot({ schedule: undefined });
+    await bot.command("remind");
+    expect(bot.logged[0]?.error.message).toBe(
+      "Set `schedule` or `resident` in createHandler to use tasks",
+    );
+
+    const command = http.command({
+      name: "remind",
+      description: "Get a reminder",
+      run: ({ schedule }) => schedule(remind, { in: "2h", state: { text: "" } }),
+    });
+    const other = httpDiscord({ commands: [command] });
+    await other.command("remind");
+    expect(other.logged[0]?.error.message).toBe("Register remind in `tasks` before using it");
+
+    expect(() => httpDiscord({ tasks: [remind] })).toThrow("Set `state` in createHandler");
+    const twice = { tasks: [remind, remind], state: createMemoryStore() };
+    expect(() => httpDiscord(twice)).toThrow("Duplicate task: remind");
+  });
+});

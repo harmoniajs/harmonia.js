@@ -11,6 +11,7 @@ import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
 import type { Cooldown } from "./http-messages.js";
 import type { HttpResult } from "./http-replies.js";
+import type { TaskActions } from "./http-tasks.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
 
@@ -54,7 +55,7 @@ interface Create<Kind> {
 }
 
 /** What every handler and guard receives. */
-export interface HandlerContext {
+export interface HandlerContext extends TaskActions {
   /** The `env` passed to `fetch`. */
   env: HttpEnv;
   /** Discord's interaction payload. */

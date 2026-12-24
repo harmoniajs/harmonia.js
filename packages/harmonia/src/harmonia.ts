@@ -19,6 +19,7 @@ import {
   type RegisteredCommand,
   type RegisteredComponent,
 } from "./internal/gateway-dispatch.js";
+import { createGatewayTasks } from "./internal/gateway-tasks.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
 import { createIdleTimers } from "./internal/idle-pages.js";
 import { createRunning } from "./internal/running.js";
@@ -29,12 +30,13 @@ import type { Messages } from "./messages.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
 import type { StandardSchemaV1 } from "./schema.js";
 import type { StateStore } from "./store.js";
+import { bindTask, type AnyTaskDefinition } from "./tasks.js";
 
 /** Options for {@link Harmonia}. */
 export interface HarmoniaConfig {
-  /** The commands, components and views to register. */
+  /** The commands, components, views and tasks to register. */
   modules: readonly HarmoniaModule[];
-  /** Where components, views and cooldowns are saved. */
+  /** Where components, views, cooldowns and tasks are saved. */
   state: StateStore;
   /**
    * Creates the loggers.
@@ -51,7 +53,7 @@ export interface HarmoniaConfig {
 }
 
 /**
- * Runs commands, components and views on a Discord.js client.
+ * Runs commands, components, views and tasks on a Discord.js client.
  *
  * @example
  * ```ts
@@ -73,6 +75,7 @@ export class Harmonia {
   private readonly commands = new CommandRegistry<RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
   private readonly mounted: GatewayViews;
+  private readonly tasks: ReturnType<typeof createGatewayTasks>;
   private attached = false;
 
   /** Finds durable views from outside their handlers. */
@@ -100,6 +103,7 @@ export class Harmonia {
     this.onError = config.onError;
 
     const views = new Map<string, ViewDefinition>();
+    const tasks = new Map<string, { definition: AnyTaskDefinition; module: HarmoniaModule }>();
     for (const module of this.modules) {
       for (const definition of module.views ?? []) {
         const key = viewKey(definition);
@@ -113,8 +117,14 @@ export class Harmonia {
         this.components.set(definition.id, { definition, module });
         bindComponent(definition, this);
       }
+      for (const definition of module.tasks ?? []) {
+        if (tasks.has(definition.id)) throw new Error(`Duplicate task: ${definition.id}`);
+        tasks.set(definition.id, { definition, module });
+      }
     }
     this.mounted = createGatewayViews(views, this.state, this.logger);
+    this.tasks = createGatewayTasks(tasks, this.state, this.logger);
+    for (const { definition } of tasks.values()) bindTask(definition, this.tasks);
   }
 
   /**
@@ -128,8 +138,8 @@ export class Harmonia {
   }
 
   /**
-   * Starts handling a client's interactions and runs each module's `setup`. This doesn't log in or
-   * publish commands.
+   * Starts handling a client's interactions, runs each module's `setup`, and runs tasks once the
+   * client is logged in. This doesn't log in or publish commands.
    *
    * @param client - The Discord.js client.
    * @returns A function that stops handling interactions, waits up to 8 seconds for the running
@@ -156,6 +166,7 @@ export class Harmonia {
     const cleanups: ModuleCleanup[] = [];
     const stop = async () => {
       client.off(Events.InteractionCreate, listener);
+      this.tasks.detach();
       const wait = await running.finish();
       timers.stop();
       const errors = await runCleanups([() => wait(views.detach()), ...cleanups]);
@@ -171,6 +182,7 @@ export class Harmonia {
         const cleanup = await module.setup?.({ client, log });
         if (cleanup) cleanups.push(cleanup);
       }
+      this.tasks.attach(client, running);
     } catch (cause) {
       const errors = await stop();
       if (!errors.length) throw cause;

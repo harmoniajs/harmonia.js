@@ -30,12 +30,12 @@ export async function parseSchema<Schema extends StandardSchemaV1>(
 export function jsonRoundTrip(cause: unknown): JsonValue {
   const serialized = JSON.stringify(cause);
   if (serialized === undefined) {
-    throw new Error("Component state must be JSON serializable");
+    throw new Error("State must be JSON serializable");
   }
 
   const parsed: unknown = JSON.parse(serialized);
   if (!isJsonValue(parsed)) {
-    throw new Error("Component state must contain only JSON values");
+    throw new Error("State must contain only JSON values");
   }
   return parsed;
 }

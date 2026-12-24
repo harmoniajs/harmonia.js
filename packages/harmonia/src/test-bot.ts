@@ -226,6 +226,17 @@ export interface TestBot<App> {
     options: TestValues,
     sender?: TestSender,
   ): Promise<readonly APIApplicationCommandOptionChoice[]>;
+  /**
+   * Runs every task that's waiting, no matter when it's due, and waits until they're done.
+   *
+   * @example
+   * ```ts
+   * await bot.command("remind", { text: "Stretch!" });
+   * await bot.runTasks();
+   * expect(bot.messages[0]!.content).toBe("Stretch!");
+   * ```
+   */
+  runTasks(): Promise<void>;
   /** Stops the bot, and cleans up its modules and views. */
   stop(): Promise<void>;
 }
@@ -235,6 +246,7 @@ interface Runtime<App> {
   readonly app: App;
   /** Sends an interaction to the app, and waits until it's done. */
   deliver(interaction: string, token: string): Promise<void>;
+  runTasks(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -244,7 +256,7 @@ export function createTestBot<
 >(
   server: TestServer,
   discord: TestDiscord,
-  { app, deliver, stop }: Runtime<App>,
+  { app, deliver, runTasks, stop }: Runtime<App>,
 ): TestBot<App> & { readonly messages: readonly TestReply[] } {
   /** What a message says if there is none, because the bot opened a modal. */
   const blank: PostedMessage = { data: server.message({}), files: new Map() };
@@ -351,6 +363,7 @@ export function createTestBot<
 
   return {
     app,
+    runTasks,
     stop,
     get messages() {
       return discord.sent.map((message) => read(server.audience(message.data), message));

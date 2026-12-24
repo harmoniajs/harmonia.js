@@ -1,0 +1,130 @@
+---
+title: Scheduled tasks
+description: Do something later, even if the bot restarts before that.
+---
+
+A task is like a button that the clock clicks. Define what it does, then schedule it from a command or anywhere else:
+
+```ts title="modules/reminders.ts"
+import { command, defineModule, option, task } from "harmonia.js";
+import { z } from "zod";
+
+const remind = task({
+  id: "remind",
+  state: z.object({ user: z.string(), text: z.string() }),
+  run: ({ client, state }) => client.users.send(state.user, state.text),
+});
+
+const reminder = command({
+  name: "remind",
+  description: "Get a reminder in an hour",
+  options: { text: option.string("What to remind you of") },
+  async run({ interaction, options }) {
+    const state = { user: interaction.user.id, text: options.text };
+    await remind.schedule({ in: "1h", state });
+    return "I'll remind you in an hour.";
+  },
+});
+
+export default defineModule({ commands: [reminder], tasks: [remind] });
+```
+
+`run` gets the Discord.js `client`, a [`log`](./application.mdx#logging) and the `state`, which works like a [button's](<../(components)/component-state.mdx>).
+
+Tasks are saved in your [store](../stores/index.mdx), so pick one that survives a restart. If the bot is off when a task is due, it runs as soon as the bot is back.
+
+## Pick a time
+
+`in` takes `"30s"`, `"10m"`, `"2h"`, `"7d"` or a number of milliseconds. For an exact time, use `at`:
+
+```ts
+await remind.schedule({ at: new Date("2027-01-01"), state });
+```
+
+## Cancel it
+
+`schedule()` returns an ID that you can cancel with, such as from a button:
+
+```ts
+const undo = button({
+  id: "cancel-reminder",
+  state: z.object({ reminder: z.string() }),
+  update: true,
+  async run({ state }) {
+    const cancelled = await remind.cancel(state.reminder);
+    const content = cancelled ? "Cancelled." : "I already sent it.";
+    return { content, components: [] };
+  },
+});
+
+const reminder = await remind.schedule({ in: "1h", state });
+await make(undo, { label: "Cancel", state: { reminder } });
+```
+
+## Repeat it
+
+A task can schedule itself again:
+
+```ts
+const dailyQuestion = task({
+  id: "daily-question",
+  state: z.object({ channel: z.string() }),
+  async run({ client, state }) {
+    await dailyQuestion.schedule({ in: "1d", state });
+    const channel = await client.channels.fetch(state.channel);
+    if (channel?.isSendable()) await channel.send(pickQuestion());
+  },
+});
+```
+
+Schedule it before anything that can fail, or one error ends it for good. And start it from a command, because if you do it when the bot starts, every restart adds another one.
+
+## Errors
+
+If `run` throws, the error is [logged](./application.mdx#logging) and the task doesn't run again. If it has to work eventually, catch the error and schedule it again.
+
+If you rename a task or change its schema, the ones that are already waiting might not fit anymore. That's logged too, and they're kept for a week, so they still run if you undo the change.
+
+## Over HTTP
+
+Import `task` from `harmonia.js/http`. Handlers and tasks get `schedule()` and `cancel()`, and `env` instead of the client:
+
+```ts
+import { command, task } from "harmonia.js/http";
+
+const remind = task({
+  id: "remind",
+  state: z.object({ channel: z.string() }),
+  run: ({ env, state }) => sendMessage(env, state.channel, "Time to stretch!"),
+});
+
+const stretch = command({
+  name: "stretch",
+  description: "Remind this channel to stretch in an hour",
+  async run({ interaction, schedule }) {
+    const state = { channel: interaction.channel.id };
+    await schedule(remind, { in: "1h", state });
+    return "I'll remind you in an hour.";
+  },
+});
+```
+
+`sendMessage` is your own function here. It calls [Discord's API](https://discord.com/developers/docs/resources/message#create-message) with your bot's token.
+
+On Workers, tasks need [an alarm](../stores/durable-objects.mdx#alarms) that wakes the bot up. On a server that keeps running, set `resident: true` and call `attach()` when it starts:
+
+```ts
+const app = createHandler({
+  publicKey: process.env.DISCORD_PUBLIC_KEY!,
+  state,
+  modules: [reminders],
+  resident: true,
+});
+
+await app.attach();
+Bun.serve({ fetch: (request) => app.fetch(request) });
+```
+
+## Test it
+
+[`testBot()`](./testing.mdx#run-tasks) can run tasks without waiting for them.

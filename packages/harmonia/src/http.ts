@@ -12,18 +12,21 @@ import type { GuardCheck } from "./http-guards.js";
 import type { HandlerContext, HttpEnv } from "./http-handlers.js";
 import type { Messages } from "./http-messages.js";
 import type { HttpResult } from "./http-replies.js";
+import type { AnyHttpTask } from "./http-tasks.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
+import { publicKeyFor } from "./internal/http-config.js";
 import { createHttpIdle } from "./internal/http-idle.js";
 import { createResponder } from "./internal/http-responder.js";
+import { createHttpTasks } from "./internal/http-tasks.js";
 import { createHttpViews } from "./internal/http-views.js";
 import { isIdleKey } from "./internal/idle-pages.js";
 import { createRunning } from "./internal/running.js";
+import { taskId, type RegisteredTask } from "./internal/saved-tasks.js";
 import { serializeCommand } from "./internal/serialize-command.js";
-import { isPrimitive } from "./internal/values.js";
 import { createLoggerFactory, type Log, type LoggerFactory } from "./logger.js";
 import type { StateStore } from "./store.js";
 
@@ -99,6 +102,13 @@ export {
   type HttpReply,
   type HttpResult,
 } from "./http-replies.js";
+export {
+  task,
+  type AnyHttpTask,
+  type HttpTask,
+  type TaskActions,
+  type TaskContext,
+} from "./http-tasks.js";
 export type { CooldownScope, CooldownSettings } from "./cooldown.js";
 export type { Duration } from "./duration.js";
 export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
@@ -112,6 +122,7 @@ export type {
   PagesResponse,
 } from "./page-settings.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
+export type { TaskOptions, TaskTime } from "./task-settings.js";
 
 declare module "./integrations.js" {
   interface Runtimes {
@@ -141,7 +152,7 @@ export type HttpErrorHandler = (
   context: HttpErrorContext,
 ) => HttpResult | void | Promise<HttpResult | void>;
 
-/** Commands, components and views that belong together. */
+/** Commands, components, views and tasks that belong together. */
 export interface HttpModule {
   /** The name in log messages. It doesn't change command names or component IDs. */
   readonly name?: string;
@@ -151,6 +162,8 @@ export interface HttpModule {
   readonly components?: readonly HttpComponent[];
   /** Durable views to register. */
   readonly views?: readonly ViewDefinition[];
+  /** Tasks to register, so that they can be scheduled. */
+  readonly tasks?: readonly AnyHttpTask[];
   /** Checks that run before every command and component in the module, and before their guards. */
   readonly guards?: readonly GuardCheck<HandlerContext>[];
   /** Handles errors that a command's or component's own `onError` doesn't. */
@@ -158,7 +171,7 @@ export interface HttpModule {
 }
 
 /**
- * Groups commands, components and views.
+ * Groups commands, components, views and tasks.
  *
  * @param module - The definitions, plus guards and an error handler that apply to all of them.
  * @returns The module, for the handler's `modules`.
@@ -174,11 +187,11 @@ export function defineModule<const Module extends HttpModule>(module: Module): M
 export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   /** The app's public key from the developer portal, or a function that reads it from `env`. */
   readonly publicKey: string | ((env: HttpEnv) => string);
-  /** Groups of commands, components and views. */
+  /** Groups of commands, components, views and tasks. */
   readonly modules?: readonly HttpModule[];
   /**
-   * Where components, views and cooldowns are saved, or a function that creates the store from
-   * `env`. Required if you use any of them. Durable views need a store with `compareAndSet()`.
+   * Where components, views, cooldowns and tasks are saved, or a function that creates the store
+   * from `env`. Required if you use any of them. Durable views need a store with `compareAndSet()`.
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
@@ -188,15 +201,15 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   readonly token?: string | ((env: HttpEnv) => string);
   /**
    * Keeps views and timers in memory between requests, which live views need. Only use it if one
-   * long-running process gets every request.
+   * long-running process gets every request. To use tasks, call `attach()` when it starts.
    *
    * @defaultValue false
    */
   readonly resident?: boolean;
   /**
-   * Called when a view or a list with `idle` is sent or used. Arrange for `views.wake(env, id)` to
-   * run at `deadline`, in Unix milliseconds. Without this, idle views end on their next click, and
-   * lists from `pages()` don't grey out their buttons.
+   * Called when a task is scheduled, and when a view or a list with `idle` is sent or used. Arrange
+   * for `wake(env, id)` to run at `deadline`, in Unix milliseconds. Without this, tasks can't be
+   * scheduled, idle views end on their next click, and lists don't grey out their buttons.
    */
   readonly schedule?: (id: string, deadline: number, env: HttpEnv) => void | Promise<void>;
   /**
@@ -257,17 +270,25 @@ export interface HttpHandler {
       id: string,
       run: (handle: ViewHandle<Definition>) => void | Promise<void>,
     ): Promise<boolean>;
-    /**
-     * Ends a view or a list if its idle time is up. Call it when `schedule` asked you to.
-     *
-     * @param env - The `env` that `state` and `token` read from.
-     * @param id - The ID that `schedule` received.
-     */
-    wake(env: HttpEnv, id: string): Promise<void>;
   };
   /**
-   * Waits up to 8 seconds for the running handlers, then closes the views that a `resident` handler
-   * keeps in memory. Workers don't need it.
+   * Runs a task, or ends a view or a list if its idle time is up. Call it when `schedule` asked you
+   * to.
+   *
+   * @param env - The `env` that handlers receive.
+   * @param id - The ID that `schedule` received.
+   */
+  wake(env: HttpEnv, id: string): Promise<void>;
+  /**
+   * Starts running tasks if the handler is `resident` and has no `schedule`, and first the ones it
+   * missed while it was off. Workers don't need it.
+   *
+   * @param env - The `env` that tasks receive.
+   */
+  attach(env?: HttpEnv): Promise<void>;
+  /**
+   * Stops running tasks and waits up to 8 seconds for the running handlers. Then it closes the views
+   * that a `resident` handler keeps in memory. Workers don't need it.
    */
   detach(): Promise<void>;
 }
@@ -277,6 +298,7 @@ function register(config: HttpConfig): HttpApp {
   const commands: HttpApp["commands"] = new CommandRegistry();
   const components = new Map<string, RegisteredComponent>();
   const views = new Map<string, ViewDefinition>();
+  const tasks = new Map<string, RegisteredTask>();
   for (const module of [undefined, ...modules]) {
     const source = module ?? config;
     const registration = { module, guards: [...appGuards, ...(module?.guards ?? [])] };
@@ -289,12 +311,24 @@ function register(config: HttpConfig): HttpApp {
       if (views.has(view.id)) throw new Error(`Duplicate view: ${view.id}`);
       views.set(view.id, view);
     }
+    for (const definition of source.tasks ?? []) {
+      if (tasks.has(definition.id)) throw new Error(`Duplicate task: ${definition.id}`);
+      tasks.set(definition.id, { definition, module });
+    }
   }
   const limited = [config, ...modules].some((source) => source.commands?.some(hasCooldown));
-  if (!config.state && (components.size || views.size || limited || config.resident))
-    throw new Error("Set `state` in createHandler to use components, views and cooldowns");
+  if (!config.state && (components.size || views.size || tasks.size || limited || config.resident))
+    throw new Error("Set `state` in createHandler to use components, views, cooldowns and tasks");
   const logger = createLoggerFactory(config.logger);
-  return { config, commands, components, views, idle: createHttpIdle(config), logger };
+  return {
+    config,
+    commands,
+    components,
+    views,
+    idle: createHttpIdle(config),
+    tasks: createHttpTasks(config, tasks, logger),
+    logger,
+  };
 }
 
 /** Whether a command or one of its subcommands has a cooldown. */
@@ -310,7 +344,7 @@ function hasCooldown(command: HttpCommand): boolean {
  *
  * @param config - The public key, and the commands, components and views to serve.
  * @returns A handler to export from a Worker, or to call from any Fetch server.
- * @throws Error if there are components, views or cooldowns but no `state`.
+ * @throws Error if there are components, views, cooldowns or tasks but no `state`.
  *
  * @example
  * ```ts
@@ -330,10 +364,7 @@ export function createHandler(config: HttpConfig): HttpHandler {
     async fetch(request, env = {} as HttpEnv, ctx) {
       if (request.method !== "POST")
         return new Response(null, { status: 405, headers: { Allow: "POST" } });
-      const key = isPrimitive(config.publicKey, "string")
-        ? config.publicKey
-        : config.publicKey(env);
-      const body = await verifyRequest(request, key);
+      const body = await verifyRequest(request, publicKeyFor(config, env));
       if (!body) return new Response(null, { status: 401 });
 
       const interaction = parseInteraction(body);
@@ -347,11 +378,15 @@ export function createHandler(config: HttpConfig): HttpHandler {
       return responder.response;
     },
     commandData: () => app.commands.serialize((command) => serializeCommand(command, config)),
-    views: {
-      with: views.with,
-      wake: (env, id) => (isIdleKey(id) ? app.idle : views).wake(env, id),
+    views: { with: views.with },
+    async wake(env, id) {
+      const task = taskId(id);
+      if (task) await app.tasks.wake(env, task);
+      else await (isIdleKey(id) ? app.idle : views).wake(env, id);
     },
+    attach: (env = {} as HttpEnv) => app.tasks.attach(env, running),
     async detach() {
+      app.tasks.detach();
       const wait = await running.finish();
       app.idle.stop();
       await wait(views.detach());

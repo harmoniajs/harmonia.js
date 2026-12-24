@@ -1,3 +1,3 @@
 import { DurableObject } from "cloudflare:workers";
 
-export class ViewTimer extends DurableObject {}
+export class Timer extends DurableObject {}
