@@ -4,6 +4,7 @@ import {
   type APIModalInteractionResponseCallbackData,
 } from "discord-api-types/v10";
 import type { ButtonMakeOptions, ComponentLifetime } from "../component-settings.js";
+import { milliseconds, type Duration } from "../duration.js";
 import {
   pagesMarker,
   type JumpForm,
@@ -17,12 +18,14 @@ import type { StandardSchemaV1 } from "../schema.js";
 import type { StateStore } from "../store.js";
 import { buttonPayload } from "./component-payloads.js";
 import { createComponent, lifetimeOf, storeKey } from "./component-state.js";
+import { idlePage, longestIdle, type IdlePage } from "./idle-pages.js";
 import { isPrimitive } from "./values.js";
 
 /** The settings of `pages()`, once their types no longer matter. */
 interface Config {
   readonly id: string;
   readonly lifetime?: ComponentLifetime;
+  readonly idle?: Duration;
   readonly size?: number;
   readonly state?: StandardSchemaV1;
   load?(context: object): LoadedPage<unknown> | Promise<LoadedPage<unknown>>;
@@ -74,6 +77,8 @@ interface Destination {
   createContext(shared: boolean): object;
   /** Tells Discord that an edit is coming. */
   defer(): void | Promise<void>;
+  /** Greys out a page's buttons at its deadline, unless someone turns the page first. */
+  watch(page: IdlePage): void | Promise<void>;
 }
 
 /** The parts of a click or a submitted form that `pages()` needs, as Discord sends them. */
@@ -94,9 +99,11 @@ const list: StandardSchemaV1 = {
 
 /** Creates the definition for either runtime, which types it. */
 export function definePages(config: Config): any {
-  const { id, size = 10, state, load } = config;
+  const { id, size = 10, state, load, idle } = config;
   if (!Number.isSafeInteger(size) || size < 1)
     throw new RangeError(`${id} needs a whole number of items per page, not ${size}`);
+  if (idle !== undefined && milliseconds(idle) > longestIdle)
+    throw new RangeError(`${id} can be idle for up to 15 minutes, not ${idle}`);
 
   const respond = (show: Request["show"]): Request => ({ [pagesMarker]: true, definition, show });
 
@@ -151,7 +158,7 @@ export function readPageId(customId: string) {
 /** Creates the message for the pages that a handler returned, or the form to jump to one. */
 export async function showPages(
   response: PagesResponse,
-  { components, store, userId, form, createContext, defer }: Destination,
+  { components, store, userId, form, createContext, defer, watch }: Destination,
 ): Promise<any> {
   const { definition, show } = response as Request;
   if (components.get(definition.id)?.definition !== definition)
@@ -162,14 +169,21 @@ export async function showPages(
   if ("token" in show) {
     // Loading can take longer than the three seconds that Discord waits.
     if (definition.load) await defer();
-    const message = await createPage(definition, show, store, context);
     // An edit keeps what it doesn't mention, but nothing of the last page should stay.
-    return { content: null, embeds: [], ...message };
+    return { content: null, embeds: [], ...(await create(show)) };
   }
   const { input, shared } = show;
   const owner = { shared, ownerId: shared ? undefined : userId };
   const { token, state } = await createComponent(store, definition, input, owner);
-  return createPage(definition, { token, page: 1, shared, state }, store, context);
+  return create({ token, page: 1, shared, state });
+
+  async function create(page: Page) {
+    const message = await createPage(definition, page, store, context);
+    const { idle } = definition;
+    const unused = idle && idlePage(page.token, milliseconds(idle), message.components);
+    if (unused) await watch(unused);
+    return message;
+  }
 }
 
 function createForm(

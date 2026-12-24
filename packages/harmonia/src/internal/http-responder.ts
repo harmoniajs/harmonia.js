@@ -109,6 +109,7 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   }
 
   return {
+    webhook,
     response,
     respond,
     defer,

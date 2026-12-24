@@ -46,8 +46,9 @@ import type { CommandRegistry } from "./command-registry.js";
 import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { readerFor } from "./gateway-components.js";
-import { defer, finish, privately, reply, type ReplyPolicy } from "./gateway-responder.js";
+import { defer, endPage, finish, privately, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
+import type { IdleTimers } from "./idle-pages.js";
 import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
 import { isObject, toError } from "./values.js";
@@ -66,6 +67,7 @@ export interface GatewayApp {
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly views: GatewayViews;
+  readonly timers: IdleTimers;
   readonly state: StateStore;
   readonly logger: LoggerFactory;
   readonly guards?: readonly AnyGuard[];
@@ -283,6 +285,10 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
         return { interaction, log, make };
       },
       defer: () => defer(interaction, { update: true }),
+      watch(page) {
+        const report = (error: unknown) => log.error({ error }, "failed to grey out buttons");
+        app.timers.start(page, () => void endPage(interaction, page).catch(report));
+      },
     });
   }
 

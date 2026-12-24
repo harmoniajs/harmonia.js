@@ -124,9 +124,9 @@ await deployCommands({
 
 The key and the store aren't used for this. If your handler sets `install`, `contexts` or `commands`, add them here too.
 
-## Expire idle views
+## Idle views and lists
 
-A [durable view](../ui/durable.mdx) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
+A [durable view](../ui/durable.mdx) or a [list](<../(components)/pagination.mdx#grey-out-unused-buttons>) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
 
 ```ts title="src/timer.ts"
 import { DurableObject } from "cloudflare:workers";
@@ -141,13 +141,13 @@ export class ViewTimer extends DurableObject<Env> {
   async alarm() {
     const id = await this.ctx.storage.get<string>("id");
     if (id) await app.views.wake(this.env, id);
-    // Someone may have just used the view. Then it has a new alarm.
+    // Someone may have just clicked. Then there's a new alarm.
     if (!(await this.ctx.storage.getAlarm())) await this.ctx.storage.deleteAll();
   }
 }
 ```
 
-The timer needs to import the handler, so move that to its own file. `token` lets Harmonia edit the message when nobody clicked anything:
+The timer needs to import the handler, so move that to its own file. `token` lets Harmonia edit a view's message when nobody clicked anything. Lists don't need it:
 
 ```ts title="src/app.ts"
 import { exports } from "cloudflare:workers";
@@ -172,4 +172,4 @@ export { default } from "./app";
 
 Add `ViewTimer` to `exports` in your configuration, next to `State`. Set `DISCORD_TOKEN` as a secret.
 
-Without the alarm, an idle view ends the next time someone clicks it.
+Without the alarm, an idle view ends the next time someone clicks it, and a list keeps its buttons on.
