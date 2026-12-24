@@ -79,7 +79,8 @@ export interface SlashLeafConfig<
   /** Suggests up to 25 choices while the user types, by option key. Guards don't run first. */
   autocomplete?: AutocompleteHandlers<Options>;
   /**
-   * Acknowledges the command before guards and `run`, for work that takes over three seconds.
+   * Acknowledges the command after guards pass and before `run`, for work that takes over three
+   * seconds.
    *
    * @defaultValue false
    */
@@ -250,7 +251,8 @@ interface ContextCommandConfig<
   /** Checks that run in order before `run`, after the module's guards. */
   guards?: Guards;
   /**
-   * Acknowledges the command before guards and `run`, for work that takes over three seconds.
+   * Acknowledges the command after guards pass and before `run`, for work that takes over three
+   * seconds.
    *
    * @defaultValue false
    */

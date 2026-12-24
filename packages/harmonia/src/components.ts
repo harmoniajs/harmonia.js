@@ -176,7 +176,8 @@ interface CommonComponentConfig<
    */
   lifetime?: ComponentLifetime;
   /**
-   * Acknowledges the interaction before guards and `run`, for work that takes over three seconds.
+   * Acknowledges the interaction after guards pass and before `run`, for work that takes over three
+   * seconds.
    *
    * @defaultValue false
    */

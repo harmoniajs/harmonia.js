@@ -165,7 +165,7 @@ const transcribe = messageCommand({
 });
 ```
 
-Guards run before the command is deferred, so a denial can be private even if the reply is public. That also means they have to finish within the three seconds.
+A guard can't [defer by itself](../guards#slow-guards) here, so slow work has to go in `run`.
 
 Use `.and()` for a check that needs a value from the one before it:
 
@@ -217,6 +217,5 @@ declare module "harmonia.js/http" {
 |                            | Gateway                             | HTTP                                           |
 | -------------------------- | ----------------------------------- | ---------------------------------------------- |
 | Handlers get               | Discord.js objects                  | Discord's payloads, and `env`                  |
-| `defer`                    | Before guards                       | After guards                                   |
 | Sharing a button           | `definition.make({ shared: true })` | `make(definition, { shared: true })`           |
 | [Solid views](../ui/solid) | Live or durable                     | [Durable](../ui/durable#on-workers) on Workers |
