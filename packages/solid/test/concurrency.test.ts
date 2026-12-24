@@ -138,7 +138,7 @@ test("a click on a control with an ID is refused once the control is disabled", 
     draft.closed = true;
   });
   await late.dispatch();
-  expect(late.replies).toEqual(["This message changed. Try again."]);
+  expect(late.replies).toEqual(["changed"]);
   expect(handle.state.votes).toEqual({});
 });
 
@@ -150,7 +150,7 @@ test("each request restores the view and only one of two simultaneous clicks win
   const first = bot.click();
   const second = bot.click();
   await Promise.all([first.dispatch(bot.peer()), second.dispatch(bot.peer())]);
-  expect([...first.replies, ...second.replies]).toEqual(["This message changed. Try again."]);
+  expect([...first.replies, ...second.replies]).toEqual(["changed"]);
   expect(bot.json()).toContain("**Counter:** 1 / 2");
   expect(bot.errors).toEqual([]);
 
@@ -192,7 +192,7 @@ test("an ended view can't be brought back by a late click", async () => {
   await peer.get(definition, handle.id);
   await handle.end();
   await late.dispatch(peer);
-  expect(late.replies).toEqual(["This interaction is no longer available."]);
+  expect(late.replies).toEqual(["expired"]);
   expect(bot.json()).toContain('"disabled":true');
 });
 

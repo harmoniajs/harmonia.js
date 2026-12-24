@@ -178,7 +178,7 @@ test("a click that's still waiting when the bot stops isn't an error", async () 
   const detaching = bot.restart();
   working.resolve();
   await Promise.all([running, waited, detaching]);
-  expect(waiting.replies).toEqual(["This message changed. Try again."]);
+  expect(waiting.replies).toEqual(["changed"]);
   expect(bot.errors).toEqual([]);
 });
 

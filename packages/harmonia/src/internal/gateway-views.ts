@@ -14,12 +14,14 @@ import {
   type ViewHandle,
   type ViewMessage,
   type ViewMount,
+  type ViewRefusal,
   type ViewResponse,
   type ViewTarget,
 } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
+import type { ResponseValue, WrappedResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
-import type { ReplyPolicy } from "./gateway-responder.js";
+import { privately, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { toError } from "./values.js";
 
 export type GatewayViews = ReturnType<typeof createGatewayViews>;
@@ -101,7 +103,7 @@ export function gatewayMount(interaction: RepliableInteraction, policy: ReplyPol
       !!source?.message.flags.has(MessageFlags.Ephemeral),
     send(message) {
       if (interaction.replied) throw new Error("Interaction already replied");
-      return source ? update(source, message) : reply(interaction, message, !!policy.ephemeral);
+      return source ? update(source, message) : send(interaction, message, !!policy.ephemeral);
     },
     async edit(message) {
       await interaction.editReply(message);
@@ -119,7 +121,7 @@ async function update(
   return { channelId: interaction.channelId, messageId: interaction.message.id };
 }
 
-async function reply(
+async function send(
   interaction: RepliableInteraction,
   message: ViewMessage,
   ephemeral: boolean,
@@ -139,8 +141,15 @@ async function reply(
   return { channelId, messageId: id };
 }
 
-/** Defers the update if loading the view or an earlier click takes too long. */
-export function gatewayClick(interaction: MessageComponentInteraction): ViewClick {
+/**
+ * Defers the update if loading the view or an earlier click takes too long.
+ *
+ * @param refusal - Creates what the user sees if they can't use the view.
+ */
+export function gatewayClick(
+  interaction: Extract<RepliableInteraction, MessageComponentInteraction>,
+  refusal: (reason: ViewRefusal) => Promise<ResponseValue | WrappedResponse>,
+): ViewClick {
   let deferral: Promise<Error | void> | undefined;
   const timer = setTimeout(
     () => {
@@ -157,6 +166,10 @@ export function gatewayClick(interaction: MessageComponentInteraction): ViewClic
     if (error) throw error;
     return interaction.deferred || interaction.replied;
   }
+  async function tell(message: ResponseValue | WrappedResponse) {
+    await acknowledged();
+    await reply(interaction, message, privately);
+  }
   return {
     interaction,
     customId: interaction.customId,
@@ -169,11 +182,8 @@ export function gatewayClick(interaction: MessageComponentInteraction): ViewClic
       if (await acknowledged()) await interaction.editReply(message);
       else await interaction.update(message);
     },
-    async tell(content) {
-      const message = { content, flags: MessageFlags.Ephemeral } as const;
-      if (await acknowledged()) await interaction.followUp(message);
-      else await interaction.reply(message);
-    },
+    refuse: async (reason) => tell(await refusal(reason)),
+    tell,
   };
 }
 

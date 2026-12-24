@@ -13,6 +13,8 @@ const message: ViewMessage = {
   allowedMentions: { parse: [] },
 };
 
+const refusal = async (reason: string) => `It ${reason}`;
+
 interface Call {
   method: string;
   payload?: InteractionReplyOptions;
@@ -63,7 +65,7 @@ test("a private view can't answer a public deferral", async () => {
 
 test("a quick click updates the message directly", async () => {
   const { calls, interaction } = button();
-  const click = gatewayClick(interaction);
+  const click = gatewayClick(interaction, refusal);
   await click.update(message);
   expect(click).toMatchObject({ customId: "test:1", userId: "user", values: [] });
   expect(calls.map(({ method }) => method)).toEqual(["update"]);
@@ -71,10 +73,10 @@ test("a quick click updates the message directly", async () => {
 
 test("a slow click is deferred before Discord gives up, then edited", async () => {
   const { calls, interaction } = button(2500);
-  const click = gatewayClick(interaction);
+  const click = gatewayClick(interaction, refusal);
   await Bun.sleep(10);
   await click.update(message);
-  await click.tell("Private");
+  await click.refuse("changed");
   expect(calls.map(({ method }) => method)).toEqual(["deferUpdate", "editReply", "followUp"]);
-  expect(calls[2]?.payload).toEqual({ content: "Private", flags: 64 });
+  expect(calls[2]?.payload).toMatchObject({ content: "It changed", flags: 64 });
 });

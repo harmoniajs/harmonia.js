@@ -13,6 +13,7 @@ import {
   type SchemaOutput,
   type StandardSchemaV1,
 } from "../schema.js";
+import type { ViewRefusal } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
 import { isObject, isPrimitive, toError } from "./values.js";
@@ -43,13 +44,20 @@ interface ComponentInstance extends ComponentOwnership {
   state?: JsonValue;
 }
 
-/** Why a user can't use a component, as they'll read it. */
+/** Why a user can't use a component. */
 export interface Refusal {
-  readonly refusal: string;
+  readonly refusal: ViewRefusal;
 }
 
-export const gone: Refusal = { refusal: "This interaction is no longer available." };
-const notYours: Refusal = { refusal: "This interaction belongs to someone else." };
+export const expired: Refusal = { refusal: "expired" };
+const owned: Refusal = { refusal: "owned" };
+
+/** What the user reads, unless the app has its own `messages`. */
+export const refusals: Readonly<Record<ViewRefusal, string>> = {
+  expired: "This interaction is no longer available.",
+  owned: "This interaction belongs to someone else.",
+  changed: "This message changed. Try again.",
+};
 
 export function componentKey(customId: string) {
   const token = /^h:([a-f0-9]{32})$/.exec(customId)?.[1];
@@ -62,13 +70,13 @@ export async function loadComponent<Entry extends Registered>(
   { components, store, logger, interactionId, userId }: LoadOptions<Entry>,
 ) {
   const saved = await store.get(key);
-  if (!saved) return gone;
+  if (!saved) return expired;
   let entry: Entry | undefined;
   try {
     const instance = parseInstance(saved);
     entry = components.get(instance.definitionId);
-    if (!entry) return gone;
-    if (!instance.shared && instance.ownerId !== userId) return notYours;
+    if (!entry) return expired;
+    if (!instance.shared && instance.ownerId !== userId) return owned;
     const { definition } = entry;
     return {
       ...entry,
@@ -81,7 +89,7 @@ export async function loadComponent<Entry extends Registered>(
     const handler = entry?.definition.id;
     const log = logger(entry?.module?.name ?? handler ?? "harmonia");
     log.error({ error: toError(cause), handler, interactionId }, "saved state doesn't fit");
-    return gone;
+    return expired;
   }
 }
 

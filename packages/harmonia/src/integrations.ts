@@ -161,6 +161,9 @@ export interface ViewMount {
   edit(message: ViewMessage): Promise<void>;
 }
 
+/** Why someone can't use a view: it ended, it's someone else's, or it changed as they clicked. */
+export type ViewRefusal = "expired" | "owned" | "changed";
+
 /** A click on one of a view's controls. */
 export interface ViewClick extends ViewTarget {
   /** The Discord.js interaction, or Discord's payload over HTTP. */
@@ -182,6 +185,8 @@ export interface ViewClick extends ViewTarget {
    * where `update()` resolves sooner and can arrive after a later one.
    */
   edit?(message: ViewMessage): Promise<void>;
+  /** Tells the user why their click didn't count, with the app's own `messages` if it has them. */
+  refuse(reason: ViewRefusal): Promise<void>;
   /** Replies privately to the user who clicked. */
   tell(content: string): Promise<void>;
 }

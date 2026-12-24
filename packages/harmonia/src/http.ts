@@ -79,7 +79,14 @@ export {
   type HttpGuard,
 } from "./http-guards.js";
 export type { HandlerContext, HttpEnv, HttpOwner, Register } from "./http-handlers.js";
-export type { Cooldown, CooldownContext, CooldownReply, Messages } from "./http-messages.js";
+export type {
+  Cooldown,
+  CooldownContext,
+  CooldownReply,
+  Messages,
+  RefusalContext,
+  RefusalReply,
+} from "./http-messages.js";
 export {
   ephemeral,
   type EphemeralReply,

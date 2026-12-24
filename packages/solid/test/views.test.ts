@@ -73,7 +73,7 @@ test("checks ownership, channel and message before invoking a control", async ()
   const stranger = bot.click();
   stranger.event.userId = "stranger";
   await stranger.dispatch();
-  expect(stranger.replies[0]).toContain("belongs to someone else");
+  expect(stranger.replies).toEqual(["owned"]);
   const wrongChannel = bot.click();
   wrongChannel.event.channelId = "other";
   await wrongChannel.dispatch();
@@ -92,7 +92,7 @@ test("serializes clicks and keeps memos, conditional controls and state in sync"
   first.event.userId = "another";
   const second = bot.click();
   await Promise.all([first.dispatch(), second.dispatch()]);
-  expect(second.replies[0]).toContain("Try again");
+  expect(second.replies).toEqual(["changed"]);
   expect(handle.state.count).toBe(1);
   expect(bot.json()).toContain("**Counter:** 1 / 2");
   await handle.setState((draft) => {
@@ -174,7 +174,7 @@ test("a click repairs a message whose edit failed, even after a restart", async 
   bot.failure.edit = false;
   const repair = bot.click();
   await repair.dispatch();
-  expect(repair.replies[0]).toContain("Try again");
+  expect(repair.replies).toEqual(["changed"]);
   expect(bot.json()).toContain("**Counter:** 5 / 10");
   await bot.click().dispatch();
   expect(bot.json()).toContain("**Counter:** 6 / 12");
@@ -190,7 +190,7 @@ test("retries a failed live edit without running its handler twice", async () =>
   const retry = bot.click();
   await retry.dispatch();
   expect(bot.json()).toContain("Wait 1");
-  expect(retry.replies[0]).toContain("Try again");
+  expect(retry.replies).toEqual(["changed"]);
   await bot.click().dispatch();
   expect(bot.json()).toContain("Wait 2");
 });
@@ -272,7 +272,7 @@ test("a handler can end its own view with the latest state", async () => {
   expect(cleaned).toBe(1);
   expect(await bot.store.get(storeKey(handle.id))).toBeNull();
   await late.dispatch();
-  expect(late.replies[0]).toContain("no longer available");
+  expect(late.replies).toEqual(["expired"]);
 });
 
 test("rolls state back if storage fails before delivery", async () => {
@@ -321,7 +321,7 @@ test("changed layouts refresh the message before accepting new actions", async (
   await bot.restart([changed]);
   await click.dispatch();
   expect(bot.json()).toContain("Controls removed");
-  expect(click.replies[0]).toContain("Try again");
+  expect(click.replies).toEqual(["changed"]);
 });
 
 test("text that depends on more than state doesn't invalidate a restored view", async () => {
