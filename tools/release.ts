@@ -345,6 +345,8 @@ async function publish(releases: Release[]) {
     writeFileSync(notes, releaseNotes(release));
     const create = ["release", "create", tag, "--target", sha, "--title", tag];
     if (distTag(version) !== "latest") create.push("--prerelease");
+    // Otherwise GitHub picks whichever was created last.
+    else create.push(`--latest=${release.workspace === "harmonia"}`);
     run("gh", ...create, "--notes-file", notes, archive);
   }
 }
