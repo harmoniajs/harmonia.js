@@ -264,7 +264,7 @@ test("passes every guard's extension to run", async () => {
       messageCommand({
         name: "Transcribe",
         guards: [audio, ({ target }) => allow({ attachments: target.attachments.length })],
-        run: ({ file, attachments }) => `${file.content_type} of ${attachments}`,
+        run: ({ guards }) => `${guards.file.content_type} of ${guards.attachments}`,
       }),
     ],
   });
@@ -277,8 +277,8 @@ test("runs chained guards in order and merges their values", async () => {
     const file = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
     return file ? allow({ file }) : deny("Pick a voice message.");
   });
-  const smallAudio = audio.and(({ file }) =>
-    file.size < 10 ? allow({ small: true }) : deny(ephemeral("Too large.")),
+  const smallAudio = audio.and(({ guards }) =>
+    guards.file.size < 10 ? allow({ small: true }) : deny(ephemeral("Too large.")),
   );
   const app = createHandler({
     publicKey,
@@ -286,7 +286,7 @@ test("runs chained guards in order and merges their values", async () => {
       messageCommand({
         name: "Transcribe",
         guards: [smallAudio],
-        run: ({ file, small }) => `${file.filename} ${small}`,
+        run: ({ guards }) => `${guards.file.filename} ${guards.small}`,
       }),
     ],
   });
@@ -397,9 +397,9 @@ test("types guard extensions, targets and the registered env", () => {
   messageCommand({
     name: "Typed",
     guards: [audio, ({ target }) => allow({ pinned: target.pinned })],
-    run({ env, file, pinned, target }) {
-      const url: string = file.url;
-      const flag: boolean = pinned;
+    run({ env, guards, target }) {
+      const url: string = guards.file.url;
+      const flag: boolean = guards.pinned;
       // @ts-expect-error a message target has no username
       const username: string = target.username;
       // @ts-expect-error only registered env fields exist
@@ -411,7 +411,7 @@ test("types guard extensions, targets and the registered env", () => {
     name: "Untyped",
     guards: [audio],
     // @ts-expect-error no guard adds `missing`
-    run: ({ missing }) => String(missing),
+    run: ({ guards }) => String(guards.missing),
   });
   messageCommand({
     name: "Mismatch",
@@ -419,22 +419,22 @@ test("types guard extensions, targets and the registered env", () => {
     guards: [fromUser],
     run: () => "",
   });
-  userCommand({ name: "Matches", guards: [fromUser], run: ({ name }) => name });
+  userCommand({ name: "Matches", guards: [fromUser], run: ({ guards }) => guards.name });
   messageCommand({
     name: "Any kind",
     guards: [fromInteraction],
-    run: ({ interactionId }) => interactionId,
+    run: ({ guards }) => guards.interactionId,
   });
   // @ts-expect-error a guard for any command has no target
   guard(({ target }: MessageContext) => allow({ id: target.id }));
-  const chained = audio.and(({ file, target }) =>
-    allow({ label: `${file.filename}:${target.id}` }),
+  const chained = audio.and(({ guards, target }) =>
+    allow({ label: `${guards.file.filename}:${target.id}` }),
   );
   messageCommand({
     name: "Chained",
     guards: [chained],
-    run: ({ file, label }) => `${file.url} ${label}`,
+    run: ({ guards }) => `${guards.file.url} ${guards.label}`,
   });
-  // @ts-expect-error a chained check only sees fields added before it
-  audio.and(({ later }) => allow({ later }));
+  // @ts-expect-error a chained check only sees values added before it
+  audio.and(({ guards }) => allow({ later: guards.later }));
 });

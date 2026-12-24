@@ -34,7 +34,7 @@ const transcribe = messageCommand({
   defer: true,
   ephemeral: true,
   guards: [audioAttachment],
-  async run({ env, audio }) {
+  async run({ env, guards: { audio } }) {
     const text = await env.transcribe(audio.url);
     return ui.message(
       ui.container("### Transcription", ui.divider(), text),
@@ -62,7 +62,7 @@ const form = modal({
 const rename = button({
   id: "rename",
   guards: [({ interaction }) => allow({ sentAt: interaction.message.timestamp })],
-  run: ({ open, sentAt }) => (sentAt ? open(form) : undefined),
+  run: ({ open, guards }) => (guards.sentAt ? open(form) : undefined),
 });
 
 const settings = command({

@@ -82,19 +82,17 @@ for (const level of ["app", "module"] as const) {
 
 test.each(everyWay)("run only gets values from the handler's own guards (%s)", async (way) => {
   const adds = (values: object) => guard(() => allow(values));
-  let names: string[] = [];
+  let values: unknown;
   const { refund } = await refundBot(
     way,
-    { guards: [adds({ order: "A-1" })], run: (context) => void (names = Object.keys(context)) },
+    { guards: [adds({ order: "A-1" })], run: ({ guards }) => void (values = guards) },
     { guards: [adds({ server: "Shop" })] },
     { guards: [adds({ plan: "free" })] },
   );
 
   await refund();
 
-  expect(names).toContain("order");
-  expect(names).not.toContain("server");
-  expect(names).not.toContain("plan");
+  expect(values).toEqual({ order: "A-1" });
 });
 
 test.each(everyWay)("defer: true acknowledges before any guard runs (%s)", async (way) => {
@@ -114,13 +112,13 @@ test.each(everyWay)("defer: true acknowledges before any guard runs (%s)", async
 });
 
 test.each(everyWay)("values from .and() and from several guards reach run (%s)", async (way) => {
-  const order = guard(() => allow({ order: "A-1" })).and(({ order, allow }) =>
-    allow({ total: `${order} costs $5` }),
+  const order = guard(() => allow({ order: "A-1" })).and(({ guards, allow }) =>
+    allow({ total: `${guards.order} costs $5` }),
   );
   const currency = guard(() => allow({ currency: "USD" }));
   const { refund } = await refundBot(way, {
     guards: [order, currency],
-    run: ({ order, total, currency }) => `${order}, ${total}, ${currency}`,
+    run: ({ guards }) => `${guards.order}, ${guards.total}, ${guards.currency}`,
   });
 
   expect(await refund()).toMatchObject([replied("A-1, A-1 costs $5, USD")]);
@@ -132,13 +130,15 @@ test.each(everyWay)("a guard listed many times runs once per interaction (%s)", 
     checks++;
     return allow({ server: "Shop" });
   });
-  const isStaff = inServer.and(({ server, allow }) => allow({ role: `${server} staff` }));
-  const isPremium = inServer.and(({ server, allow }) => allow({ plan: `${server} premium` }));
+  const isStaff = inServer.and(({ guards, allow }) => allow({ role: `${guards.server} staff` }));
+  const isPremium = inServer.and(({ guards, allow }) =>
+    allow({ plan: `${guards.server} premium` }),
+  );
   const { refund } = await refundBot(
     way,
     {
       guards: [isStaff, isPremium],
-      run: ({ server, role, plan }) => `${server}, ${role}, ${plan}`,
+      run: ({ guards }) => `${guards.server}, ${guards.role}, ${guards.plan}`,
     },
     { guards: [isStaff] },
     { guards: [inServer] },
@@ -149,6 +149,25 @@ test.each(everyWay)("a guard listed many times runs once per interaction (%s)", 
 
   await refund();
   expect(checks).toBe(2);
+});
+
+test.each(everyWay)("a guard's value can't replace what the handler has (%s)", async (way) => {
+  const { refund } = await refundBot(way, {
+    guards: [guard(() => allow({ interaction: "Mine" }))],
+    run: ({ interaction, guards }) => `${guards.interaction}, not ${interaction.user.id}`,
+  });
+
+  expect(await refund()).toMatchObject([replied("Mine, not 2")]);
+});
+
+test.each(everyWay)("two guards can't add the same name (%s)", async (way) => {
+  const { refund } = await refundBot(way, {
+    guards: [guard(() => allow({ order: "A-1" })), guard(() => allow({ order: "B-2" }))],
+    run: () => "unreachable",
+    onError: ({ error }) => error.message,
+  });
+
+  expect(await refund()).toMatchObject([replied("Another guard already added `order`")]);
 });
 
 test("either side of .and() can deny, and the first denial wins", async () => {

@@ -12,7 +12,7 @@ import type {
 import type { BoundMake, BoundOpen } from "./components.js";
 import type { CommandAvailability } from "./internal/command-registry.js";
 import { serializeSlash } from "./internal/serialize-command.js";
-import type { AnyGuard, GuardExtensions } from "./guards.js";
+import type { AnyGuard, GuardedContext } from "./guards.js";
 import type {
   AutocompleteKey,
   AutocompleteOptionValues,
@@ -37,12 +37,12 @@ export interface CommandBaseContext<Interaction> {
   mount: BoundMount;
 }
 
-/** What a slash command's `run` receives, including values from its guards. */
+/** What a slash command's `run` receives. */
 export type SlashCommandContext<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
 > = CommandBaseContext<ChatInputCommandInteraction> &
-  GuardExtensions<Guards> & {
+  GuardedContext<Guards> & {
     /** The options the user filled in, by handler key. */
     options: OptionValues<Options>;
   };
@@ -281,7 +281,7 @@ interface ContextCommandConfig<
   /** Handles the command and returns its reply. `target` is the selected user or message. */
   run(
     context: CommandBaseContext<Interaction> &
-      GuardExtensions<Guards> & { target: InteractionTarget<Interaction> },
+      GuardedContext<Guards> & { target: InteractionTarget<Interaction> },
   ): CommandResponse | Promise<CommandResponse>;
 }
 

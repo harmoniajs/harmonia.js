@@ -161,7 +161,7 @@ const transcribe = messageCommand({
   name: "Transcribe",
   defer: true,
   guards: [hasAudio],
-  run: ({ env, audio }) => transcribeAudio(env, audio.url),
+  run: ({ env, guards }) => transcribeAudio(env, guards.audio.url),
 });
 ```
 
@@ -170,8 +170,8 @@ Guards run before the command is deferred, so a denial can be private even if th
 Use `.and()` for a check that needs a value from the one before it:
 
 ```ts
-const hasShortAudio = hasAudio.and(({ audio }) =>
-  audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
+const hasShortAudio = hasAudio.and(({ guards }) =>
+  guards.audio.size < 25_000_000 ? allow() : deny(ephemeral("That file is too large.")),
 );
 ```
 

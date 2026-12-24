@@ -12,7 +12,8 @@ import {
 } from "discord-api-types/v10";
 import type { HttpConfig, HttpModule } from "../http.js";
 import type { AutocompleteChoices, HttpCommand, SlashCommand } from "../http-commands.js";
-import { isDenied, runGuards, type GuardCheck } from "../http-guards.js";
+import { isDenied, runGuards } from "../guard-checks.js";
+import type { GuardCheck } from "../http-guards.js";
 import type { HttpComponent } from "../http-components.js";
 import type { HandlerContext, HttpEnv, HttpOwner } from "../http-handlers.js";
 import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
@@ -271,17 +272,11 @@ export async function dispatch(
     });
 
     async function run(context: HandlerContext) {
-      const ran = new Map<GuardCheck<any>, object>();
-      for (const guard of guards) {
-        // Its values are dropped, because `run` has no types for them.
-        const checked = await runGuards([guard], context, ran);
-        if (isDenied(checked)) return checked.reply;
-      }
-      const guarded = await runGuards(handler.guards ?? [], context, ran);
-      if (isDenied(guarded)) return guarded.reply;
+      const result = await runGuards(guards, handler.guards ?? [], context);
+      if (isDenied(result)) return result.reply;
       if (route.claim && !(await route.claim())) return unavailable;
       if (handler.defer) responder.defer(policy);
-      return handler.run({ ...context, ...guarded.extension });
+      return handler.run({ ...context, guards: result.extension });
     }
 
     /** Runs an `onError`. Returns whether it replied, by returning something or mounting a view. */
