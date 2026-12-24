@@ -84,7 +84,7 @@ export async function loadComponent<Entry extends Registered>(
     return {
       ...entry,
       shared: instance.shared,
-      state: await parseComponentState(definition, instance.state),
+      state: await parseState(`Component ${definition.id}`, definition.state, instance.state),
       /** Uses it up if it works once. Returns whether it was still there. */
       claim: async () => definition.consume !== "once" || (await store.take(key)) !== null,
     };
@@ -128,7 +128,7 @@ export async function createComponent(
   if (!ownership.shared && !ownership.ownerId)
     throw new Error("A private component requires an owner");
   const saved = input === undefined ? undefined : jsonRoundTrip(input);
-  const state = await parseComponentState(definition, saved);
+  const state = await parseState(`Component ${definition.id}`, definition.state, saved);
   const token = crypto.randomUUID().replaceAll("-", "");
   const instance: ComponentInstance = { definitionId: definition.id, ...ownership, state: saved };
   await store.set(storeKey(token), JSON.stringify(instance), lifetimeOf(definition));
@@ -140,15 +140,21 @@ export function lifetimeOf({ lifetime = "24h" }: { readonly lifetime?: Component
   return lifetime === null ? null : milliseconds(lifetime);
 }
 
-async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(
-  definition: Definition<Schema>,
+/**
+ * Validates saved state.
+ *
+ * @param name - What it belongs to, such as `Component approve`.
+ */
+export async function parseState<Schema extends StandardSchemaV1 | undefined>(
+  name: string,
+  schema: Schema,
   state: JsonValue | undefined,
 ): Promise<ComponentState<Schema>> {
-  if (definition.state) {
-    if (state === undefined) throw new Error(`Component ${definition.id} is missing state`);
-    return (await parseSchema(definition.state, state)) as ComponentState<Schema>;
+  if (schema) {
+    if (state === undefined) throw new Error(`${name} is missing state`);
+    return (await parseSchema(schema, state)) as ComponentState<Schema>;
   }
-  if (state !== undefined) throw new Error(`Component ${definition.id} does not accept state`);
+  if (state !== undefined) throw new Error(`${name} does not accept state`);
   return undefined as ComponentState<Schema>;
 }
 

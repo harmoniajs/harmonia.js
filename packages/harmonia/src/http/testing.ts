@@ -1,4 +1,5 @@
 import { createHandler, type HttpConfig, type HttpEnv, type HttpHandler } from "../http.js";
+import { taskId } from "../internal/saved-tasks.js";
 import { createTestDiscord, readRequest, type BotResponse } from "../internal/test-discord.js";
 import { createTestServer } from "../internal/test-server.js";
 import { createMemoryStore } from "../stores/memory.js";
@@ -44,16 +45,22 @@ export interface TestBotConfig extends Omit<HttpConfig, "publicKey" | "fetch"> {
 export function testBot({
   env = {},
   state = createMemoryStore(),
+  schedule,
   ...config
 }: TestBotConfig): TestBot<HttpHandler> {
   const server = createTestServer();
   const discord = createTestDiscord(server);
   let signer: ReturnType<typeof createSigner> | undefined;
   let publicKey = "";
+  /** What the app wants to be woken up for. */
+  const scheduled = new Set<string>();
   const app = createHandler({
     token: "token",
-    schedule() {},
     ...config,
+    schedule(id, deadline, env) {
+      scheduled.add(id);
+      return schedule?.(id, deadline, env);
+    },
     state,
     publicKey: () => publicKey,
     async fetch(url, init) {
@@ -75,6 +82,11 @@ export function testBot({
       });
       discord.answer(token, (await response.json()) as BotResponse);
       await Promise.all(tasks);
+    },
+    async runTasks() {
+      const tasks = [...scheduled].filter(taskId);
+      scheduled.clear();
+      for (const id of tasks) await app.wake(env as HttpEnv, id);
     },
     stop: () => app.detach(),
   });

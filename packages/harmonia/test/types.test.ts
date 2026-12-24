@@ -15,6 +15,7 @@ import {
   pages,
   roleSelect,
   stringSelect,
+  task,
   userCommand,
   userSelect,
 } from "../src/index.js";
@@ -24,6 +25,7 @@ import {
   ephemeral as httpEphemeral,
   field as httpField,
   pages as httpPages,
+  task as httpTask,
 } from "../src/http.js";
 import { z } from "zod";
 
@@ -273,4 +275,53 @@ test("a modal takes its own runtime's fields, and a checkbox is never optional",
   modal({ id: "http", title: "HTTP", fields: { player: httpField.user("Who?") }, run() {} });
   // @ts-expect-error a checkbox always has a value
   expect(field.checkbox("I agree").optional).toBeUndefined();
+});
+
+test("a task is scheduled with a time and the state that its schema takes", () => {
+  const remind = task({
+    id: "remind",
+    state: z.object({ user: z.string(), text: z.string().default("Time's up!") }),
+    run: ({ client, state }) => client.users.send(state.user, state.text.trim()),
+  });
+  const daily = task({
+    id: "daily",
+    async run({ state }) {
+      const nothing: undefined = state;
+      await daily.schedule({ in: "1d", state: nothing });
+    },
+  });
+  defineModule({ tasks: [remind, daily] });
+
+  // Nothing here runs. `tsc` checks it.
+  void (async () => {
+    await remind.schedule({ in: "2h", state: { user: "2" } });
+    const id: string = await daily.schedule({ at: new Date() });
+    const cancelled: boolean = await daily.cancel(id);
+    // @ts-expect-error the schema needs a user
+    await remind.schedule({ in: "2h" });
+    // @ts-expect-error there's no state
+    await daily.schedule({ in: "2h", state: { user: "2" } });
+    // @ts-expect-error it can't run at two times
+    await daily.schedule({ in: "2h", at: new Date() });
+    // @ts-expect-error it needs a time
+    await daily.schedule({});
+    return cancelled;
+  });
+  // @ts-expect-error there's nobody to send text to
+  task({ id: "text", run: () => "Hello!" });
+});
+
+test("over HTTP, a task's own handlers can schedule it", () => {
+  const daily = httpTask({
+    id: "daily",
+    state: z.object({ channel: z.string() }),
+    async run({ schedule, state }) {
+      const id: string = await schedule(daily, { in: "1d", state });
+      // @ts-expect-error the schema needs a channel
+      void (() => schedule(daily, { in: "1d", state: { id } }));
+    },
+  });
+  defineHttpModule({ tasks: [daily] });
+  // @ts-expect-error a task for Discord.js needs its client
+  defineHttpModule({ tasks: [task({ id: "client", run: ({ client }) => client.destroy() })] });
 });

@@ -17,6 +17,7 @@ export { defineModule } from "./modules.js";
 export { option } from "./options.js";
 export { pages, type PagesContext } from "./pages.js";
 export { ephemeral } from "./responses.js";
+export { task } from "./tasks.js";
 export type { ButtonMakeOptions, ComponentLifetime } from "./component-settings.js";
 export type {
   AnyComponentDefinition,
@@ -114,6 +115,8 @@ export type {
 } from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 export type { StateStore, AtomicStateStore } from "./store.js";
+export type { TaskOptions, TaskTime } from "./task-settings.js";
+export type { AnyTaskDefinition, TaskConfig, TaskContext, TaskDefinition } from "./tasks.js";
 export { createViewResponse } from "./integrations.js";
 export type {
   AllowedMentions,

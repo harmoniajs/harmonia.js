@@ -44,6 +44,7 @@ import {
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
 import type { HttpIdle } from "./http-idle.js";
+import type { HttpTasks } from "./http-tasks.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { showPages } from "./pages.js";
@@ -72,6 +73,7 @@ export interface HttpApp {
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly views: ReadonlyMap<string, ViewDefinition>;
   readonly idle: HttpIdle;
+  readonly tasks: HttpTasks;
   readonly logger: LoggerFactory;
 }
 
@@ -135,7 +137,7 @@ function isOfType({ type }: HttpComponent, kind: ComponentType | "modal") {
 
 /** Runs an interaction's handler. Always answers, and never rejects. */
 export async function dispatch(
-  { config, commands, components, idle, logger }: HttpApp,
+  { config, commands, components, idle, tasks, logger }: HttpApp,
   views: HttpViews,
   interaction: Submitted,
   env: HttpEnv,
@@ -416,7 +418,7 @@ export async function dispatch(
         return definition.build(customId, options ?? ({} as Options));
       }
       const mountHere = <View extends ViewResponse>(view: View) => mount(view, policy);
-      return { env, make: create, open: create, mount: mountHere };
+      return { env, make: create, open: create, mount: mountHere, ...tasks.actions(env, state) };
     }
 
     function isMounted(result: NonNullable<Sendable>): result is MountedView {

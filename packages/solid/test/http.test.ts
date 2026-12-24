@@ -101,7 +101,7 @@ test("updates and expires views from other code with the bot token", async () =>
   expect(JSON.stringify(bot.calls.at(-1)?.body)).toContain("**Counter:** 9 / 18");
 
   await Bun.sleep(60);
-  await views.wake({}, id);
+  await bot.app.wake({}, id);
   expect(JSON.stringify(bot.calls.at(-1)?.body)).toContain("Expired");
   expect(await store.get(storeKey(id))).toBeNull();
   expect(await views.with({}, definition, id, () => {})).toBe(false);
@@ -133,7 +133,7 @@ test("a view ends once its message is deleted", async () => {
   expect(await change()).toBe(false);
 
   await Bun.sleep(60);
-  await views.wake({}, idleId);
+  await bot.app.wake({}, idleId);
   expect(await store.get(storeKey(idleId))).toBeNull();
   expect(bot.logged).toEqual([]);
 });

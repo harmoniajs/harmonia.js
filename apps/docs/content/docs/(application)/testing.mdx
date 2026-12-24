@@ -112,6 +112,18 @@ await ticket.click("Close", { as: mod });
 
 A click comes from the channel or thread that the message is in. On a direct message, it comes from the person who got it.
 
+## Run tasks
+
+`bot.runTasks()` runs every [scheduled task](./tasks.mdx) that's waiting, no matter when it's due:
+
+```ts
+await bot.command("remind", { text: "Stretch!" });
+await bot.runTasks();
+expect(bot.messages[0]!.content).toBe("Stretch!");
+```
+
+If a task schedules another one, that runs the next time you call it.
+
 ## Answer other requests
 
 Replies, other messages and new threads work by themselves. Anything else that your bot asks Discord for, such as a ban, goes to `onRequest`:
