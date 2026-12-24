@@ -7,6 +7,7 @@ import {
   type StandardSchemaV1,
 } from "harmonia.js";
 import { deployCommands, type DeploymentScope } from "harmonia.js/deployment";
+import { ChannelType } from "harmonia.js/enums";
 import { createFileStore } from "harmonia.js/stores/file";
 import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/stores/memcached";
 import { createMemoryStore } from "harmonia.js/stores/memory";
@@ -33,8 +34,12 @@ const action = button({
 const ping = command({
   name: "ping",
   description: "Ping",
-  options: { text: option.string("Text") },
+  options: {
+    text: option.string("Text"),
+    channel: option.channel("Channel", { channelTypes: [ChannelType.GuildText] }),
+  },
   async run({ make, options }) {
+    if (options.channel.type !== ChannelType.GuildText) return "Pick a text channel.";
     await make(action, { label: options.text, state: options.text });
     return options.text;
   },

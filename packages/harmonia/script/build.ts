@@ -9,6 +9,7 @@ copyGuides("docs");
 const entrypoints = [
   "src/index.ts",
   "src/http.ts",
+  "src/enums.ts",
   "src/ui.ts",
   "src/integrations.ts",
   "src/stores/testing.ts",
@@ -20,6 +21,7 @@ const entrypoints = [
 ];
 const workerEntrypoints = new Set([
   "src/http.ts",
+  "src/enums.ts",
   "src/ui.ts",
   "src/integrations.ts",
   "src/stores/testing.ts",

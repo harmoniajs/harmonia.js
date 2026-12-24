@@ -30,6 +30,21 @@ export default createHandler({
 
 Import everything from `harmonia.js/http` rather than `harmonia.js`. Handlers get [Discord's own payloads](https://discord.com/developers/docs/interactions/receiving-and-responding): names are in `snake_case` and `attachments` is an array.
 
+Some values in them are numbers. `harmonia.js/enums` has [names for those](../api#harmoniajsenums):
+
+```ts
+import { messageCommand } from "harmonia.js/http";
+import { MessageFlags } from "harmonia.js/enums";
+
+const checkVoice = messageCommand({
+  name: "Is this a voice message?",
+  run({ target }) {
+    const isVoice = ((target.flags ?? 0) & MessageFlags.IsVoiceMessage) !== 0;
+    return isVoice ? "Yes!" : "No.";
+  },
+});
+```
+
 `install: "user"` lets people add the app to their account and use it anywhere. Leave it out for a normal server app.
 
 ## Connect it to Discord
