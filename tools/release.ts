@@ -320,6 +320,8 @@ async function publish(releases: Release[]) {
         "npm",
         "publish",
         archive,
+        // npm adds it by itself too, but then publishes without it if that fails.
+        "--provenance",
         "--access",
         "public",
         "--tag",
