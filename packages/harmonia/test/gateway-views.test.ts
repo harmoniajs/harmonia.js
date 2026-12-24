@@ -32,8 +32,7 @@ function button(age = 0) {
     customId: "test:1",
     componentType: 2,
     user: { id: "user" },
-    channelId: "channel",
-    message: { id: "message", flags: { has: () => false } },
+    message: { id: "message", channelId: "channel", flags: { has: () => false } },
     createdTimestamp: Date.now() - age,
     deferred: false,
     replied: false,
@@ -55,6 +54,14 @@ test("mounting over an existing message clears its content and embeds", async ()
   expect(await mount.send(message)).toEqual({ channelId: "channel", messageId: "message" });
   expect(calls[0]?.method).toBe("update");
   expect(calls[0]?.payload).toMatchObject({ ...message, content: null, embeds: [] });
+});
+
+test("mounting from a modal edits the message that opened it", async () => {
+  const { calls, interaction } = button();
+  const fromModal = { isMessageComponent: () => false, isModalSubmit: () => true };
+  const modal = Object.assign(interaction, fromModal, { isFromMessage: () => true });
+  await gatewayMount(modal, { update: true }).send(message);
+  expect(calls.map(({ method }) => method)).toEqual(["update"]);
 });
 
 test("a private view can't answer a public deferral", async () => {

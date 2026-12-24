@@ -10,10 +10,10 @@ import {
 import { responseData, type ResponseValue, type WrappedResponse } from "../responses.js";
 import { splitContent, tooLong } from "./split-content.js";
 
-type WithMessage = Extract<
-  RepliableInteraction,
-  MessageComponentInteraction | ModalMessageModalSubmitInteraction
->;
+/** An interaction from a component of a message, or from a modal that one opened. */
+export type MessageInteraction =
+  | Extract<RepliableInteraction, MessageComponentInteraction>
+  | ModalMessageModalSubmitInteraction;
 
 export interface ReplyPolicy {
   /** Edit the message that the interaction came from. By default, only after `deferUpdate()`. */
@@ -79,15 +79,15 @@ export async function finish(interaction: RepliableInteraction) {
   if (!interaction.deferred) await interaction.deferUpdate();
 }
 
-function updates(
+/** Whether a reply edits the message that the interaction came from. */
+export function updates(
   interaction: RepliableInteraction,
   { update }: ReplyPolicy,
-): interaction is WithMessage {
+): interaction is MessageInteraction {
   return !!update && hasMessage(interaction);
 }
 
-/** Whether it's from a component of a message, or from a modal that one opened. */
-function hasMessage(interaction: RepliableInteraction): interaction is WithMessage {
+function hasMessage(interaction: RepliableInteraction): interaction is MessageInteraction {
   return (
     interaction.isMessageComponent() || (interaction.isModalSubmit() && interaction.isFromMessage())
   );

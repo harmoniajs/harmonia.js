@@ -21,7 +21,13 @@ import {
 import type { LoggerFactory } from "../logger.js";
 import type { ResponseValue, WrappedResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
-import { privately, reply, type ReplyPolicy } from "./gateway-responder.js";
+import {
+  privately,
+  reply,
+  updates,
+  type MessageInteraction,
+  type ReplyPolicy,
+} from "./gateway-responder.js";
 import { toError } from "./values.js";
 
 export type GatewayViews = ReturnType<typeof createGatewayViews>;
@@ -90,10 +96,7 @@ export function viewKey({ integration, id }: ViewDefinition) {
 }
 
 export function gatewayMount(interaction: RepliableInteraction, policy: ReplyPolicy): ViewMount {
-  const source =
-    policy.update && !policy.ephemeral && interaction.isMessageComponent()
-      ? interaction
-      : undefined;
+  const source = !policy.ephemeral && updates(interaction, policy) ? interaction : undefined;
   return {
     userId: interaction.user.id,
     createdAt: interaction.createdTimestamp,
@@ -111,14 +114,12 @@ export function gatewayMount(interaction: RepliableInteraction, policy: ReplyPol
   };
 }
 
-async function update(
-  interaction: MessageComponentInteraction,
-  message: ViewMessage,
-): Promise<ViewTarget> {
+async function update(interaction: MessageInteraction, message: ViewMessage): Promise<ViewTarget> {
   const payload = { ...message, content: null, embeds: [] };
   if (interaction.deferred) await interaction.editReply(payload);
   else await interaction.update(payload);
-  return { channelId: interaction.channelId, messageId: interaction.message.id };
+  const { channelId, id } = interaction.message;
+  return { channelId, messageId: id };
 }
 
 async function send(
