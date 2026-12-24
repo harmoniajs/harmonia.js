@@ -61,9 +61,9 @@ export const refusals: Readonly<Record<ViewRefusal, string>> = {
 
 export const storeKey = (token: string) => `harmonia:component:${token}`;
 
-/** Finds the key that a component is saved under. Buttons of `pages()` end in a page number. */
+/** Finds the key that a component is saved under. Buttons of `pages()` end in one or two numbers. */
 export function componentKey(customId: string) {
-  const token = /^h:([a-f0-9]{32})(?::\d+)?$/.exec(customId)?.[1];
+  const token = /^h:([a-f0-9]{32})(?::\d+){0,2}$/.exec(customId)?.[1];
   return token && storeKey(token);
 }
 

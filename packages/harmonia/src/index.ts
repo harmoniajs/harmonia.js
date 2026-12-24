@@ -97,6 +97,7 @@ export type {
   StringOptionConfig,
 } from "./options.js";
 export type {
+  JumpForm,
   LoadedPage,
   PageControls,
   PageRequest,

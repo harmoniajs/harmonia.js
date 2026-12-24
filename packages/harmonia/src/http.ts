@@ -101,6 +101,7 @@ export type { CooldownScope, CooldownSettings } from "./cooldown.js";
 export type { Duration } from "./duration.js";
 export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
 export type {
+  JumpForm,
   LoadedPage,
   PageControls,
   PageRequest,

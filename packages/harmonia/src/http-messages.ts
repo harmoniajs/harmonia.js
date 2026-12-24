@@ -2,6 +2,7 @@ import type { CooldownSettings, CooldownStatus } from "./cooldown.js";
 import type { Duration } from "./duration.js";
 import type { HandlerContext } from "./http-handlers.js";
 import type { EphemeralReply, HttpReply, HttpResult } from "./http-replies.js";
+import type { JumpForm } from "./page-settings.js";
 
 /** What a function that creates a {@link RefusalReply} receives. */
 export interface RefusalContext extends Pick<HandlerContext, "env" | "interaction"> {}
@@ -48,4 +49,6 @@ export interface Messages {
    * @defaultValue "You can use this again in 3 hours."
    */
   readonly cooldown?: CooldownReply;
+  /** The form that asks for a page to jump to in a list from `pages()`. */
+  readonly jump?: JumpForm | ((context: RefusalContext) => JumpForm);
 }

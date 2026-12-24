@@ -1,5 +1,6 @@
 import {
   ApplicationCommandType,
+  ComponentType,
   InteractionResponseType,
   InteractionType,
   type APIApplicationCommandAutocompleteInteraction,
@@ -124,6 +125,12 @@ const unreadable = (cause: unknown): Route => ({
   },
 });
 
+/** Whether an interaction can be from a component. Pages have buttons, and a form to jump to one. */
+function isOfType({ type }: HttpComponent, kind: ComponentType | "modal") {
+  if (type === "pages") return kind === ComponentType.Button || kind === "modal";
+  return type === kind;
+}
+
 /** Runs an interaction's handler. Always answers, and never rejects. */
 export async function dispatch(
   { config, commands, components, logger }: HttpApp,
@@ -223,7 +230,7 @@ export async function dispatch(
     const found = await loadComponent(key, options);
     if ("refusal" in found) return found;
     const kind = type === InteractionType.ModalSubmit ? "modal" : data.component_type;
-    if (found.definition.type !== kind) return expired;
+    if (!isOfType(found.definition, kind)) return expired;
     const { definition, module, guards, claim } = found;
     return {
       name: definition.id,
@@ -322,9 +329,16 @@ export async function dispatch(
     /** Creates the message if a handler returned pages. */
     async function ready(result: HttpResult | void): Promise<Sendable> {
       if (!isPagesResponse(result)) return result;
-      return showPages(result, { components, store: state(), userId }, (shared) => {
-        const { make } = actions(shared);
-        return { env, interaction, log, make };
+      return showPages(result, {
+        components,
+        store: state(),
+        userId,
+        form: config.messages?.jump,
+        createContext(shared) {
+          const { make } = actions(shared);
+          return { env, interaction, log, make };
+        },
+        defer: () => responder.defer({ update: true }),
       });
     }
 

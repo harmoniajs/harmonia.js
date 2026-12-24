@@ -7,7 +7,7 @@ import type { AnyComponentDefinition } from "../components.js";
 import { readFields, type SubmittedModal } from "../field-descriptor.js";
 import type { GatewayFieldValues } from "../fields.js";
 import { parseSelectValues } from "./component-state.js";
-import { readPageId } from "./pages.js";
+import { pageField, readPageId } from "./pages.js";
 
 type Read = () => object | Promise<object>;
 
@@ -24,8 +24,12 @@ export function readerFor(
 ): Read | undefined {
   const { componentKind: kind } = definition;
   if (kind === "button" && interaction.isButton()) return () => ({});
-  if (kind === "pages" && interaction.isButton())
-    return () => ({ ...readPageId(interaction.customId), shared });
+  if (kind === "pages" && (interaction.isButton() || interaction.isModalSubmit())) {
+    const typed = interaction.isModalSubmit()
+      ? interaction.fields.getTextInputValue(pageField)
+      : undefined;
+    return () => ({ ...readPageId(interaction.customId), shared, typed });
+  }
   if (kind === "modal" && interaction.isModalSubmit())
     return () => ({ fields: readFields(definition.fields, submittedModal(interaction)) });
   if (kind === "string-select" && interaction.isStringSelectMenu())

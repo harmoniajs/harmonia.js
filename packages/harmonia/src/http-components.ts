@@ -101,7 +101,7 @@ interface ComponentConfig<
 export interface HttpComponent<Options extends object = never, Data = unknown>
   extends ComponentSettings<Schema>, Handler<ComponentContext> {
   /** The kind of component. */
-  readonly type: ComponentType | "modal";
+  readonly type: ComponentType | "modal" | "pages";
   /** @internal */
   build(customId: string, options: Options): Data;
   /** @internal */

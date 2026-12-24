@@ -27,7 +27,7 @@ export default defineModule({
 });
 ```
 
-Under each page are the buttons `◀`, `Page 1 of 4` and `▶`. If everything fits on one page, there are none.
+Under each page are the buttons `◀`, `Page 1 of 4` and `▶`. The one in the middle opens a form to jump to any page. If everything fits on one page, there are no buttons.
 
 A page has 10 items, unless you set `size`. If the list is empty, `render` gets an empty array, so you can say that nothing was found.
 
@@ -89,32 +89,36 @@ const games = pages({
 });
 ```
 
-`pageCount` is optional. With it, the buttons say "Page 2 of 7" instead of "Page 2".
+`pageCount` is optional. With it, the button says "Page 2 of 7" instead of "Page 2", and people can jump to a page. That doesn't work with a `cursor`, because each page only knows where the next one starts.
 
 If the API can take longer than three seconds, set [`defer: true`](<../(interactions)/responses.mdx#slow-handlers>) on the command. The buttons don't need it.
 
 ## Your own design
 
-`render` can return text, embeds or components, like a command. To choose how the buttons look and where they go, create them with `previous()` and `next()`:
+`render` can return text, embeds or components, like a command. To choose how the buttons look and where they go, create them with `previous()`, `next()` and `jump()`:
 
 ```ts
 import * as ui from "harmonia.js/ui";
 
 const richest = pages({
   id: "richest",
-  render: (players: Player[], { page, previous, next }) =>
+  render: (players: Player[], { page, previous, next, jump }) =>
     ui.message(
       ui.container(
         { accentColor: "#f1c40f" },
         `### Richest players, page ${page}`,
         ...players.map((player) => `**${player.name}**: ${player.coins} coins`),
-        ui.row(previous({ label: "Back" }), next({ label: "Show more", style: "primary" })),
+        ui.row(
+          previous({ label: "Back" }),
+          next({ label: "Show more", style: "primary" }),
+          jump({ label: "Go to a page" }),
+        ),
       ),
     ),
 });
 ```
 
-They take the same options as [`make()`](./components.mdx#how-it-looks). Harmonia still handles the clicks, and greys out a button when there's nowhere to go.
+They take the same options as [`make()`](./components.mdx#how-it-looks). Harmonia still handles the clicks, and greys out a button when there's nowhere to go. To change the texts in the form, use the app's [`messages`](<../(application)/application.mdx#messages>).
 
 `render` also gets `make`, to put your own buttons on a page. Whoever can turn the page can use them.
 
