@@ -108,7 +108,7 @@ Press the button and the card turns green with your name on it. `shared: true` l
 npm install harmonia.js discord.js zod
 ```
 
-For JSX, add `@harmonia.js/solid solid-js`. You need Node.js 24.15 or Bun 1.4, or later. Zod is what the first example uses; any [Standard Schema](https://standardschema.dev) library works. Commands, components and stores are in [`harmonia.js`](packages/harmonia), JSX in [`@harmonia.js/solid`](packages/solid).
+For JSX, add `@harmonia.js/solid solid-js`. You need Node.js 24.15 or Bun 1.5, or later. Zod is what the first example uses; any [Standard Schema](https://standardschema.dev) library works. Commands, components and stores are in [`harmonia.js`](packages/harmonia), JSX in [`@harmonia.js/solid`](packages/solid).
 
 Until 1.0, a new minor version such as 0.2.0 can change the API. Patches such as 0.1.1 won't.
 

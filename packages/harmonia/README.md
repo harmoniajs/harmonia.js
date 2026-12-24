@@ -44,7 +44,7 @@ Only the invited person can click the button. It still knows which game it's for
 npm install harmonia.js discord.js zod
 ```
 
-`zod` is for the example's saved data, and any [Standard Schema](https://standardschema.dev) library works. You need Node.js 24.15 or Bun 1.4, or later. Until 1.0, a new minor version such as 0.2.0 can change the API. Patches such as 0.1.1 won't.
+`zod` is for the example's saved data, and any [Standard Schema](https://standardschema.dev) library works. You need Node.js 24.15 or Bun 1.5, or later. Until 1.0, a new minor version such as 0.2.0 can change the API. Patches such as 0.1.1 won't.
 
 ## Run it
 
