@@ -1,3 +1,25 @@
+## 0.1.0 (2026-12-24)
+
+### Breaking Changes
+
+- rebuild reactive views on Solid 2 ([#25](https://github.com/harmoniajs/harmonia.js/pull/25)) ([`242fb78`](https://github.com/harmoniajs/harmonia.js/commit/242fb785f91501c8a01f9c46c19116fb9ef60fda))
+- serve components and Solid views over HTTP ([#26](https://github.com/harmoniajs/harmonia.js/pull/26)) ([`d9507fd`](https://github.com/harmoniajs/harmonia.js/commit/d9507fd399c722bc8239e55859b688efae063d29))
+- support every modal field ([#38](https://github.com/harmoniajs/harmonia.js/pull/38)) ([`d6e0a8c`](https://github.com/harmoniajs/harmonia.js/commit/d6e0a8c5ec243286c4f6728b21829303a4b9045e))
+
+### Features
+
+- establish the Harmonia framework baseline ([`37ea099`](https://github.com/harmoniajs/harmonia.js/commit/37ea099e5c87f9a8d02952845f2e1c38eb955391))
+- add persistent reactive Discord views ([#1](https://github.com/harmoniajs/harmonia.js/pull/1)) ([`3db758e`](https://github.com/harmoniajs/harmonia.js/commit/3db758ef73b565512accdf2f1238d310e625f8c2))
+- make discord.js optional for HTTP apps ([#59](https://github.com/harmoniajs/harmonia.js/pull/59)) ([`7f51194`](https://github.com/harmoniajs/harmonia.js/commit/7f5119418d9e1d079b3d648ffeef37078eb98246))
+- let running handlers finish before detaching ([#66](https://github.com/harmoniajs/harmonia.js/pull/66)) ([`9f41d9f`](https://github.com/harmoniajs/harmonia.js/commit/9f41d9fb26d27b9a72caff3692f463fd032c057e))
+
+### Fixes
+
+- preserve reply privacy and stabilize alpha releases ([#8](https://github.com/harmoniajs/harmonia.js/pull/8)) ([`7dc7411`](https://github.com/harmoniajs/harmonia.js/commit/7dc741185c98713127c949c4232d5db85c933b5d))
+- import harmonia.js instead of bundling a copy ([#14](https://github.com/harmoniajs/harmonia.js/pull/14)) ([`eec95b1`](https://github.com/harmoniajs/harmonia.js/commit/eec95b16b24f08a4a14f19574db5688ca4006e64))
+- inline Discord's enums, so bots load under Vitest ([#61](https://github.com/harmoniajs/harmonia.js/pull/61)) ([`068ba66`](https://github.com/harmoniajs/harmonia.js/commit/068ba6659c93327ed04bfc2ff2edcd497c922337))
+- recover views from failures and changes elsewhere ([#64](https://github.com/harmoniajs/harmonia.js/pull/64)) ([`5dce6cc`](https://github.com/harmoniajs/harmonia.js/commit/5dce6cc4950b275d3a10e15b7854eec579947635))
+
 ## 0.1.0-alpha.4 (2026-12-24)
 
 ### Breaking Changes
