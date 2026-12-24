@@ -184,7 +184,7 @@ test("a control can update its message, reply privately or finish silently", asy
     {
       method: "POST",
       path: "",
-      body: { content: "The action could not be completed.", flags: 64 },
+      body: { content: "Something went wrong.", flags: 64 },
     },
   ]);
   expect(failed.logged).toMatchObject([
@@ -244,7 +244,7 @@ test("selects validate or resolve their values in order", async () => {
     [{ id: "3" }, { id: "1" }],
   ]);
   const forged = await bot.click(ids[0], { type: 3, values: ["green"] });
-  expect(forged.data).toMatchObject({ content: "The action could not be completed.", flags: 64 });
+  expect(forged.data).toMatchObject({ content: "Something went wrong.", flags: 64 });
   expect(bot.logged).toMatchObject([{ handler: "color" }]);
 });
 
@@ -279,7 +279,7 @@ test("a modal opens from a command and receives its fields and state", async () 
   expect((await bot.submit(id, { email: "a@b.c" })).data.flags).toBe(64);
   expect((await bot.command("simple")).type).toBe(9);
   await bot.command("late");
-  expect(bot.calls.at(-1)?.body.content).toBe("The command could not be completed.");
+  expect(bot.calls.at(-1)?.body.content).toBe("Something went wrong.");
 });
 
 test("an ephemeral reply stays private after a public deferral, and files are uploaded", async () => {

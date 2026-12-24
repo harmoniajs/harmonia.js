@@ -177,7 +177,7 @@ const hasShortAudio = hasAudio.and(({ guards }) =>
 
 ## Errors
 
-If something throws, the user sees "The command could not be completed." Set `onError` to reply with something better:
+If something throws, the user sees "Something went wrong." Set `onError` to reply with something better:
 
 ```ts
 const transcribe = messageCommand({
@@ -219,3 +219,4 @@ declare module "harmonia.js/http" {
 | Handlers get               | Discord.js objects                  | Discord's payloads, and `env`                  |
 | Sharing a button           | `definition.make({ shared: true })` | `make(definition, { shared: true })`           |
 | [Solid views](../ui/solid) | Live or durable                     | [Durable](../ui/durable#on-workers) on Workers |
+| Unknown commands           | Left to your own Discord.js code    | Answered as unavailable                        |

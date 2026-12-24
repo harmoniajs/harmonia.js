@@ -336,9 +336,8 @@ export async function dispatch(
   }
 
   async function apologize() {
-    const subject = interaction.type === InteractionType.ApplicationCommand ? "command" : "action";
-    const reply = `The ${subject} could not be completed.`;
-    await responder.reply(reply, { ephemeral: true }).catch((cause: unknown) => {
+    const policy = { ephemeral: true };
+    await responder.reply("Something went wrong.", policy).catch((cause: unknown) => {
       log.error({ error: toError(cause), interactionId }, "failed to send error reply");
     });
   }
