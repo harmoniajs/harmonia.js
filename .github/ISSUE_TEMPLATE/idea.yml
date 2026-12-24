@@ -1,0 +1,17 @@
+name: Idea
+description: Something is missing, or should be easier.
+type: Feature
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: If you have a workaround, show it.
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: How would you like to write it?
+      description: Made-up code is fine.
+      render: tsx
