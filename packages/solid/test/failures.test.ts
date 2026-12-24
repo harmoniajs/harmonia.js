@@ -154,6 +154,7 @@ test("detaching waits for every view, even if one fails to open", async () => {
   const failing = bot.mount(slowCounter(working.promise), false, () => lost.promise);
   await bot.mount(slowCounter(working.promise));
   const click = bot.click().dispatch();
+  await Bun.sleep(0);
   let detached = false;
   const detaching = bot.restart().then(() => (detached = true));
   lost.reject(new Error("Connection lost"));
@@ -165,13 +166,19 @@ test("detaching waits for every view, even if one fails to open", async () => {
   expect(bot.json()).toContain("Wait 1");
 });
 
-test("detaching lets a click finish that's still loading its view", async () => {
-  const definition = counter();
-  await using bot = discord([definition]);
-  await bot.mount(definition(initial));
-  await bot.restart();
-  const click = bot.click();
-  await Promise.all([click.dispatch(), bot.restart()]);
-  expect(click.replies).toEqual([]);
-  expect(bot.json()).toContain("**Counter:** 1 / 2");
+test("a click that never finishes doesn't keep other views open", async () => {
+  let cleaned = 0;
+  const bot = discord();
+  await bot.mount(
+    background(
+      () => {},
+      () => cleaned++,
+    ),
+  );
+  await bot.mount(slowCounter(new Promise(() => {})));
+  void bot.click().dispatch();
+  await Bun.sleep(0);
+  void bot.restart();
+  await Bun.sleep(0);
+  expect(cleaned).toBe(1);
 });

@@ -46,7 +46,7 @@ An app can be attached to one client at a time.
 
 ## Shut down
 
-Call the function that `attach()` returned before you destroy the client. It stops handling interactions, ends live views and runs each module's cleanup.
+Call the function that `attach()` returned before you destroy the client. It stops handling interactions, waits for the handlers that are running, runs each module's cleanup and ends live views.
 
 ```ts
 process.once("SIGTERM", async () => {
@@ -54,6 +54,8 @@ process.once("SIGTERM", async () => {
   await client.destroy();
 });
 ```
+
+It waits up to 8 seconds, because Docker kills a container 10 seconds after asking it to stop.
 
 ## Logging
 

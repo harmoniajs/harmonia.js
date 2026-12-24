@@ -20,6 +20,7 @@ import {
   type RegisteredComponent,
 } from "./internal/gateway-dispatch.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
+import { createRunning } from "./internal/running.js";
 import { serializeCommand } from "./internal/serialize-command.js";
 import { toError } from "./internal/values.js";
 import { createLog, createLoggerFactory, type LoggerFactory } from "./logger.js";
@@ -125,7 +126,8 @@ export class Harmonia {
    * publish commands.
    *
    * @param client - The Discord.js client.
-   * @returns A function that stops handling interactions and cleans up the modules.
+   * @returns A function that stops handling interactions, waits up to 8 seconds for the running
+   * handlers and cleans up the modules.
    * @throws Error if the app is already attached.
    */
   async attach(client: Client): Promise<() => Promise<void>> {
@@ -134,17 +136,21 @@ export class Harmonia {
 
     const { commands, components, mounted: views, state, logger, guards, onError } = this;
     const app = { commands, components, views, state, logger, guards, onError };
+    const running = createRunning(logger);
     const listener = (interaction: Interaction) => {
-      dispatch(app, interaction).catch((cause: unknown) => {
+      const task = dispatch(app, interaction).catch((cause: unknown) => {
         const data = { error: toError(cause), interactionId: interaction.id };
         logger("harmonia").error(data, "dispatch failed");
       });
+      running.add(task);
     };
-    const cleanups: ModuleCleanup[] = [() => views.detach()];
-    const stop = () => {
+    const cleanups: ModuleCleanup[] = [];
+    const stop = async () => {
       client.off(Events.InteractionCreate, listener);
+      const wait = await running.finish();
+      const errors = await runCleanups([() => wait(views.detach()), ...cleanups]);
       this.attached = false;
-      return runCleanups(cleanups);
+      return errors;
     };
 
     client.on(Events.InteractionCreate, listener);
