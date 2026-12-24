@@ -25,7 +25,7 @@ export default defineModule({ name: "server-info", commands: [serverInfo] });
 
 What you pass to `allow()` shows up in `guards`, with its type. `deny()` needs a reply, so the user always knows why nothing happened.
 
-Guards work the same on buttons, select menus and modals. If one throws, the error goes to [`onError`](../responses#errors).
+Guards work the same on buttons, select menus and modals. If one throws, the error goes to [`onError`](./responses.mdx#errors).
 
 ## Use another guard's values
 
@@ -89,6 +89,6 @@ The reply is public then, unless you defer with `{ flags: MessageFlags.Ephemeral
 
 ## Good to know
 
-- Autocomplete and clicks inside a [view](../ui/solid) don't run guards.
+- Autocomplete and clicks inside a [view](../ui/solid.mdx) don't run guards.
 - A command's guards don't run again when someone clicks the button it sent. Put guards on the button too, or on the module.
 - Two guards on a handler can't add the same name. That throws when the handler runs.

@@ -17,7 +17,7 @@ await make(cancel, { label: "Cancel", state: { orderId: "A-1042" } });
 
 `state` takes a schema from Zod, Valibot, ArkType or anything else that supports [Standard Schema](https://standardschema.dev). Harmonia checks the data against it when you create the button and again when someone clicks.
 
-The data is stored as JSON in your [store](../stores). It isn't encrypted, so save an ID rather than a secret.
+The data is stored as JSON in your [store](../stores/index.mdx). It isn't encrypted, so save an ID rather than a secret.
 
 ## Dates and other types
 
@@ -55,4 +55,4 @@ It stays deleted if `run` fails. For something that has to succeed eventually, s
 
 Users see "This interaction is no longer available." if the component expired or was already used.
 
-They see the same if you change a schema and an old button's data no longer fits. The error is [logged](../application#logging), and the data is kept, so the button works again if you undo the change.
+They see the same if you change a schema and an old button's data no longer fits. The error is [logged](<../(application)/application.mdx#logging>), and the data is kept, so the button works again if you undo the change.

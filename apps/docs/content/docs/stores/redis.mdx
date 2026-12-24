@@ -25,7 +25,7 @@ export const app = new Harmonia({
 
 With `lazyConnect`, your deployment script can import `app` without connecting. The first command connects.
 
-When the bot [shuts down](../../application#shut-down), close the connection last:
+When the bot [shuts down](<../(application)/application.mdx#shut-down>), close the connection last:
 
 ```ts
 process.once("SIGTERM", async () => {
@@ -58,6 +58,6 @@ interface RedisStoreClient {
 }
 ```
 
-`eval` is only needed for [durable views](../../ui/durable) that several processes share, or that run [over HTTP](../../http).
+`eval` is only needed for [durable views](../ui/durable.mdx) that several processes share, or that run [over HTTP](<../(application)/http.mdx>).
 
 If your Redis user has limited permissions, allow `GET`, `SET`, `DEL`, `GETDEL` and `EVAL`.

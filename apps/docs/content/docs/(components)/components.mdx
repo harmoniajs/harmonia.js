@@ -40,13 +40,13 @@ Two things to get right:
 - List the button in the module's `components`, or `make()` throws.
 - Give it a unique `id` and keep it. Renaming it breaks the buttons you've already sent.
 
-`state` is optional. Harmonia saves it in your [store](../stores) and gives it back when someone clicks. See [Saved data](../component-state).
+`state` is optional. Harmonia saves it in your [store](../stores/index.mdx) and gives it back when someone clicks. See [Saved data](./component-state.mdx).
 
 ## How it looks
 
 `make()` takes a `label`, an `emoji` or both. `style` is `"primary"`, `"secondary"`, `"success"` or `"danger"`, and defaults to `"secondary"`. `disabled: true` greys it out.
 
-[`ui.row()`](../ui#rows) puts up to five buttons in a row. For a button that only opens a link, use [`ui.link()`](../ui#rows). It needs no definition.
+[`ui.row()`](./ui.mdx#rows) puts up to five buttons in a row. For a button that only opens a link, use [`ui.link()`](./ui.mdx#rows). It needs no definition.
 
 ## Who can click it
 
@@ -66,15 +66,15 @@ Pass `ownerId` instead of `shared` to pick someone else.
 
 ## What a click does
 
-| Setting     | What it does                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| `update`    | Edits the message with the button instead of replying.                                      |
-| `ephemeral` | Shows the reply only to the person who clicked. Can't be combined with `update`.            |
-| `defer`     | Gives you more than three seconds. See [Slow handlers](../responses#slow-handlers).         |
-| `consume`   | `"once"` makes the button [work a single time](../component-state#use-it-once).             |
-| `lifetime`  | How long the button works. It's 24 hours unless you [change it](../component-state#expiry). |
-| `guards`    | [Checks](../guards) to run first.                                                           |
-| `onError`   | Replies when something throws. See [Errors](../responses#errors).                           |
+| Setting     | What it does                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------- |
+| `update`    | Edits the message with the button instead of replying.                                                   |
+| `ephemeral` | Shows the reply only to the person who clicked. Can't be combined with `update`.                         |
+| `defer`     | Gives you more than three seconds. See [Slow handlers](<../(interactions)/responses.mdx#slow-handlers>). |
+| `consume`   | `"once"` makes the button [work a single time](./component-state.mdx#use-it-once).                       |
+| `lifetime`  | How long the button works. It's 24 hours unless you [change it](./component-state.mdx#expiry).           |
+| `guards`    | [Checks](<../(interactions)/guards.mdx>) to run first.                                                   |
+| `onError`   | Replies when something throws. See [Errors](<../(interactions)/responses.mdx#errors>).                   |
 
 This one replaces its own message and can't be clicked twice:
 
@@ -87,4 +87,4 @@ const confirm = button({
 });
 ```
 
-[Select menus](../select-menus) and [modals](../modals) take the same settings.
+[Select menus](./select-menus.mdx) and [modals](./modals.mdx) take the same settings.

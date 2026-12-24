@@ -3,7 +3,7 @@ title: Durable views
 description: Keep a view working after a restart, across processes and on Workers.
 ---
 
-`durable()` saves a view's state in your [store](../../stores), so its buttons still work after a restart. They last up to 24 hours.
+`durable()` saves a view's state in your [store](../stores/index.mdx), so its buttons still work after a restart. They last up to 24 hours.
 
 ```tsx title="src/modules/counter.tsx"
 import { Button, durable } from "@harmonia.js/solid";
@@ -33,7 +33,7 @@ export default defineModule({ name: "counter", commands: [count], views: [counte
 
 - List it in the module's `views`.
 - Give it a unique `id` and keep it. Renaming it breaks the messages you've already sent.
-- Use a [store](../../stores) that survives a restart, so not the memory one.
+- Use a [store](../stores/index.mdx) that survives a restart, so not the memory one.
 
 `state` takes a schema from any [Standard Schema](https://standardschema.dev) library. It has to return the same JSON object it was given, so leave out defaults and transforms.
 
@@ -45,7 +45,7 @@ Only `state`. Signals start over whenever the view is loaded again, so don't use
 
 If something fails before the state is saved, the view goes back to how it was. If it's saved but Discord rejects the edit, the next click sends it again.
 
-`idle` and `onIdle` work like they do [for live views](../solid#how-long-it-lasts), but the message has to be public. Discord doesn't let a bot edit a private one after 15 minutes.
+`idle` and `onIdle` work like they do [for live views](./solid.mdx#how-long-it-lasts), but the message has to be public. Discord doesn't let a bot edit a private one after 15 minutes.
 
 ## Update it from other code
 
@@ -73,13 +73,13 @@ await view?.setState((draft) => {
 
 ## Several processes
 
-This works if your store has [`compareAndSet()`](../../stores#write-your-own). All the built-in ones do, as long as your Redis or Memcached client has the method it needs.
+This works if your store has [`compareAndSet()`](../stores/index.mdx#write-your-own). All the built-in ones do, as long as your Redis or Memcached client has the method it needs.
 
 When two people click at the same moment, both click handlers run, but only the first change is saved. The other person is told to try again. So if a click does something that must happen once, such as charging a card, make sure of that in your own database.
 
 ## On Workers
 
-Import `command` and `defineModule` from `harmonia.js/http`, and use a store with `compareAndSet()`, such as the [Durable Objects one](../../stores/durable-objects):
+Import `command` and `defineModule` from `harmonia.js/http`, and use a store with `compareAndSet()`, such as the [Durable Objects one](../stores/durable-objects.mdx):
 
 ```ts title="src/index.ts"
 import { createHandler } from "harmonia.js/http";
@@ -108,7 +108,7 @@ await app.views.with(env, order, viewId, (view) =>
 );
 ```
 
-For `idle` to end a view on time, [set an alarm](../../stores/durable-objects#expire-idle-views).
+For `idle` to end a view on time, [set an alarm](../stores/durable-objects.mdx#expire-idle-views).
 
 ### Live views over HTTP
 

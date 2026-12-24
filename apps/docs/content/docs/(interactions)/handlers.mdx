@@ -11,27 +11,27 @@ run: ({ interaction, options }) => `${interaction.user.displayName} said ${optio
 
 These are always there:
 
-| Name          | What it is                                                                              |
-| ------------- | --------------------------------------------------------------------------------------- |
-| `interaction` | The Discord.js interaction.                                                             |
-| `log`         | Writes to your [logs](../application#logging).                                          |
-| `module`      | The [module](../modules) it's in.                                                       |
-| `make()`      | Creates a [button](../components) or [select menu](../select-menus).                    |
-| `open()`      | Creates a [modal](../modals). Return it to show it.                                     |
-| `mount()`     | Sends a [Solid view](../ui/durable#update-it-from-other-code) and gives you its handle. |
+| Name          | What it is                                                                                                 |
+| ------------- | ---------------------------------------------------------------------------------------------------------- |
+| `interaction` | The Discord.js interaction.                                                                                |
+| `log`         | Writes to your [logs](<../(application)/application.mdx#logging>).                                         |
+| `module`      | The [module](<../(application)/modules.mdx>) it's in.                                                      |
+| `make()`      | Creates a [button](<../(components)/components.mdx>) or [select menu](<../(components)/select-menus.mdx>). |
+| `open()`      | Creates a [modal](<../(components)/modals.mdx>). Return it to show it.                                     |
+| `mount()`     | Sends a [Solid view](../ui/durable.mdx#update-it-from-other-code) and gives you its handle.                |
 
 The rest depends on the handler:
 
 | Handler                      | Also gets                                                                             |
 | ---------------------------- | ------------------------------------------------------------------------------------- |
-| Slash command                | [`options`](../options)                                                               |
+| Slash command                | [`options`](<../(commands)/options.mdx>)                                              |
 | User or message command      | `target`, the user or message that was picked                                         |
-| Button, select menu or modal | `state`, its [saved data](../component-state)                                         |
+| Button, select menu or modal | `state`, its [saved data](<../(components)/component-state.mdx>)                      |
 | Select menu                  | `values`, what was picked                                                             |
 | Modal                        | `fields`, what was typed                                                              |
 | Autocomplete                 | `value`, what's typed so far, and `options`. From the table above, only `interaction` |
 
-Every handler except autocomplete also gets `guards`, the values from its own [guards](../guards).
+Every handler except autocomplete also gets `guards`, the values from its own [guards](./guards.mdx).
 
 ## In `onError`
 

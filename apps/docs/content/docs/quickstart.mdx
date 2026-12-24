@@ -3,7 +3,7 @@ title: Quickstart
 description: Get a slash command running in your server.
 ---
 
-You'll make a bot with a `/ping` command. To run on Cloudflare Workers instead, see [HTTP and Workers](../http).
+You'll make a bot with a `/ping` command. To run on Cloudflare Workers instead, see [HTTP and Workers](<./(application)/http.mdx>).
 
 You need:
 
@@ -46,7 +46,7 @@ export const app = new Harmonia({
 });
 ```
 
-A [module](../modules) groups commands that belong together. The [store](../stores) saves data for buttons and other components, which you'll need as soon as you add one.
+A [module](<./(application)/modules.mdx>) groups commands that belong together. The [store](./stores/index.mdx) saves data for buttons and other components, which you'll need as soon as you add one.
 
 ## Publish it to Discord
 
@@ -90,7 +90,7 @@ Type `/ping` in your server.
 
 ## Next
 
-- Add [options](../options) to a command.
-- Send a [button](../components).
-- [Test](../testing) your commands without Discord.
-- [Shut down](../application#shut-down) cleanly when your host stops the bot.
+- Add [options](<./(commands)/options.mdx>) to a command.
+- Send a [button](<./(components)/components.mdx>).
+- [Test](<./(application)/testing.mdx>) your commands without Discord.
+- [Shut down](<./(application)/application.mdx#shut-down>) cleanly when your host stops the bot.

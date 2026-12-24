@@ -3,7 +3,7 @@ title: Testing
 description: Run commands and click buttons without Discord.
 ---
 
-`testBot()` runs your modules in a simulated Discord, so you don't need a token or a server. This tests the [module on the Buttons page](../components):
+`testBot()` runs your modules in a simulated Discord, so you don't need a token or a server. This tests the [module on the Buttons page](<../(components)/components.mdx>):
 
 ```ts title="greetings.test.ts"
 import { expect, test } from "bun:test";
@@ -83,7 +83,7 @@ Without `as`, commands come from a user called `user` who has no permissions, an
 | `followUps`  | The other messages that the handler sent.                              |
 | `modal`      | The modal, if the bot opened one.                                      |
 
-A reply changes when the bot edits its message, like it does on screen. That goes for [Solid views](../ui/solid) too:
+A reply changes when the bot edits its message, like it does on screen. That goes for [Solid views](../ui/solid.mdx) too:
 
 ```ts
 const reply = await bot.command("counter");
@@ -118,7 +118,7 @@ If your bot uses the answer, return the JSON that Discord would. Throw an error 
 
 ## Test an HTTP app
 
-Import `testBot()` from `harmonia.js/http/testing` instead. It takes the [settings of `createHandler()`](../api#harmoniajshttp), and the `env` that your handlers get:
+Import `testBot()` from `harmonia.js/http/testing` instead. It takes the [settings of `createHandler()`](../api.mdx#harmoniajshttp), and the `env` that your handlers get:
 
 ```ts
 import { testBot } from "harmonia.js/http/testing";

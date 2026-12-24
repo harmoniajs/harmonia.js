@@ -32,7 +32,7 @@ There are no custom IDs, and nothing to register. Everything else about Solid wo
 harmonia.js @harmonia.js/solid discord.js solid-js
 ```
 
-You need Solid 2. If your bot runs over [HTTP](../../http), leave out discord.js.
+You need Solid 2. If your bot runs over [HTTP](<../(application)/http.mdx>), leave out discord.js.
 
 Write JSX in `.tsx` files and add this to your TypeScript config:
 
@@ -76,7 +76,7 @@ import { defineConfig } from "vite";
 export default defineConfig({ plugins: [solid(), cloudflare()] });
 ```
 
-`wrangler dev` can't compile the JSX by itself, so use Vite to run the Worker. Workers also need [durable views](../durable#on-workers).
+`wrangler dev` can't compile the JSX by itself, so use Vite to run the Worker. Workers also need [durable views](./durable.mdx#on-workers).
 
 ## Who can use it
 
@@ -92,7 +92,7 @@ A command's guards only run when the view opens, not on each click.
 
 ## How long it lasts
 
-A view from `view()` lives in memory. It stops after 15 minutes, or when the bot restarts. For anything longer, use a [durable view](../durable).
+A view from `view()` lives in memory. It stops after 15 minutes, or when the bot restarts. For anything longer, use a [durable view](./durable.mdx).
 
 To end it early, call `end()` from `useView()`. The controls are disabled, or you can show something else:
 

@@ -3,15 +3,15 @@ title: State stores
 description: Choose where buttons, menus, modals and views are saved.
 ---
 
-Harmonia saves the data behind every button, select menu, modal and [durable view](../ui/durable). A store decides where.
+Harmonia saves the data behind every button, select menu, modal and [durable view](../ui/durable.mdx). A store decides where.
 
-| Store                                | Use it for                                        | After a restart                        |
-| ------------------------------------ | ------------------------------------------------- | -------------------------------------- |
-| [Memory](./memory)                   | Development and tests                             | Everything is gone                     |
-| [File](./file)                       | One bot on one machine                            | Still there                            |
-| [Redis](./redis)                     | Several processes                                 | Still there, if Redis saves to disk    |
-| [Memcached](./memcached)             | Several processes, if losing some buttons is fine | Still there, if Memcached kept running |
-| [Durable Objects](./durable-objects) | [Cloudflare Workers](../http)                     | Still there                            |
+| Store                                    | Use it for                                        | After a restart                        |
+| ---------------------------------------- | ------------------------------------------------- | -------------------------------------- |
+| [Memory](./memory.mdx)                   | Development and tests                             | Everything is gone                     |
+| [File](./file.mdx)                       | One bot on one machine                            | Still there                            |
+| [Redis](./redis.mdx)                     | Several processes                                 | Still there, if Redis saves to disk    |
+| [Memcached](./memcached.mdx)             | Several processes, if losing some buttons is fine | Still there, if Memcached kept running |
+| [Durable Objects](./durable-objects.mdx) | [Cloudflare Workers](<../(application)/http.mdx>) | Still there                            |
 
 When a component's data is gone, the message stays in Discord but clicking does nothing useful: the user sees "This interaction is no longer available."
 

@@ -1,5 +1,6 @@
 import { getMDXComponents } from "@/components/mdx";
 import { source } from "@/lib/source";
+import { Card } from "fumadocs-ui/components/card";
 import { createRelativeLink } from "fumadocs-ui/mdx";
 import { DocsBody, DocsDescription, DocsPage, DocsTitle } from "fumadocs-ui/layouts/docs/page";
 import type { Metadata } from "next";
@@ -21,7 +22,14 @@ export default async function Page({ params }: PageProperties) {
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription>{page.data.description}</DocsDescription>
       <DocsBody>
-        <Content components={getMDXComponents({ a: createRelativeLink(source, page) })} />
+        <Content
+          components={getMDXComponents({
+            a: createRelativeLink(source, page),
+            Card: ({ href = "", ...props }) => (
+              <Card {...props} href={source.resolveHref(href, page)} />
+            ),
+          })}
+        />
       </DocsBody>
     </DocsPage>
   );

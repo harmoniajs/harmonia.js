@@ -7,55 +7,55 @@ Hover over anything in your editor for its parameters, defaults and an example. 
 
 ## `harmonia.js`
 
-| Export                                                            | What it does                                                |
-| ----------------------------------------------------------------- | ----------------------------------------------------------- |
-| [`Harmonia`](../application)                                      | The app. Has `attach()`, `commandData()` and `views.get()`. |
-| [`defineModule()`](../modules)                                    | Groups commands, components and listeners.                  |
-| [`command()`](../commands)                                        | Defines a slash command or subcommand.                      |
-| [`command.group()`](../commands#subcommands)                      | Groups subcommands.                                         |
-| [`userCommand()`](../commands#apps-menu-commands)                 | Defines a command in a user's Apps menu.                    |
-| [`messageCommand()`](../commands#apps-menu-commands)              | Defines a command in a message's Apps menu.                 |
-| [`option`](../options)                                            | Defines slash command options.                              |
-| [`button()`](../components)                                       | Defines a button.                                           |
-| [`stringSelect()`](../select-menus)                               | Defines a menu of your own items.                           |
-| [`userSelect()`](../select-menus#users-roles-and-channels)        | Defines a menu of users.                                    |
-| [`roleSelect()`](../select-menus#users-roles-and-channels)        | Defines a menu of roles.                                    |
-| [`channelSelect()`](../select-menus#users-roles-and-channels)     | Defines a menu of channels.                                 |
-| [`mentionableSelect()`](../select-menus#users-roles-and-channels) | Defines a menu of users and roles.                          |
-| [`modal()`](../modals)                                            | Defines a modal.                                            |
-| [`field`](../modals#fields)                                       | Defines a modal's fields.                                   |
-| [`guard()`](../guards)                                            | Defines a check that runs before handlers.                  |
-| [`allow()`, `deny()`](../guards)                                  | A guard's results. Guards also receive them.                |
-| [`ephemeral()`](../responses#private-replies)                     | Makes a reply private.                                      |
+| Export                                                                              | What it does                                                |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| [`Harmonia`](<./(application)/application.mdx>)                                     | The app. Has `attach()`, `commandData()` and `views.get()`. |
+| [`defineModule()`](<./(application)/modules.mdx>)                                   | Groups commands, components and listeners.                  |
+| [`command()`](<./(commands)/commands.mdx>)                                          | Defines a slash command or subcommand.                      |
+| [`command.group()`](<./(commands)/commands.mdx#subcommands>)                        | Groups subcommands.                                         |
+| [`userCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                   | Defines a command in a user's Apps menu.                    |
+| [`messageCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                | Defines a command in a message's Apps menu.                 |
+| [`option`](<./(commands)/options.mdx>)                                              | Defines slash command options.                              |
+| [`button()`](<./(components)/components.mdx>)                                       | Defines a button.                                           |
+| [`stringSelect()`](<./(components)/select-menus.mdx>)                               | Defines a menu of your own items.                           |
+| [`userSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)        | Defines a menu of users.                                    |
+| [`roleSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)        | Defines a menu of roles.                                    |
+| [`channelSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)     | Defines a menu of channels.                                 |
+| [`mentionableSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>) | Defines a menu of users and roles.                          |
+| [`modal()`](<./(components)/modals.mdx>)                                            | Defines a modal.                                            |
+| [`field`](<./(components)/modals.mdx#fields>)                                       | Defines a modal's fields.                                   |
+| [`guard()`](<./(interactions)/guards.mdx>)                                          | Defines a check that runs before handlers.                  |
+| [`allow()`, `deny()`](<./(interactions)/guards.mdx>)                                | A guard's results. Guards also receive them.                |
+| [`ephemeral()`](<./(interactions)/responses.mdx#private-replies>)                   | Makes a reply private.                                      |
 
 ## `harmonia.js/http`
 
-The [HTTP versions](../http) of everything above except `Harmonia` and `Guard`, plus:
+The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harmonia` and `Guard`, plus:
 
-| Export                                          | What it does                                                                                               |
-| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [`createHandler()`](../http)                    | Answers Discord's requests. Has `fetch()`, `commandData()`, `views.with()`, `views.wake()` and `detach()`. |
-| [`guard.message()`](../http#guards) and friends | Defines a check for one kind of handler.                                                                   |
-| [`Register`](../http#type-env)                  | Sets the type of `env`.                                                                                    |
+| Export                                                             | What it does                                                                                               |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| [`createHandler()`](<./(application)/http.mdx>)                    | Answers Discord's requests. Has `fetch()`, `commandData()`, `views.with()`, `views.wake()` and `detach()`. |
+| [`guard.message()`](<./(application)/http.mdx#guards>) and friends | Defines a check for one kind of handler.                                                                   |
+| [`Register`](<./(application)/http.mdx#type-env>)                  | Sets the type of `env`.                                                                                    |
 
 `createHandler()` takes:
 
-| Setting               | What it does                                                                                         |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                              |
-| `modules`             | Modules to register. `commands`, `components`, `views` and `guards` can also go here directly.       |
-| `state`               | The [store](../stores), or a function that creates it from `env`. Required for components and views. |
-| `install`, `contexts` | Defaults for [where commands show up](../commands#where-it-shows-up). Commands can set their own.    |
-| `onError`             | Handles errors that no command, component or module did. See [Errors](../responses#errors).          |
-| `logger`              | Replaces the default logger, which prints to the console. See [Logging](../application#logging).     |
-| `token`               | The bot token, for [updating views from other code](../ui/durable#on-workers).                       |
-| `schedule`            | Sets an alarm to [end idle views](../stores/durable-objects#expire-idle-views) on time.              |
-| `resident`            | Allows [live views](../ui/durable#live-views-over-http) on a server that keeps running.              |
-| `fetch`               | Replaces the global `fetch`.                                                                         |
+| Setting               | What it does                                                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                                             |
+| `modules`             | Modules to register. `commands`, `components`, `views` and `guards` can also go here directly.                      |
+| `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components and views.       |
+| `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.   |
+| `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).     |
+| `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>). |
+| `token`               | The bot token, for [updating views from other code](./ui/durable.mdx#on-workers).                                   |
+| `schedule`            | Sets an alarm to [end idle views](./stores/durable-objects.mdx#expire-idle-views) on time.                          |
+| `resident`            | Allows [live views](./ui/durable.mdx#live-views-over-http) on a server that keeps running.                          |
+| `fetch`               | Replaces the global `fetch`.                                                                                        |
 
 ## `harmonia.js/ui`
 
-[Helpers](../ui) that build Discord's message objects: `embed()`, `row()`, `link()`, `message()`, `container()`, `text()`, `section()`, `divider()`, `gallery()`, `media()`, `thumbnail()` and `file()`.
+[Helpers](<./(components)/ui.mdx>) that build Discord's message objects: `embed()`, `row()`, `link()`, `message()`, `container()`, `text()`, `section()`, `divider()`, `gallery()`, `media()`, `thumbnail()` and `file()`.
 
 ## `harmonia.js/enums`
 
@@ -63,46 +63,46 @@ All of Discord's enums, for the Gateway and HTTP. The ones you'll most likely ne
 
 ## `harmonia.js/deployment`
 
-| Export                              | What it does                                           |
-| ----------------------------------- | ------------------------------------------------------ |
-| [`deployCommands()`](../deployment) | Publishes an app's commands, replacing what was there. |
+| Export                                              | What it does                                           |
+| --------------------------------------------------- | ------------------------------------------------------ |
+| [`deployCommands()`](<./(commands)/deployment.mdx>) | Publishes an app's commands, replacing what was there. |
 
 ## `harmonia.js/testing`
 
-| Export                    | What it does                                                |
-| ------------------------- | ----------------------------------------------------------- |
-| [`testBot()`](../testing) | Runs commands and clicks buttons in tests, without Discord. |
+| Export                                       | What it does                                                |
+| -------------------------------------------- | ----------------------------------------------------------- |
+| [`testBot()`](<./(application)/testing.mdx>) | Runs commands and clicks buttons in tests, without Discord. |
 
-For HTTP apps, it's in [`harmonia.js/http/testing`](../testing#test-an-http-app).
+For HTTP apps, it's in [`harmonia.js/http/testing`](<./(application)/testing.mdx#test-an-http-app>).
 
 ## Stores
 
-| Export                                          | Import path                    |
-| ----------------------------------------------- | ------------------------------ |
-| [`createMemoryStore()`](../stores/memory)       | `harmonia.js/stores/memory`    |
-| [`createFileStore()`](../stores/file)           | `harmonia.js/stores/file`      |
-| [`createRedisStore()`](../stores/redis)         | `harmonia.js/stores/redis`     |
-| [`createMemcachedStore()`](../stores/memcached) | `harmonia.js/stores/memcached` |
-| [`verifyStateStore()`](../stores#test-it)       | `harmonia.js/stores/testing`   |
+| Export                                             | Import path                    |
+| -------------------------------------------------- | ------------------------------ |
+| [`createMemoryStore()`](./stores/memory.mdx)       | `harmonia.js/stores/memory`    |
+| [`createFileStore()`](./stores/file.mdx)           | `harmonia.js/stores/file`      |
+| [`createRedisStore()`](./stores/redis.mdx)         | `harmonia.js/stores/redis`     |
+| [`createMemcachedStore()`](./stores/memcached.mdx) | `harmonia.js/stores/memcached` |
+| [`verifyStateStore()`](./stores/index.mdx#test-it) | `harmonia.js/stores/testing`   |
 
 The `StateStore` type is in `harmonia.js` and `harmonia.js/http`.
 
 ## `@harmonia.js/solid`
 
-| Export                                              | What it does                                      |
-| --------------------------------------------------- | ------------------------------------------------- |
-| [`view()`](../ui/solid)                             | Creates a live view.                              |
-| [`durable()`](../ui/durable)                        | Defines a view that survives restarts.            |
-| [`render()`](../ui/solid#messages-that-dont-change) | Renders a message that doesn't change.            |
-| [`useView()`](../ui/solid#how-long-it-lasts)        | Gets the current view, to end it.                 |
-| [Components](../ui/jsx)                             | `<Button>`, `<Container>`, `<Text>` and the rest. |
+| Export                                                 | What it does                                      |
+| ------------------------------------------------------ | ------------------------------------------------- |
+| [`view()`](./ui/solid.mdx)                             | Creates a live view.                              |
+| [`durable()`](./ui/durable.mdx)                        | Defines a view that survives restarts.            |
+| [`render()`](./ui/solid.mdx#messages-that-dont-change) | Renders a message that doesn't change.            |
+| [`useView()`](./ui/solid.mdx#how-long-it-lasts)        | Gets the current view, to end it.                 |
+| [Components](./ui/jsx.mdx)                             | `<Button>`, `<Container>`, `<Text>` and the rest. |
 
-| Import path                   | What it's for                                               |
-| ----------------------------- | ----------------------------------------------------------- |
-| `@harmonia.js/solid/preload`  | [Bun](../ui/solid#bun)                                      |
-| `@harmonia.js/solid/bun`      | [`Bun.build`](../ui/solid#bun)                              |
-| `@harmonia.js/solid/register` | [Node.js](../ui/solid#nodejs)                               |
-| `@harmonia.js/solid/vite`     | [Vite and Workers](../ui/solid#vite-and-cloudflare-workers) |
+| Import path                   | What it's for                                                  |
+| ----------------------------- | -------------------------------------------------------------- |
+| `@harmonia.js/solid/preload`  | [Bun](./ui/solid.mdx#bun)                                      |
+| `@harmonia.js/solid/bun`      | [`Bun.build`](./ui/solid.mdx#bun)                              |
+| `@harmonia.js/solid/register` | [Node.js](./ui/solid.mdx#nodejs)                               |
+| `@harmonia.js/solid/vite`     | [Vite and Workers](./ui/solid.mdx#vite-and-cloudflare-workers) |
 
 ## `harmonia.js/integrations`
 

@@ -3,7 +3,7 @@ title: Select menus
 description: Let people pick from your own list, or from users, roles and channels.
 ---
 
-Menus work like [buttons](../components): define one, list it in `components`, and create it with `make()`.
+Menus work like [buttons](./components.mdx): define one, list it in `components`, and create it with `make()`.
 
 ## Your own items
 
@@ -73,12 +73,12 @@ await make(pickChannel, { placeholder: "Pick a channel" });
 
 ## Settings in `make()`
 
-| Setting       | What it does                                      |
-| ------------- | ------------------------------------------------- |
-| `placeholder` | The text shown before anything is picked.         |
-| `minValues`   | The fewest items to pick. 1 by default.           |
-| `maxValues`   | The most items to pick, up to 25. 1 by default.   |
-| `disabled`    | Greys out the menu.                               |
-| `state`       | [Saved data](../component-state) for the handler. |
+| Setting       | What it does                                         |
+| ------------- | ---------------------------------------------------- |
+| `placeholder` | The text shown before anything is picked.            |
+| `minValues`   | The fewest items to pick. 1 by default.              |
+| `maxValues`   | The most items to pick, up to 25. 1 by default.      |
+| `disabled`    | Greys out the menu.                                  |
+| `state`       | [Saved data](./component-state.mdx) for the handler. |
 
-A menu takes up a whole row, so [`ui.row()`](../ui#rows) accepts only one.
+A menu takes up a whole row, so [`ui.row()`](./ui.mdx#rows) accepts only one.
