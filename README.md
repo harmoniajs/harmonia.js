@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/harmonia.js"><img src="https://img.shields.io/npm/v/harmonia.js/alpha?label=npm" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/harmonia.js"><img src="https://img.shields.io/npm/v/harmonia.js?label=npm" alt="npm version"></a>
   <a href="https://github.com/harmoniajs/harmonia.js/actions/workflows/release.yml"><img src="https://github.com/harmoniajs/harmonia.js/actions/workflows/release.yml/badge.svg" alt="CI and release status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
@@ -105,12 +105,12 @@ Press the button and the card turns green with your name on it. `shared: true` l
 ## Install
 
 ```sh
-npm install harmonia.js@alpha discord.js zod
+npm install harmonia.js discord.js zod
 ```
 
-For JSX, add `@harmonia.js/solid@alpha solid-js`. You need Node.js 24.15 or Bun 1.4, or later. Zod is what the first example uses; any [Standard Schema](https://standardschema.dev) library works. Commands, components and stores are in [`harmonia.js`](packages/harmonia), JSX in [`@harmonia.js/solid`](packages/solid).
+For JSX, add `@harmonia.js/solid solid-js`. You need Node.js 24.15 or Bun 1.4, or later. Zod is what the first example uses; any [Standard Schema](https://standardschema.dev) library works. Commands, components and stores are in [`harmonia.js`](packages/harmonia), JSX in [`@harmonia.js/solid`](packages/solid).
 
-Harmonia is in alpha, so APIs can change between releases.
+Until 1.0, a new minor version such as 0.2.0 can change the API. Patches such as 0.1.1 won't.
 
 ## Guides
 
@@ -128,7 +128,7 @@ Harmonia answers interactions. For Discord's other events, a module's `setup` ge
 
 ## Contributing
 
-Contributions are very welcome, and alpha is the best time: an awkward API can still be changed. Bug reports, guides that lost you, "this should be easier" and pull requests all help. [Open an issue](https://github.com/harmoniajs/harmonia.js/issues), or read [CONTRIBUTING.md](CONTRIBUTING.md) to get the code running.
+Contributions are very welcome, and now is the best time: before 1.0, an awkward API can still be changed. Bug reports, guides that lost you, "this should be easier" and pull requests all help. [Open an issue](https://github.com/harmoniajs/harmonia.js/issues), or read [CONTRIBUTING.md](CONTRIBUTING.md) to get the code running.
 
 ## License
 
