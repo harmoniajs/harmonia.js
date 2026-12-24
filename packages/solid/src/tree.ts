@@ -1,13 +1,14 @@
 import { createComponent, createRenderEffect, createRoot, flush, type Element } from "solid-js";
 import { ViewContext, type ViewControls } from "./context.js";
 import { controls, customId } from "./discord.js";
-import { Node, type Action } from "./node.js";
+import { fail, Node, type Action } from "./node.js";
 import { serialize, type MessagePayload } from "./serialize.js";
 import { setup } from "./setup.js";
 
 export interface Frame {
   payload: MessagePayload;
-  actions: Action[];
+  /** What each control does, by the last part of its custom ID. */
+  actions: ReadonlyMap<string, Action>;
   revision: number;
 }
 
@@ -21,10 +22,22 @@ export async function layout({ payload }: Frame): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function draw(root: Node, id: string, revision: number): Frame {
-  const actions: Action[] = [];
+/**
+ * A control without an ID gets a new custom ID in every revision. A click on an older message is
+ * refused then, because the control might mean something else by now.
+ */
+function draw(root: Node, view: string, revision: number): Frame {
+  const actions = new Map<string, Action>();
   const payload = serialize(root, {
-    action: (_, action) => customId(id, revision, actions.push(action) - 1),
+    action(node, action) {
+      const { id } = action;
+      if (id !== undefined && (!id || id.length > 60))
+        fail(node, "IDs can contain 1 to 60 characters");
+      const control = id === undefined ? `${revision}:${actions.size}` : `#${id}`;
+      if (actions.has(control)) fail(node, `another control has the ID "${id}"`);
+      actions.set(control, action);
+      return customId(view, control);
+    },
   });
   return { payload, actions, revision };
 }

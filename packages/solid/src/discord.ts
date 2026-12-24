@@ -7,14 +7,13 @@ import {
 import type { ViewClick, ViewMessage } from "harmonia.js/integrations";
 import type { Action } from "./node.js";
 
-export function customId(id: string, revision: number, index: number): string {
-  return `solid:${id}:${revision}:${index}`;
+export function customId(view: string, control: string): string {
+  return `solid:${view}:${control}`;
 }
 
 export function parseCustomId(value: string) {
-  const match = /^solid:([a-f0-9]{32}):(\d+):(\d+)$/.exec(value);
-  if (!match) return;
-  return { id: match[1]!, revision: Number(match[2]), index: Number(match[3]) };
+  const match = /^solid:([a-f0-9]{32}):(.+)$/.exec(value);
+  return match && { view: match[1]!, control: match[2]! };
 }
 
 /** Whether Discord would let a user submit this. A modified client can send anything. */

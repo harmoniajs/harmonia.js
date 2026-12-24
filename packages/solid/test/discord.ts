@@ -20,7 +20,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
   const last = () => sent.at(-1)!;
   const json = () => JSON.stringify(last());
   function id(index = 0) {
-    const match = json().match(/solid:[a-f0-9]{32}:\d+:\d+/g)?.[index];
+    const match = json().match(/solid:[a-f0-9]{32}:[^"]+/g)?.[index];
     if (!match) throw new Error(`Missing control ${index} in ${json()}`);
     return match;
   }

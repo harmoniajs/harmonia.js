@@ -37,7 +37,7 @@ export default defineModule({ name: "counter", commands: [count], views: [counte
 
 `state` takes a schema from any [Standard Schema](https://standardschema.dev) library. It has to return the same JSON object it was given, so leave out defaults and transforms.
 
-Call it with `{ shared: true }` to let everyone click: `counter({ count: 0 }, { shared: true })`.
+Call it with `{ shared: true }` to let everyone click: `counter({ count: 0 }, { shared: true })`. If they might click at the same time, [give the buttons an `id`](./solid.mdx#when-many-people-click).
 
 ## What gets saved
 
@@ -75,7 +75,7 @@ await view?.setState((draft) => {
 
 This works if your store has [`compareAndSet()`](../stores/index.mdx#write-your-own). All the built-in ones do, as long as your Redis or Memcached client has the method it needs.
 
-When two people click at the same moment, both click handlers run, but only the first change is saved. The other person is told to try again. So if a click does something that must happen once, such as charging a card, make sure of that in your own database.
+When two people click at the same moment, both click handlers run, but only the first change is saved. If the other button has an [`id`](./solid.mdx#when-many-people-click), its handler runs again on the new state. If not, that person is told to try again. So if a click does something that must happen once, such as charging a card, make sure of that in your own database.
 
 ## On Workers
 

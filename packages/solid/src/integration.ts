@@ -2,6 +2,7 @@ import type {
   Integration,
   IntegrationContext,
   IntegrationRuntime,
+  ViewClick,
   ViewMount,
   ViewResponse,
 } from "harmonia.js/integrations";
@@ -12,6 +13,9 @@ import { changed, openSession, tokenLifetime, unavailable, type Session } from "
 import type { DurableView, Request } from "./view.js";
 
 const durableLifetime = 24 * 60 * 60_000;
+
+/** Each try uses the store twice, and a free Worker gets 50 requests to other services. */
+const maxTries = 20;
 
 export const integration: Integration = { name: "solid", create };
 
@@ -70,6 +74,19 @@ function create(app: IntegrationContext): IntegrationRuntime {
     return sessions.get(id) ?? track(id, restore(id));
   }
 
+  /** Runs a click. If someone else saves the view first, it runs again on the state they saved. */
+  async function use(click: ViewClick, tries: number): Promise<void> {
+    try {
+      const target = parseCustomId(click.customId);
+      const session = target && (await load(target.view));
+      if (session) await session.dispatch(click, target.control);
+      else await click.tell(unavailable);
+    } catch (error) {
+      if (!(error instanceof StaleView) || tries === 1 || detached) throw error;
+      await use(click, tries - 1);
+    }
+  }
+
   return {
     async mount(view, context) {
       if (detached) throw new Error("Harmonia has detached");
@@ -94,10 +111,7 @@ function create(app: IntegrationContext): IntegrationRuntime {
     },
     async dispatch(click) {
       try {
-        const action = parseCustomId(click.customId);
-        const session = action && (await load(action.id));
-        if (session) await session.dispatch(click, action.revision, action.index);
-        else await click.tell(unavailable);
+        await use(click, maxTries);
       } catch (error) {
         const stale = error instanceof StaleView;
         if (!stale) app.report(error);
