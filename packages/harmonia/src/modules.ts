@@ -4,12 +4,15 @@ import type { AnyCommandDefinition } from "./commands.js";
 import type { AnyComponentDefinition } from "./components.js";
 import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition } from "./integrations.js";
+import type { Log } from "./logger.js";
 import type { ComponentResponse } from "./responses.js";
 
 /** What a module's `setup` receives. */
 export interface ModuleSetupContext {
   /** The Discord.js client passed to `app.attach()`. */
   client: Client;
+  /** Logs under the module's name. */
+  log: Log;
 }
 
 /** Undoes a module's `setup` when the app detaches. */
@@ -21,6 +24,8 @@ export interface InteractionErrorContext {
   error: Error;
   /** The Discord.js interaction. */
   interaction: Interaction;
+  /** Logs like the handler's own `log`. */
+  log: Log;
   /** The module that has the command or component. Missing if its saved data couldn't be loaded. */
   module?: HarmoniaModule;
 }

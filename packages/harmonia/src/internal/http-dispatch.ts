@@ -25,7 +25,7 @@ import {
   type ViewInstance,
   type ViewResponse,
 } from "../integrations.js";
-import type { LoggerFactory } from "../logger.js";
+import { createLog, type LoggerFactory } from "../logger.js";
 import { readOptions } from "../option-descriptor.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandAvailability, CommandRegistry } from "./command-registry.js";
@@ -244,30 +244,27 @@ export async function dispatch(
     const { name, module, guards = [], handler } = route;
     const { ephemeral } = handler;
     const policy = { update: route.update, ephemeral };
-    const log = logger(module?.name ?? name);
-    const about = { handler: name, interactionId };
-    const report = (cause: unknown, message: string) =>
-      log.error({ error: toError(cause), ...about }, message);
-    log.debug(about, "dispatching interaction");
+    const log = createLog(logger(module?.name ?? name), { handler: name, interactionId });
+    log.debug("dispatching interaction");
 
     let context: HandlerContext | undefined;
     let result: HttpResult | void;
     let mounted: ViewInstance | undefined;
     try {
-      context = { ...actions(), interaction, ...(await route.read()) };
+      context = { ...actions(), ...(await route.read()), interaction, module, log };
       result = await run(context);
     } catch (cause) {
       const error = toError(cause);
-      report(error, "interaction failed");
+      log.error({ error }, "interaction failed");
       // Without a context, the handler's own `onError` would miss what its type promises.
       if (context && (await handles(handler.onError, { ...context, error }))) return;
-      const shared = { error, env, interaction, module };
+      const shared = { error, env, interaction, module, log };
       if (await handles(module?.onError, shared)) return;
       if (await handles(config.onError, shared)) return;
       return apologize();
     }
-    await send(result, policy).catch((cause: unknown) => {
-      report(cause, "failed to send reply");
+    await send(result, policy).catch((error: unknown) => {
+      log.error({ error }, "failed to send reply");
       if (!responder.replied) return apologize();
     });
 
@@ -288,8 +285,8 @@ export async function dispatch(
         if (result === undefined) return responder.replied !== replied;
         await send(result, { ephemeral });
         return true;
-      } catch (cause) {
-        report(cause, "onError failed");
+      } catch (error) {
+        log.error({ error }, "onError failed");
         return false;
       }
     }

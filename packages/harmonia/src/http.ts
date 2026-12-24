@@ -26,7 +26,7 @@ import { createResponder } from "./internal/http-responder.js";
 import { createHttpViews } from "./internal/http-views.js";
 import { serializeSlash } from "./internal/serialize-command.js";
 import { isPrimitive } from "./internal/values.js";
-import { createLoggerFactory, type LoggerFactory } from "./logger.js";
+import { createLoggerFactory, type Log, type LoggerFactory } from "./logger.js";
 import type { StateStore } from "./store.js";
 
 export {
@@ -84,7 +84,7 @@ export {
   type HttpReply,
   type HttpResult,
 } from "./http-replies.js";
-export type { ErrorLog, Logger, LoggerFactory } from "./logger.js";
+export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 
 /** What a module's or app's `onError` receives. */
@@ -95,6 +95,8 @@ export interface HttpErrorContext {
   env: HttpEnv;
   /** Discord's interaction payload. */
   interaction: HandlerContext["interaction"];
+  /** Logs like the handler's own `log`. */
+  log: Log;
   /**
    * The module that has the command or component. Missing if that was passed to `createHandler()`
    * directly, or if its saved data couldn't be loaded.
@@ -167,7 +169,7 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   /**
    * Creates the loggers.
    *
-   * @defaultValue Prints errors to the console.
+   * @defaultValue Prints everything except `debug` to the console.
    */
   readonly logger?: LoggerFactory;
   /** Handles errors that no command, component or module handled. */

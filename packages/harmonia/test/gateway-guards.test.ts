@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { allow, command, deny, ephemeral, guard } from "../src/index.js";
+import { allow, button, command, deny, ephemeral, guard } from "../src/index.js";
+import { row } from "../src/ui.js";
 import {
   deferred,
   edited,
@@ -168,6 +169,31 @@ test.each(everyWay)("two guards can't add the same name (%s)", async (way) => {
   });
 
   expect(await refund()).toMatchObject([replied("Another guard already added `order`")]);
+});
+
+test("a denial can include a button that only this user can press", async () => {
+  const signIn = button({ id: "sign-in", run: () => "Signed in" });
+  const signedIn = guard(async ({ make, deny }) =>
+    deny({
+      content: "Sign in first.",
+      components: [row(await make(signIn, { label: "Sign in" }))],
+    }),
+  );
+  const refund = command({
+    name: "refund",
+    description: "Refund an order",
+    guards: [signedIn],
+    run: () => "unreachable",
+  });
+  const bot = await gatewayDiscord({ modules: [{ commands: [refund], components: [signIn] }] });
+
+  await bot.command("refund");
+  const { custom_id } = bot.calls[0]!.body.data.components[0].components[0];
+
+  expect(await bot.click(custom_id, { user: "5" })).toMatchObject([
+    repliedPrivately("This interaction is no longer available."),
+  ]);
+  expect(await bot.click(custom_id)).toMatchObject([replied("Signed in")]);
 });
 
 test("either side of .and() can deny, and the first denial wins", async () => {

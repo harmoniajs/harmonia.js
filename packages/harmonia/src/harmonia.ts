@@ -22,7 +22,7 @@ import {
 } from "./internal/gateway-dispatch.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
 import { toError } from "./internal/values.js";
-import { createLoggerFactory, type LoggerFactory } from "./logger.js";
+import { createLog, createLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
 import type { StandardSchemaV1 } from "./schema.js";
 import type { StateStore } from "./store.js";
@@ -36,7 +36,7 @@ export interface HarmoniaConfig {
   /**
    * Creates the loggers.
    *
-   * @defaultValue Prints errors to the console.
+   * @defaultValue Prints everything except `debug` to the console.
    */
   logger?: LoggerFactory;
   /** Checks that run before every command and component, and before their module's guards. */
@@ -151,7 +151,8 @@ export class Harmonia {
     try {
       views.attach(client);
       for (const module of this.modules) {
-        const cleanup = await module.setup?.({ client });
+        const log = createLog(logger(module.name ?? "harmonia"));
+        const cleanup = await module.setup?.({ client, log });
         if (cleanup) cleanups.push(cleanup);
       }
     } catch (cause) {
