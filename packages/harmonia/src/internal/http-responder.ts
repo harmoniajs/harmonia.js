@@ -137,16 +137,17 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   }
 
   /** Sends a reply, and returns where it is. */
-  async function sendReply(value: HttpReply | EphemeralReply, policy: ReplyPolicy) {
+  async function sendReply(
+    value: HttpReply | EphemeralReply,
+    policy: ReplyPolicy,
+  ): Promise<MessageTarget> {
     const answer = await deliver(value, policy, callback);
     const body: any = await answer.json();
     // Only the answer to a first response has more than the message.
-    return targetOf(body.resource?.message ?? body);
-  }
-
-  async function original() {
-    const answer = await call("reply lookup", "/messages/@original", { method: "GET" });
-    return targetOf(await answer.json());
+    const message = body.resource?.message ?? body;
+    if (!hasProperty(message, "id", isString) || !hasProperty(message, "channel_id", isString))
+      throw new Error("Discord returned a reply without an ID");
+    return { channelId: message.channel_id, messageId: message.id };
   }
 
   return {
@@ -157,7 +158,6 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     reply,
     edit,
     sendReply,
-    original,
     get deferral() {
       return deferral;
     },
@@ -168,12 +168,6 @@ export function createResponder(interaction: APIInteraction, send: Send) {
 }
 
 export type Responder = ReturnType<typeof createResponder>;
-
-function targetOf(message: unknown): MessageTarget {
-  if (!hasProperty(message, "id", isString) || !hasProperty(message, "channel_id", isString))
-    throw new Error("Discord returned a reply without an ID");
-  return { channelId: message.channel_id, messageId: message.id };
-}
 
 function isString(cause: unknown): cause is string {
   return isPrimitive(cause, "string");

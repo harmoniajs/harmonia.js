@@ -32,14 +32,12 @@ interface Call {
   authorization: string | null;
 }
 
+/** What the bot responds, in the HTTP response or in a request of its own. */
 interface Sent {
   /** The interaction response: 4 replies, 5 and 6 defer, 7 updates, 8 completes and 9 opens. */
   type: number;
   data: any;
 }
-
-/** What the bot answers if it already replied in a request of its own. */
-export const accepted: Sent = { type: 202, data: undefined };
 
 interface Payload {
   type: number;
@@ -103,7 +101,8 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
     const response = await app.fetch(await signed(JSON.stringify(body)), env, {
       waitUntil: (task) => tasks.push(task),
     });
-    const answer: any = response.status === 202 ? accepted : await response.json();
+    const callback = calls.findLast(({ path }) => path.endsWith("/callback"));
+    const answer: any = response.status === 202 ? callback?.body : await response.json();
     await Promise.all(tasks);
     return answer;
   }

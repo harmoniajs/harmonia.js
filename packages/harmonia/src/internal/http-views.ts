@@ -161,8 +161,9 @@ export function httpMount(
     ephemeral: !!ephemeral || isPrivate(source),
     async send(message) {
       if (responder.replied) throw new Error("Interaction already replied");
+      if (!source) return responder.sendReply(message, { ephemeral });
       await responder.reply(message, { update, ephemeral });
-      return source ? targetOf(source) : responder.original();
+      return targetOf(source);
     },
     edit: editWith(responder),
   };
