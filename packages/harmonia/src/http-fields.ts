@@ -1,4 +1,4 @@
-import { createFieldFactory, type FieldDescriptor } from "./field-descriptor.js";
+import { createFieldFactory, type FieldDescriptor, type FieldFactory } from "./field-descriptor.js";
 import type { HttpOptionValues } from "./http-options.js";
 
 /** A modal's fields by handler key. */
@@ -17,4 +17,4 @@ export type HttpFieldMap = Record<string, FieldDescriptor<any, HttpOptionValues>
  * }
  * ```
  */
-export const field = createFieldFactory<HttpOptionValues>();
+export const field: FieldFactory<HttpOptionValues> = createFieldFactory();
