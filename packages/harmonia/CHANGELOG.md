@@ -1,3 +1,9 @@
+## 0.1.1 (2026-12-24)
+
+### Fixes
+
+- publish with provenance ([#78](https://github.com/harmoniajs/harmonia.js/pull/78)) ([`addaba1`](https://github.com/harmoniajs/harmonia.js/commit/addaba1219c3c1b7799fc14c08c6d1cea1a35416))
+
 ## 0.1.0 (2026-12-24)
 
 ### Breaking Changes
