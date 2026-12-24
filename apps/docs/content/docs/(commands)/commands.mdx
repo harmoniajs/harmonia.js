@@ -19,24 +19,24 @@ const greet = command({
 export default defineModule({ name: "greetings", commands: [greet] });
 ```
 
-`run` handles the command, and what it returns is the reply. Add the module to your [app](../application), then [publish the command](../deployment).
+`run` handles the command, and what it returns is the reply. Add the module to your [app](<../(application)/application.mdx>), then [publish the command](./deployment.mdx).
 
-| Setting        | What it does                                                                        |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `name`         | The name in Discord: lowercase, without spaces.                                     |
-| `description`  | The description in Discord.                                                         |
-| `options`      | The command's inputs. See [Options](../options).                                    |
-| `run`          | Handles the command. See [what it receives](../handlers).                           |
-| `ephemeral`    | Shows replies only to the user.                                                     |
-| `defer`        | Gives you more than three seconds. See [Slow handlers](../responses#slow-handlers). |
-| `guards`       | [Checks](../guards) to run first.                                                   |
-| `autocomplete` | [Suggestions](../options#autocomplete) while the user types.                        |
-| `onError`      | Replies when something throws. See [Errors](../responses#errors).                   |
-| `permissions`  | The [permissions](#permissions) a member needs to see it.                           |
-| `translations` | Its text in [other languages](#translations).                                       |
-| `nsfw`         | Marks it as age-restricted.                                                         |
-| `install`      | Who can use it: [servers, users](#where-it-shows-up) or both.                       |
-| `contexts`     | [Where](#where-it-shows-up) they can use it.                                        |
+| Setting        | What it does                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| `name`         | The name in Discord: lowercase, without spaces.                                                          |
+| `description`  | The description in Discord.                                                                              |
+| `options`      | The command's inputs. See [Options](./options.mdx).                                                      |
+| `run`          | Handles the command. See [what it receives](<../(interactions)/handlers.mdx>).                           |
+| `ephemeral`    | Shows replies only to the user.                                                                          |
+| `defer`        | Gives you more than three seconds. See [Slow handlers](<../(interactions)/responses.mdx#slow-handlers>). |
+| `guards`       | [Checks](<../(interactions)/guards.mdx>) to run first.                                                   |
+| `autocomplete` | [Suggestions](./options.mdx#autocomplete) while the user types.                                          |
+| `onError`      | Replies when something throws. See [Errors](<../(interactions)/responses.mdx#errors>).                   |
+| `permissions`  | The [permissions](#permissions) a member needs to see it.                                                |
+| `translations` | Its text in [other languages](#translations).                                                            |
+| `nsfw`         | Marks it as age-restricted.                                                                              |
+| `install`      | Who can use it: [servers, users](#where-it-shows-up) or both.                                            |
+| `contexts`     | [Where](#where-it-shows-up) they can use it.                                                             |
 
 ## Subcommands
 
@@ -110,7 +110,7 @@ const lock = command({
 });
 ```
 
-A server's admins can still give the command to other people. If they shouldn't, check the permission in a [guard](../guards) too.
+A server's admins can still give the command to other people. If they shouldn't, check the permission in a [guard](<../(interactions)/guards.mdx>) too.
 
 Discord doesn't check permissions in DMs. If you publish globally, set [`contexts: ["guild"]`](#where-it-shows-up) to keep the command out of them.
 
@@ -136,7 +136,7 @@ const remind = command({
 
 If `install` includes `"user"`, the command works in all three unless you set `contexts`. Turn on **User Install** in the [developer portal](https://discord.com/developers/applications) first, under **Installation**.
 
-You can only [publish](../deployment#pick-a-scope) commands with either setting globally.
+You can only [publish](./deployment.mdx#pick-a-scope) commands with either setting globally.
 
 ## Translations
 

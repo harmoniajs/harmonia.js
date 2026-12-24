@@ -3,7 +3,7 @@ title: Memcached
 description: Share buttons between processes when losing a few is fine.
 ---
 
-Memcached throws data away when it runs out of memory and forgets everything when it restarts. Use [Redis](../redis) if a button has to work until it expires.
+Memcached throws data away when it runs out of memory and forgets everything when it restarts. Use [Redis](./redis.mdx) if a button has to work until it expires.
 
 ```ts title="app.ts"
 import { Harmonia } from "harmonia.js";
@@ -38,9 +38,9 @@ interface MemcachedStoreClient {
 
 - `gets` resolves to `null` when the key is missing.
 - `cas` resolves to `false` when someone else changed the value first.
-- `add` resolves to `false` when the key already exists. It's only needed for [durable views](../../ui/durable) that several processes share, or that run [over HTTP](../../http).
+- `add` resolves to `false` when the key already exists. It's only needed for [durable views](../ui/durable.mdx) that several processes share, or that run [over HTTP](<../(application)/http.mdx>).
 - Failed requests have to reject.
 
-You open the connection yourself. When the bot [shuts down](../../application#shut-down), close it last.
+You open the connection yourself. When the bot [shuts down](<../(application)/application.mdx#shut-down>), close it last.
 
 Lifetimes are rounded up to whole seconds, because that's all Memcached supports.

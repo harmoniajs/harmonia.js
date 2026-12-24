@@ -15,7 +15,7 @@ export const app = new Harmonia({ modules: [greetings], state });
 
 It creates the folder and tables for you, and needs Bun or Node.js 24.15 or later.
 
-When the bot [shuts down](../../application#shut-down), close it last:
+When the bot [shuts down](<../(application)/application.mdx#shut-down>), close it last:
 
 ```ts
 process.once("SIGTERM", async () => {

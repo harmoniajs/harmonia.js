@@ -3,7 +3,7 @@ title: Durable Objects
 description: Save buttons and views on Cloudflare Workers.
 ---
 
-Workers don't keep anything between requests, so [HTTP bots](../../http) need somewhere to save buttons and views. [Durable Objects](https://developers.cloudflare.com/durable-objects/) do that without a separate database. Copy this file into your Worker:
+Workers don't keep anything between requests, so [HTTP bots](<../(application)/http.mdx>) need somewhere to save buttons and views. [Durable Objects](https://developers.cloudflare.com/durable-objects/) do that without a separate database. Copy this file into your Worker:
 
 ```ts title="src/state.ts"
 import { DurableObject, exports } from "cloudflare:workers";
@@ -106,7 +106,7 @@ export default defineConfig({
 
 ## Publish commands
 
-`src/index.ts` only loads inside Workers now, so the [script that publishes commands](../../http#connect-it-to-discord) can't import it. Give it the modules instead:
+`src/index.ts` only loads inside Workers now, so the [script that publishes commands](<../(application)/http.mdx#connect-it-to-discord>) can't import it. Give it the modules instead:
 
 ```ts title="deploy.ts"
 import { deployCommands } from "harmonia.js/deployment";
@@ -126,7 +126,7 @@ The key and the store aren't used for this. If your handler sets `install`, `con
 
 ## Expire idle views
 
-A [durable view](../../ui/durable) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
+A [durable view](../ui/durable.mdx) with `idle` should end on time, but nothing is running to notice. Harmonia calls `schedule` with the deadline, and an alarm can call back when it's reached:
 
 ```ts title="src/timer.ts"
 import { DurableObject } from "cloudflare:workers";

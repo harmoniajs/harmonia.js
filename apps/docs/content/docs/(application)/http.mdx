@@ -30,7 +30,7 @@ export default createHandler({
 
 Import everything from `harmonia.js/http` rather than `harmonia.js`. Handlers get [Discord's own payloads](https://discord.com/developers/docs/interactions/receiving-and-responding): names are in `snake_case` and `attachments` is an array.
 
-Some values in them are numbers. `harmonia.js/enums` has [names for those](../api#harmoniajsenums):
+Some values in them are numbers. `harmonia.js/enums` has [names for those](../api.mdx#harmoniajsenums):
 
 ```ts
 import { messageCommand } from "harmonia.js/http";
@@ -93,7 +93,7 @@ Workers stop background work 30 seconds after the response, so longer jobs belon
 
 ## Buttons, menus and modals
 
-These work like they do [on the Gateway](../components). Put them in a module:
+These work like they do [on the Gateway](<../(components)/components.mdx>). Put them in a module:
 
 ```ts title="src/feedback.ts"
 import { button, command, defineModule, ephemeral, field, modal } from "harmonia.js/http";
@@ -134,11 +134,11 @@ export default createHandler({
 });
 ```
 
-There's a [Durable Objects store](../stores/durable-objects) you can copy. For a database such as D1, [write your own](../stores#write-your-own) and pass a function: `state: (env) => new MyStore(env.DB)`.
+There's a [Durable Objects store](../stores/durable-objects.mdx) you can copy. For a database such as D1, [write your own](../stores/index.mdx#write-your-own) and pass a function: `state: (env) => new MyStore(env.DB)`.
 
 ## Options and subcommands
 
-[Options](../options) and [subcommands](../commands#subcommands) also work like they do on the Gateway:
+[Options](<../(commands)/options.mdx>) and [subcommands](<../(commands)/commands.mdx#subcommands>) also work like they do on the Gateway:
 
 ```ts
 import { command, option } from "harmonia.js/http";
@@ -184,7 +184,7 @@ const transcribe = messageCommand({
 });
 ```
 
-A guard can't [defer by itself](../guards#slow-guards) here, so slow work has to go in `run`.
+A guard can't [defer by itself](<../(interactions)/guards.mdx#slow-guards>) here, so slow work has to go in `run`.
 
 Use `.and()` for a check that needs a value from the one before it:
 
@@ -207,7 +207,7 @@ const transcribe = messageCommand({
 });
 ```
 
-Modules and `createHandler()` take an `onError` too, for errors that nothing more specific replied to. They're tried in the [same order](../responses#errors) as on the Gateway:
+Modules and `createHandler()` take an `onError` too, for errors that nothing more specific replied to. They're tried in the [same order](<../(interactions)/responses.mdx#errors>) as on the Gateway:
 
 ```ts
 export default createHandler({
@@ -217,7 +217,7 @@ export default createHandler({
 });
 ```
 
-Every error is printed as soon as it happens, before any `onError` runs. Pass a [`logger`](../application#logging) to send them somewhere else.
+Every error is printed as soon as it happens, before any `onError` runs. Pass a [`logger`](./application.mdx#logging) to send them somewhere else.
 
 ## Type `env`
 
@@ -233,9 +233,9 @@ declare module "harmonia.js/http" {
 
 ## What's different from the Gateway
 
-|                            | Gateway                             | HTTP                                           |
-| -------------------------- | ----------------------------------- | ---------------------------------------------- |
-| Handlers get               | Discord.js objects                  | Discord's payloads, and `env`                  |
-| Sharing a button           | `definition.make({ shared: true })` | `make(definition, { shared: true })`           |
-| [Solid views](../ui/solid) | Live or durable                     | [Durable](../ui/durable#on-workers) on Workers |
-| Unknown commands           | Left to your own Discord.js code    | Answered as unavailable                        |
+|                                | Gateway                             | HTTP                                               |
+| ------------------------------ | ----------------------------------- | -------------------------------------------------- |
+| Handlers get                   | Discord.js objects                  | Discord's payloads, and `env`                      |
+| Sharing a button               | `definition.make({ shared: true })` | `make(definition, { shared: true })`               |
+| [Solid views](../ui/solid.mdx) | Live or durable                     | [Durable](../ui/durable.mdx#on-workers) on Workers |
+| Unknown commands               | Left to your own Discord.js code    | Answered as unavailable                            |

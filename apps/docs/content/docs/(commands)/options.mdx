@@ -37,7 +37,7 @@ Options are required unless you call `.optional()` or `.default()`. Discord does
 | `option.mentionable()` | Discord.js member, user or role |                                     |
 | `option.attachment()`  | Discord.js attachment           |                                     |
 
-`channelTypes` takes values such as `ChannelType.GuildText`, from [`harmonia.js/enums`](../api#harmoniajsenums).
+`channelTypes` takes values such as `ChannelType.GuildText`, from [`harmonia.js/enums`](../api.mdx#harmoniajsenums).
 
 ## Choices
 
@@ -94,4 +94,4 @@ Harmonia sends Discord the first 25 suggestions. Users can still submit anything
 
 The function gets `value`, what the user has typed, along with `interaction` and the `options` filled in so far. `value` is text even for a number option, because the user might not have finished typing.
 
-[Guards](../guards) don't run for autocomplete. If the suggestions are private, check who's asking in the function.
+[Guards](<../(interactions)/guards.mdx>) don't run for autocomplete. If the suggestions are private, check who's asking in the function.

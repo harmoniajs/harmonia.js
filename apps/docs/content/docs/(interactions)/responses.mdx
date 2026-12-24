@@ -7,9 +7,9 @@ Return the reply from `run`. It can be:
 
 - A string.
 - Discord.js reply options, such as `{ content, embeds, components, files }`.
-- A [Components V2 message](../ui#components-v2) from `ui.message()`.
-- A [modal](../modals) from `open()`.
-- A [Solid view](../ui/solid).
+- A [Components V2 message](<../(components)/ui.mdx#components-v2>) from `ui.message()`.
+- A [modal](<../(components)/modals.mdx>) from `open()`.
+- A [Solid view](../ui/solid.mdx).
 
 A command always has to return one, and TypeScript tells you if a branch doesn't. Buttons and select menus can also return nothing, which leaves their message as it is. So can a modal that was opened from a message.
 
@@ -46,7 +46,7 @@ const report = command({
 });
 ```
 
-The user sees "thinking..." in the meantime. [Guards](../guards#slow-guards) don't get the extra time.
+The user sees "thinking..." in the meantime. [Guards](./guards.mdx#slow-guards) don't get the extra time.
 
 Text over 2,000 characters continues in more messages. Without `defer`, it's an error.
 
@@ -89,7 +89,7 @@ When a guard or `run` throws, Harmonia looks for an `onError` on:
 2. Its module.
 3. The app.
 
-The first one that replies wins. If none do, the user sees "Something went wrong." Only they can see it, unless `defer` already started a public reply. Either way, the error is [logged](../application#logging).
+The first one that replies wins. If none do, the user sees "Something went wrong." Only they can see it, unless `defer` already started a public reply. Either way, the error is [logged](<../(application)/application.mdx#logging>).
 
 ```ts
 const report = command({
