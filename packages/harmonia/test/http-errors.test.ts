@@ -156,11 +156,8 @@ test.each(everyWay)(
   "an error nothing handles is logged and answered privately (%s)",
   async (way) => {
     const { bot, refund } = await refundBot(way, { run: fail });
-    const subject = way === "button" ? "action" : "command";
 
-    expect(await refund()).toMatchObject(
-      repliedPrivately(`The ${subject} could not be completed.`),
-    );
+    expect(await refund()).toMatchObject(repliedPrivately("Something went wrong."));
     expect(bot.logged).toMatchObject([{ error: outage }]);
   },
 );
@@ -270,7 +267,7 @@ test("a reply that can't be sent skips every onError", async () => {
     { onError },
   );
 
-  expect(await refund()).toMatchObject(repliedPrivately("The command could not be completed."));
+  expect(await refund()).toMatchObject(repliedPrivately("Something went wrong."));
   expect(bot.logged).toMatchObject([{ error: expect.any(RangeError) }]);
   expect(asked).toBe(0);
 });

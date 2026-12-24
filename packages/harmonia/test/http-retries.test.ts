@@ -82,7 +82,7 @@ test("a rate limit that outlasts a Worker isn't waited out", async () => {
   const { sent, logged } = await transcribe(() => limited(60));
 
   expect(waits).toEqual([]);
-  expect(sent).toEqual(["Hello!", "The command could not be completed."]);
+  expect(sent).toEqual(["Hello!", "Something went wrong."]);
   expect(logged[0]?.error.message).toBe("Discord reply edit failed (429)");
 });
 
@@ -103,7 +103,7 @@ test("the waits vary, so that commands don't all try again together", async () =
 test("after four more attempts, the user is told that it failed", async () => {
   const { sent, logged } = await transcribe(down, down, down, down, down);
 
-  expect(sent).toEqual([...Array(5).fill("Hello!"), "The command could not be completed."]);
+  expect(sent).toEqual([...Array(5).fill("Hello!"), "Something went wrong."]);
   expect(waits).toEqual([200, 400, 800, 1600]);
   expect(logged.map(({ error }) => error.message)).toEqual(["Discord reply edit failed (503)"]);
 });
@@ -111,6 +111,6 @@ test("after four more attempts, the user is told that it failed", async () => {
 test("during an outage, telling the user doesn't start another round of retries", async () => {
   const { sent, logged } = await transcribe(...Array(100).fill(down));
 
-  expect(sent).toEqual([...Array(5).fill("Hello!"), "The command could not be completed."]);
+  expect(sent).toEqual([...Array(5).fill("Hello!"), "Something went wrong."]);
   expect(logged).toHaveLength(2);
 });

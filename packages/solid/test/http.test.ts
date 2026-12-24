@@ -144,7 +144,7 @@ test("replies with an error when the first save fails", async () => {
   const { type, data } = await bot.command("open");
   expect({ type, content: data.content }).toEqual({
     type: 4,
-    content: "The command could not be completed.",
+    content: "Something went wrong.",
   });
   expect(bot.logged).toMatchObject([{ error: { message: "Store unavailable" } }]);
 });
