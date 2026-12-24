@@ -117,8 +117,8 @@ export interface SubmittedModal<Resolved extends ResolvedValues> {
   };
 }
 
-type Reader<Value, Resolved extends ResolvedValues, Input = any> = (
-  answer: Input,
+type Reader<Value, Resolved extends ResolvedValues> = (
+  answer: any,
   modal: SubmittedModal<Resolved>,
 ) => Value;
 
@@ -214,16 +214,31 @@ const limits = ({ min, max }: FieldLimits, most: number) => ({
   max_values: max ?? most,
 });
 
-const channelMenu = ({ placeholder, channelTypes }: ChannelFieldConfig) => ({
-  type: ComponentType.ChannelSelect as const,
+const menu = <Type extends ComponentType>(type: Type, { placeholder }: SelectFieldConfig) => ({
+  type,
   placeholder,
-  channel_types: channelTypes && [...channelTypes],
+});
+
+const stringMenu = (config: SelectFieldConfig & FieldChoices<string | StringSelectChoice>) => ({
+  ...menu(ComponentType.StringSelect, config),
+  options: stringSelectOptions(choices(config.options)),
+});
+
+const channelMenu = (config: ChannelFieldConfig) => ({
+  ...menu(ComponentType.ChannelSelect, config),
+  channel_types: config.channelTypes && [...config.channelTypes],
 });
 
 const upload = ({ fileTypes }: FileFieldConfig) => ({
   type: ComponentType.FileUpload as const,
   file_types: fileTypes && [...fileTypes],
 });
+
+/** Keeps what Discord sent: text, a number, a boolean, or every picked value. */
+const whole = (answer: any) => answer;
+
+/** A menu sends an array, even for one value. */
+const first = ([value]: any[]) => value;
 
 /** The values a handler receives for a modal's fields. */
 export type InferFields<Fields extends Record<string, FieldDescriptor<any, any>>> = {
@@ -239,16 +254,203 @@ export function readFields<
   return Object.fromEntries(entries) as InferFields<Fields>;
 }
 
+/** The type of `field`. */
+export interface FieldFactory<Resolved extends ResolvedValues> {
+  /**
+   * Defines a single-line text input.
+   *
+   * @param label - The text above the input, up to 45 characters.
+   * @param config - Length limits, a placeholder and initial text.
+   * @returns A field whose value is a `string`.
+   */
+  text(label: string, config?: TextFieldConfig): RequiredField<string, Resolved>;
+  /**
+   * Defines a multi-line text input.
+   *
+   * @param label - The text above the input, up to 45 characters.
+   * @param config - Length limits, a placeholder and initial text.
+   * @returns A field whose value is a `string`.
+   */
+  paragraph(label: string, config?: TextFieldConfig): RequiredField<string, Resolved>;
+  /**
+   * Defines a menu to pick one of your own items from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - Up to 25 items, and a placeholder.
+   * @returns A field whose value is the item's value.
+   *
+   * @example
+   * ```ts
+   * field.select("Why?", { options: ["Spam", "Cheating"] });
+   * ```
+   */
+  select<const Choice extends string | StringSelectChoice>(
+    label: string,
+    config: SelectFieldConfig & FieldChoices<Choice>,
+  ): RequiredField<ChoiceValue<Choice>, Resolved>;
+  /**
+   * Defines a menu to pick several of your own items from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - Up to 25 items, a placeholder and limits.
+   * @returns A field whose value is an array of the picked items' values.
+   */
+  multiselect<const Choice extends string | StringSelectChoice>(
+    label: string,
+    config: SelectFieldConfig & FieldLimits & FieldChoices<Choice>,
+  ): RequiredField<ChoiceValue<Choice>[], Resolved>;
+  /**
+   * Defines a list of radio buttons, which shows every item at once.
+   *
+   * @param label - The text above the list, up to 45 characters.
+   * @param config - Two to ten items.
+   * @returns A field whose value is the item's value.
+   */
+  radio<const Choice extends string | FieldChoice>(
+    label: string,
+    config: BaseFieldConfig & FieldChoices<Choice>,
+  ): RequiredField<ChoiceValue<Choice>, Resolved>;
+  /**
+   * Defines a list of checkboxes.
+   *
+   * @param label - The text above the list, up to 45 characters.
+   * @param config - Up to ten items, and limits.
+   * @returns A field whose value is an array of the checked items' values.
+   */
+  checkboxes<const Choice extends string | FieldChoice>(
+    label: string,
+    config: BaseFieldConfig & FieldLimits & FieldChoices<Choice>,
+  ): RequiredField<ChoiceValue<Choice>[], Resolved>;
+  /**
+   * Defines a single checkbox. The user can always leave it unchecked.
+   *
+   * @param label - The text next to the checkbox, up to 45 characters.
+   * @param config - Whether it starts checked.
+   * @returns A field whose value is a `boolean`.
+   */
+  checkbox(label: string, config?: CheckboxFieldConfig): FieldDescriptor<boolean, Resolved>;
+  /**
+   * Defines a menu to pick a user from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder.
+   * @returns A field whose value is a Discord.js user, or Discord's payload over HTTP.
+   */
+  user(label: string, config?: SelectFieldConfig): RequiredField<Resolved["user"], Resolved>;
+  /**
+   * Defines a menu to pick several users from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder and limits.
+   * @returns A field whose value is an array of Discord.js users, or Discord's payloads over HTTP.
+   */
+  users(
+    label: string,
+    config?: SelectFieldConfig & FieldLimits,
+  ): RequiredField<Resolved["user"][], Resolved>;
+  /**
+   * Defines a menu to pick a role from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder.
+   * @returns A field whose value is a Discord.js role, or Discord's payload over HTTP.
+   */
+  role(label: string, config?: SelectFieldConfig): RequiredField<Resolved["role"], Resolved>;
+  /**
+   * Defines a menu to pick several roles from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder and limits.
+   * @returns A field whose value is an array of Discord.js roles, or Discord's payloads over HTTP.
+   */
+  roles(
+    label: string,
+    config?: SelectFieldConfig & FieldLimits,
+  ): RequiredField<Resolved["role"][], Resolved>;
+  /**
+   * Defines a menu to pick a channel from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder and the allowed channel types.
+   * @returns A field whose value is a Discord.js channel, or Discord's payload over HTTP.
+   */
+  channel(label: string, config?: ChannelFieldConfig): RequiredField<Resolved["channel"], Resolved>;
+  /**
+   * Defines a menu to pick several channels from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder, the allowed channel types and limits.
+   * @returns A field whose value is an array of Discord.js channels, or Discord's payloads over
+   * HTTP.
+   */
+  channels(
+    label: string,
+    config?: ChannelFieldConfig & FieldLimits,
+  ): RequiredField<Resolved["channel"][], Resolved>;
+  /**
+   * Defines a menu to pick a user or a role from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder.
+   * @returns A field whose value is a Discord.js member, user or role, or Discord's user or role
+   * payload over HTTP.
+   */
+  mentionable(
+    label: string,
+    config?: SelectFieldConfig,
+  ): RequiredField<Resolved["mentionable"], Resolved>;
+  /**
+   * Defines a menu to pick several users and roles from.
+   *
+   * @param label - The text above the menu, up to 45 characters.
+   * @param config - A placeholder and limits.
+   * @returns A field whose value is an array of Discord.js members, users and roles, or Discord's
+   * payloads over HTTP.
+   */
+  mentionables(
+    label: string,
+    config?: SelectFieldConfig & FieldLimits,
+  ): RequiredField<Resolved["mentionable"][], Resolved>;
+  /**
+   * Defines an upload for one file.
+   *
+   * @param label - The text above the upload, up to 45 characters.
+   * @param config - The allowed file types.
+   * @returns A field whose value is a Discord.js attachment, or Discord's payload over HTTP.
+   */
+  file(label: string, config?: FileFieldConfig): RequiredField<Resolved["attachment"], Resolved>;
+  /**
+   * Defines an upload for several files.
+   *
+   * @param label - The text above the upload, up to 45 characters.
+   * @param config - The allowed file types and limits.
+   * @returns A field whose value is an array of Discord.js attachments, or Discord's payloads over
+   * HTTP.
+   */
+  files(
+    label: string,
+    config?: FileFieldConfig & FieldLimits,
+  ): RequiredField<Resolved["attachment"][], Resolved>;
+  /**
+   * Defines a color picker.
+   *
+   * @param label - The text above the picker, up to 45 characters.
+   * @param config - The color to start with.
+   * @returns A field whose value is a `number`, such as `0x5865f2`.
+   */
+  color(label: string, config?: ColorFieldConfig): RequiredField<number, Resolved>;
+}
+
 /** Creates `field` for one runtime. */
-export function createFieldFactory<Resolved extends ResolvedValues>() {
+export function createFieldFactory<Resolved extends ResolvedValues>(): FieldFactory<Resolved> {
   type Kind = keyof ResolvedValues;
   type Modal = SubmittedModal<Resolved>;
 
-  function define<Value, Input>(
+  function define<Value>(
     label: string,
     { description, customId }: BaseFieldConfig,
     component: FieldData["component"],
-    read: Reader<Value, Resolved, Input>,
+    read: Reader<Value, Resolved>,
   ) {
     const data = { label, description, customId, component: { ...component, required: true } };
     return new RequiredField<Value, Resolved>(data, read);
@@ -266,7 +468,7 @@ export function createFieldFactory<Resolved extends ResolvedValues>() {
         placeholder: config.placeholder,
         value: config.value,
       },
-      (text: string) => text,
+      whole,
     );
 
   function find<K extends Kind>(modal: Modal, kind: K, id: string): Resolved[K] {
@@ -287,105 +489,27 @@ export function createFieldFactory<Resolved extends ResolvedValues>() {
       ids.map((id) => find(modal, kind, id));
 
   return {
-    /**
-     * Defines a single-line text input.
-     *
-     * @param label - The text above the input, up to 45 characters.
-     * @param config - Length limits, a placeholder and initial text.
-     * @returns A field whose value is a `string`.
-     */
-    text: (label: string, config: TextFieldConfig = {}) =>
-      input(TextInputStyle.Short, label, config),
-
-    /**
-     * Defines a multi-line text input.
-     *
-     * @param label - The text above the input, up to 45 characters.
-     * @param config - Length limits, a placeholder and initial text.
-     * @returns A field whose value is a `string`.
-     */
-    paragraph: (label: string, config: TextFieldConfig = {}) =>
-      input(TextInputStyle.Paragraph, label, config),
-
-    /**
-     * Defines a menu to pick one of your own items from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - Up to 25 items, and a placeholder.
-     * @returns A field whose value is the item's value.
-     *
-     * @example
-     * ```ts
-     * field.select("Why?", { options: ["Spam", "Cheating"] });
-     * ```
-     */
-    select: <const Choice extends string | StringSelectChoice>(
-      label: string,
-      config: SelectFieldConfig & FieldChoices<Choice>,
-    ) =>
+    text: (label, config = {}) => input(TextInputStyle.Short, label, config),
+    paragraph: (label, config = {}) => input(TextInputStyle.Paragraph, label, config),
+    select: (label, config) => define(label, config, stringMenu(config), first),
+    multiselect: (label, config) =>
       define(
         label,
         config,
         {
-          type: ComponentType.StringSelect,
-          placeholder: config.placeholder,
-          options: stringSelectOptions(choices(config.options)),
-        },
-        ([value]: readonly [ChoiceValue<Choice>]) => value,
-      ),
-
-    /**
-     * Defines a menu to pick several of your own items from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - Up to 25 items, a placeholder and limits.
-     * @returns A field whose value is an array of the picked items' values.
-     */
-    multiselect: <const Choice extends string | StringSelectChoice>(
-      label: string,
-      config: SelectFieldConfig & FieldLimits & FieldChoices<Choice>,
-    ) =>
-      define(
-        label,
-        config,
-        {
-          type: ComponentType.StringSelect,
-          placeholder: config.placeholder,
-          options: stringSelectOptions(choices(config.options)),
+          ...stringMenu(config),
           ...limits(config, config.options.length),
         },
-        (values: ChoiceValue<Choice>[]) => values,
+        whole,
       ),
-
-    /**
-     * Defines a list of radio buttons, which shows every item at once.
-     *
-     * @param label - The text above the list, up to 45 characters.
-     * @param config - Two to ten items.
-     * @returns A field whose value is the item's value.
-     */
-    radio: <const Choice extends string | FieldChoice>(
-      label: string,
-      config: BaseFieldConfig & FieldChoices<Choice>,
-    ) =>
+    radio: (label, config) =>
       define(
         label,
         config,
         { type: ComponentType.RadioGroup, options: choices(config.options) },
-        (value: ChoiceValue<Choice>) => value,
+        whole,
       ),
-
-    /**
-     * Defines a list of checkboxes.
-     *
-     * @param label - The text above the list, up to 45 characters.
-     * @param config - Up to ten items, and limits.
-     * @returns A field whose value is an array of the checked items' values.
-     */
-    checkboxes: <const Choice extends string | FieldChoice>(
-      label: string,
-      config: BaseFieldConfig & FieldLimits & FieldChoices<Choice>,
-    ) =>
+    checkboxes: (label, config) =>
       define(
         label,
         config,
@@ -394,186 +518,52 @@ export function createFieldFactory<Resolved extends ResolvedValues>() {
           options: choices(config.options),
           ...limits(config, config.options.length),
         },
-        (values: ChoiceValue<Choice>[]) => values,
+        whole,
       ),
-
-    /**
-     * Defines a single checkbox. The user can always leave it unchecked.
-     *
-     * @param label - The text next to the checkbox, up to 45 characters.
-     * @param config - Whether it starts checked.
-     * @returns A field whose value is a `boolean`.
-     */
-    checkbox: (label: string, config: CheckboxFieldConfig = {}) =>
-      new FieldDescriptor<boolean, Resolved>(
+    checkbox: (label, { description, customId, default: checked } = {}) =>
+      new FieldDescriptor(
         {
           label,
-          description: config.description,
-          customId: config.customId,
-          component: { type: ComponentType.Checkbox, default: config.default },
+          description,
+          customId,
+          component: { type: ComponentType.Checkbox, default: checked },
         },
-        (checked) => checked,
+        whole,
       ),
-
-    /**
-     * Defines a menu to pick a user from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder.
-     * @returns A field whose value is a Discord.js user, or Discord's payload over HTTP.
-     */
-    user: (label: string, config: SelectFieldConfig = {}) =>
+    user: (label, config = {}) =>
+      define(label, config, menu(ComponentType.UserSelect, config), one("user")),
+    users: (label, config = {}) =>
       define(
         label,
         config,
-        { type: ComponentType.UserSelect, placeholder: config.placeholder },
-        one("user"),
-      ),
-
-    /**
-     * Defines a menu to pick several users from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder and limits.
-     * @returns A field whose value is an array of Discord.js users, or Discord's payloads over HTTP.
-     */
-    users: (label: string, config: SelectFieldConfig & FieldLimits = {}) =>
-      define(
-        label,
-        config,
-        {
-          type: ComponentType.UserSelect,
-          placeholder: config.placeholder,
-          ...limits(config, 25),
-        },
+        { ...menu(ComponentType.UserSelect, config), ...limits(config, 25) },
         many("user"),
       ),
-
-    /**
-     * Defines a menu to pick a role from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder.
-     * @returns A field whose value is a Discord.js role, or Discord's payload over HTTP.
-     */
-    role: (label: string, config: SelectFieldConfig = {}) =>
+    role: (label, config = {}) =>
+      define(label, config, menu(ComponentType.RoleSelect, config), one("role")),
+    roles: (label, config = {}) =>
       define(
         label,
         config,
-        { type: ComponentType.RoleSelect, placeholder: config.placeholder },
-        one("role"),
-      ),
-
-    /**
-     * Defines a menu to pick several roles from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder and limits.
-     * @returns A field whose value is an array of Discord.js roles, or Discord's payloads over HTTP.
-     */
-    roles: (label: string, config: SelectFieldConfig & FieldLimits = {}) =>
-      define(
-        label,
-        config,
-        {
-          type: ComponentType.RoleSelect,
-          placeholder: config.placeholder,
-          ...limits(config, 25),
-        },
+        { ...menu(ComponentType.RoleSelect, config), ...limits(config, 25) },
         many("role"),
       ),
-
-    /**
-     * Defines a menu to pick a channel from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder and the allowed channel types.
-     * @returns A field whose value is a Discord.js channel, or Discord's payload over HTTP.
-     */
-    channel: (label: string, config: ChannelFieldConfig = {}) =>
-      define(label, config, channelMenu(config), one("channel")),
-
-    /**
-     * Defines a menu to pick several channels from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder, the allowed channel types and limits.
-     * @returns A field whose value is an array of Discord.js channels, or Discord's payloads over
-     * HTTP.
-     */
-    channels: (label: string, config: ChannelFieldConfig & FieldLimits = {}) =>
+    channel: (label, config = {}) => define(label, config, channelMenu(config), one("channel")),
+    channels: (label, config = {}) =>
       define(label, config, { ...channelMenu(config), ...limits(config, 25) }, many("channel")),
-
-    /**
-     * Defines a menu to pick a user or a role from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder.
-     * @returns A field whose value is a Discord.js member, user or role, or Discord's user or role
-     * payload over HTTP.
-     */
-    mentionable: (label: string, config: SelectFieldConfig = {}) =>
+    mentionable: (label, config = {}) =>
+      define(label, config, menu(ComponentType.MentionableSelect, config), one("mentionable")),
+    mentionables: (label, config = {}) =>
       define(
         label,
         config,
-        { type: ComponentType.MentionableSelect, placeholder: config.placeholder },
-        one("mentionable"),
-      ),
-
-    /**
-     * Defines a menu to pick several users and roles from.
-     *
-     * @param label - The text above the menu, up to 45 characters.
-     * @param config - A placeholder and limits.
-     * @returns A field whose value is an array of Discord.js members, users and roles, or Discord's
-     * payloads over HTTP.
-     */
-    mentionables: (label: string, config: SelectFieldConfig & FieldLimits = {}) =>
-      define(
-        label,
-        config,
-        {
-          type: ComponentType.MentionableSelect,
-          placeholder: config.placeholder,
-          ...limits(config, 25),
-        },
+        { ...menu(ComponentType.MentionableSelect, config), ...limits(config, 25) },
         many("mentionable"),
       ),
-
-    /**
-     * Defines an upload for one file.
-     *
-     * @param label - The text above the upload, up to 45 characters.
-     * @param config - The allowed file types.
-     * @returns A field whose value is a Discord.js attachment, or Discord's payload over HTTP.
-     */
-    file: (label: string, config: FileFieldConfig = {}) =>
-      define(label, config, upload(config), one("attachment")),
-
-    /**
-     * Defines an upload for several files.
-     *
-     * @param label - The text above the upload, up to 45 characters.
-     * @param config - The allowed file types and limits.
-     * @returns A field whose value is an array of Discord.js attachments, or Discord's payloads over
-     * HTTP.
-     */
-    files: (label: string, config: FileFieldConfig & FieldLimits = {}) =>
+    file: (label, config = {}) => define(label, config, upload(config), one("attachment")),
+    files: (label, config = {}) =>
       define(label, config, { ...upload(config), ...limits(config, 10) }, many("attachment")),
-
-    /**
-     * Defines a color picker.
-     *
-     * @param label - The text above the picker, up to 45 characters.
-     * @param config - The color to start with.
-     * @returns A field whose value is a `number`, such as `0x5865f2`.
-     */
-    color: (label: string, config: ColorFieldConfig = {}) =>
-      define(
-        label,
-        config,
-        { type: ComponentType.ColorPicker, default: config.default },
-        (color: number) => color,
-      ),
+    color: (label, config = {}) =>
+      define(label, config, { type: ComponentType.ColorPicker, default: config.default }, whole),
   };
 }

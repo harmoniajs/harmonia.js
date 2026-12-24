@@ -1,6 +1,10 @@
 import type { APIInteractionDataResolvedChannel, Attachment, Channel, User } from "discord.js";
 import type { MentionableSelectValue, RoleSelectValue } from "./components.js";
-import { createFieldFactory, type FieldDescriptor as Descriptor } from "./field-descriptor.js";
+import {
+  createFieldFactory,
+  type FieldDescriptor as Descriptor,
+  type FieldFactory,
+} from "./field-descriptor.js";
 
 export type {
   BaseFieldConfig,
@@ -47,4 +51,4 @@ export type FieldMap = Record<string, FieldDescriptor<any>>;
  * }
  * ```
  */
-export const field = createFieldFactory<GatewayFieldValues>();
+export const field: FieldFactory<GatewayFieldValues> = createFieldFactory();
