@@ -64,13 +64,6 @@ export interface DurableOptions<State extends object> extends Omit<ViewOptions, 
   /** A unique ID, saved with every view. Renaming it breaks messages already sent. */
   readonly id: string;
   /**
-   * Increase this when saved state or controls stop being compatible. Messages from older versions
-   * stop working.
-   *
-   * @defaultValue 1
-   */
-  version?: number;
-  /**
    * How long the view works after it's sent, such as `"7d"`, or `null` to never expire.
    *
    * @defaultValue "24h"

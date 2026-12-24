@@ -9,7 +9,7 @@ import type {
 import { parseCustomId } from "./discord.js";
 import { day, milliseconds } from "./lifecycle.js";
 import { StaleView } from "./persistence.js";
-import { readRecord, storeKey } from "./record.js";
+import { readRecord, storeKey, validateState } from "./record.js";
 import { openSession, tokenLifetime, type Session } from "./session.js";
 import type { DurableView, Request } from "./view.js";
 
@@ -47,7 +47,8 @@ function create(app: IntegrationContext): IntegrationRuntime {
       throw new Error(`Register ${definition.id} in \`views\` before using it`);
     const { lifetime = day } = definition;
     const expiresAt = lifetime === null ? Infinity : Date.now() + milliseconds(lifetime);
-    return openSession(options(id, owner, expiresAt), request, context);
+    const initial = await validateState(definition.state, request.initial);
+    return openSession(options(id, owner, expiresAt), { definition, initial }, context);
   }
 
   async function restore(id: string) {
@@ -57,10 +58,18 @@ function create(app: IntegrationContext): IntegrationRuntime {
     const expiresAt = record.expiresAt ?? Infinity;
     if (expiresAt <= Date.now()) return;
     const definition = definitions.get(record.definition);
-    if (definition?.version !== record.version) return;
+    if (!definition) return;
+    let initial;
+    try {
+      initial = await validateState(definition.state, record.state);
+    } catch (cause) {
+      // The state stays saved, so that undoing the change makes the view work again.
+      app.report(new Error(`Saved state of view ${definition.id} doesn't fit`, { cause }));
+      return;
+    }
     return openSession(
       options(id, record.owner, expiresAt),
-      { definition, initial: record.state },
+      { definition, initial },
       { record, encoded },
     );
   }

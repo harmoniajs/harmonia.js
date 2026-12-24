@@ -5,7 +5,7 @@ import { layout, type Frame } from "./tree.js";
 import type { DurableRequest } from "./view.js";
 
 type State = SavedView["state"];
-type Details = Omit<SavedView, "definition" | "version" | "state" | "revision" | "layout">;
+type Details = Omit<SavedView, "definition" | "state" | "revision" | "layout">;
 
 /** The view has to be loaded again, such as when another request or process saved it first. */
 export class StaleView extends Error {
@@ -15,15 +15,18 @@ export class StaleView extends Error {
   }
 }
 
-/** @param encoded - The saved record this view was restored from. */
-export async function createPersistence(
+/**
+ * @param request - The view, with a state that fits its schema.
+ * @param encoded - The saved record this view was restored from.
+ */
+export function createPersistence(
   store: StateStore,
   id: string,
   { definition, initial }: DurableRequest<State>,
   encoded: string | null = null,
 ) {
   const key = storeKey(id);
-  let saved = await validateState(definition.state, initial);
+  let saved = initial;
   const [state, set] = createStore(structuredClone(saved));
 
   async function write(next: string | null, lifetime: number | null) {
@@ -48,7 +51,6 @@ export async function createPersistence(
       const record: SavedView = {
         ...details,
         definition: definition.id,
-        version: definition.version ?? 1,
         state: next,
         revision: frame.revision,
         layout: await layout(frame),
@@ -67,4 +69,4 @@ export async function createPersistence(
   };
 }
 
-export type Persistence = Awaited<ReturnType<typeof createPersistence>>;
+export type Persistence = ReturnType<typeof createPersistence>;

@@ -2,7 +2,6 @@ import type { StandardSchemaV1, ViewTarget } from "harmonia.js/integrations";
 
 export interface SavedView {
   definition: string;
-  version: number;
   owner: string | null;
   /** Null until Discord confirms the message, or someone uses it. */
   target: ViewTarget | null;
@@ -27,8 +26,8 @@ function id(value: string): string {
   return value;
 }
 
-function integer(value: number, min = 0): number {
-  if (!Number.isSafeInteger(value) || value < min) throw new RangeError("Invalid saved number");
+function integer(value: number): number {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Invalid saved number");
   return value;
 }
 
@@ -38,7 +37,6 @@ export function readRecord(encoded: string): SavedView | undefined {
     if (!isPlainObject(data.state)) return;
     return {
       definition: id(data.definition),
-      version: integer(data.version, 1),
       owner: data.owner === null ? null : id(data.owner),
       target:
         data.target === null

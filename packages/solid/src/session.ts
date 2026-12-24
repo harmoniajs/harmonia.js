@@ -45,7 +45,7 @@ export async function openSession(
   const view =
     "live" in request
       ? request.live
-      : await createPersistence(options.app.state, options.id, request, restored?.encoded);
+      : createPersistence(options.app.state, options.id, request, restored?.encoded);
   const session = new Session(options, view, restored?.record);
   await session.start(origin);
   return session;

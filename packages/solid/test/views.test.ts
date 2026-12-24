@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { z } from "zod";
 import { Button, Container, Divider, Message, Text, durable, render, view } from "../src/index.js";
 import { storeKey } from "../src/record.js";
 import { discord } from "./discord.js";
@@ -302,14 +303,36 @@ test("sends nothing if the first save fails", async () => {
   expect(cleaned).toBe(1);
 });
 
-test("refuses incompatible versions and unregistered definitions", async () => {
+test("refuses unregistered definitions", async () => {
   const definition = counter();
   await using bot = discord([definition]);
   await expect(bot.mount(counter()(initial))).rejects.toThrow("Register counter");
   const handle = await bot.mount(definition(initial));
-  const newer = durable({ ...definition, version: 2 });
-  await bot.restart([newer]);
-  expect(await bot.get(newer, handle.id)).toBeUndefined();
+  const renamed = durable({ ...definition, id: "counter-2" });
+  await bot.restart([renamed]);
+  expect(await bot.get(renamed, handle.id)).toBeUndefined();
+});
+
+test("a view with state that no longer fits is unavailable until the change is undone", async () => {
+  const definition = counter();
+  await using bot = discord([definition]);
+  const handle = await bot.mount(definition(initial));
+  const strict = durable({
+    ...definition,
+    state: z.custom<typeof initial>(() => false, "Too old"),
+  });
+  await bot.restart([strict]);
+  const click = bot.click();
+  await click.dispatch();
+  expect(click.replies).toEqual(["expired"]);
+  expect(await bot.get(strict, handle.id)).toBeUndefined();
+  const [error] = bot.errors as Error[];
+  expect(error?.message).toBe("Saved state of view counter doesn't fit");
+  expect(error?.cause).toEqual(new TypeError("Too old"));
+
+  await bot.restart([definition]);
+  await bot.click().dispatch();
+  expect(bot.json()).toContain("**Counter:** 1 / 2");
 });
 
 test("changed layouts refresh the message before accepting new actions", async () => {
