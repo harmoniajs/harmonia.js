@@ -71,7 +71,8 @@ jobs:
         working-directory: packages/solid
         run: |
           node --import @harmonia.js/solid/register consumer/smoke.tsx
-          bun --preload @harmonia.js/solid/preload consumer/smoke.tsx
+          # Solid's own tsconfig would point Bun at the source instead of the build.
+          bun --tsconfig-override=../../tsconfig.json --preload @harmonia.js/solid/preload consumer/smoke.tsx
       - name: Test package exports
         working-directory: packages/harmonia
         run: |
