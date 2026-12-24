@@ -266,7 +266,19 @@ interface ButtonBase extends ChildrenProps {
   disabled?: boolean;
 }
 
-interface ActionButtonProps extends ButtonBase {
+/** Props of everything that a user can click or pick from. */
+interface ControlProps {
+  /**
+   * Accepts clicks on older versions of the message, as long as a control with this ID is there and
+   * isn't disabled. Use it when a click always means the same thing, such as a vote. It has to be
+   * unique in the view and can contain up to 60 characters.
+   *
+   * @defaultValue None. If the message changed in the meantime, the user is told to try again.
+   */
+  id?: string;
+}
+
+interface ActionButtonProps extends ButtonBase, ControlProps {
   href?: never;
   /** Handles a click. */
   onClick: ActionHandler;
@@ -281,6 +293,7 @@ interface ActionButtonProps extends ButtonBase {
 interface LinkButtonProps extends ButtonBase {
   /** The page to open. */
   href: string;
+  id?: never;
   onClick?: never;
   style?: never;
 }
@@ -323,6 +336,7 @@ export function Button(props: ButtonProps): Element {
         type: ComponentType.Button,
         style: styles[props.style ?? "primary"],
         custom_id: scope.action(node, {
+          id: props.id,
           componentType: ComponentType.Button,
           handler: props.onClick,
           disabled: props.disabled ?? false,
@@ -336,7 +350,7 @@ export function Button(props: ButtonProps): Element {
   });
 }
 
-interface SelectBase {
+interface SelectBase extends ControlProps {
   /** Handles a selection. `values` has what the user picked. */
   onChange: ActionHandler;
   /** The text shown before anything is picked, up to 150 characters. */
@@ -392,6 +406,7 @@ function select<Type extends SelectType>(
   return {
     type,
     custom_id: scope.action(node, {
+      id: props.id,
       componentType: type,
       handler: props.onChange,
       disabled,

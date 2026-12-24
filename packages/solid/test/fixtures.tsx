@@ -252,3 +252,32 @@ export function settling() {
     },
   });
 }
+
+/** Everyone has one vote, and `closed` greys out the buttons. */
+export const poll = durable({
+  id: "poll",
+  state: z.object({ votes: z.record(z.string(), z.string()), closed: z.boolean() }),
+  render(state, setState) {
+    const count = (choice: string) =>
+      Object.values(state.votes).filter((vote) => vote === choice).length;
+    return (
+      <Row>
+        <For each={["yes", "no"]}>
+          {(choice) => (
+            <Button
+              id={choice}
+              disabled={state.closed}
+              onClick={({ userId }) =>
+                setState((draft) => {
+                  draft.votes[userId] = choice;
+                })
+              }
+            >
+              {choice}: {count(choice)}
+            </Button>
+          )}
+        </For>
+      </Row>
+    );
+  },
+});

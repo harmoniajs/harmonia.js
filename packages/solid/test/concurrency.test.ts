@@ -2,9 +2,52 @@ import { expect, test } from "bun:test";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import { integration } from "../src/integration.js";
 import { discord } from "./discord.js";
-import { counter, slowCounter } from "./fixtures.js";
+import { counter, poll, slowCounter } from "./fixtures.js";
 
 const initial = { count: 0, visible: true };
+const nobody = { votes: {}, closed: false };
+
+/** Clicks from 20 people who all see the same message. */
+function crowd(bot: ReturnType<typeof discord>) {
+  return Array.from({ length: 20 }, (_, index) => {
+    const click = bot.click(bot.id(index % 2));
+    click.event.userId = `user-${index}`;
+    return click;
+  });
+}
+
+test("everyone's click on a control with an ID counts", async () => {
+  await using bot = discord([poll]);
+  await bot.mount(poll(nobody, { shared: true }));
+  const clicks = crowd(bot);
+  await Promise.all(clicks.map((click) => click.dispatch()));
+  expect(clicks.flatMap(({ replies }) => replies)).toEqual([]);
+  expect(bot.json()).toContain("yes: 10");
+  expect(bot.json()).toContain("no: 10");
+});
+
+test("everyone's click counts when each one is a request of its own", async () => {
+  await using bot = discord([poll], { resident: false });
+  await bot.mount(poll(nobody, { shared: true }));
+  const clicks = crowd(bot);
+  await Promise.all(clicks.map((click) => click.dispatch(bot.peer())));
+  expect(clicks.flatMap(({ replies }) => replies)).toEqual([]);
+  expect(bot.json()).toContain("yes: 10");
+  expect(bot.json()).toContain("no: 10");
+  expect(bot.errors).toEqual([]);
+});
+
+test("a click on a control with an ID is refused once the control is disabled", async () => {
+  await using bot = discord([poll]);
+  const handle = await bot.mount(poll(nobody));
+  const late = bot.click();
+  await handle.setState((draft) => {
+    draft.closed = true;
+  });
+  await late.dispatch();
+  expect(late.replies).toEqual(["This message changed. Try again."]);
+  expect(handle.state.votes).toEqual({});
+});
 
 test("each request restores the view and only one of two simultaneous clicks wins", async () => {
   const definition = counter();

@@ -179,14 +179,14 @@ export class Session {
     });
   }
 
-  dispatch(click: ViewClick, revision: number, index: number) {
-    return this.run(() => this.click(click, revision, index));
+  dispatch(click: ViewClick, control: string) {
+    return this.run(() => this.click(click, control));
   }
 
-  private async click(click: ViewClick, revision: number, index: number) {
+  private async click(click: ViewClick, control: string) {
     const { owner, expiresAt } = this.options;
     const { channelId, messageId } = click;
-    // It closed while this click was waiting. The next click loads it again.
+    // It closed while this click was waiting, so it has to be loaded again.
     if (this.closed) throw new StaleView();
     this.target ??= { channelId, messageId };
     const elsewhere = messageId !== this.target.messageId || channelId !== this.target.channelId;
@@ -194,13 +194,12 @@ export class Session {
     if (owner !== null && click.userId !== owner)
       return click.tell("This interaction belongs to someone else.");
     if (this.isIdle()) return this.finish(this.onIdle, click);
-    if (this.current.revision !== revision) {
+    const action = this.current.actions.get(control);
+    if (!action || !accepts(action, click)) {
       // The message shows an older frame, because of a double click or a failed edit.
       await this.write(this.current.payload, click);
       return click.tell(changed);
     }
-    const action = this.current.actions[index];
-    if (!action || !accepts(action, click)) return click.tell(unavailable);
     const { interaction, userId, values } = click;
     await this.change(() => action.handler({ interaction, userId, values }), click);
   }

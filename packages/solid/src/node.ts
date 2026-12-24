@@ -30,6 +30,7 @@ export interface ActionEvent {
 export type ActionHandler = (event: ActionEvent) => void;
 
 export interface Action {
+  readonly id?: string;
   readonly componentType: ComponentType;
   readonly handler: ActionHandler;
   readonly disabled: boolean;

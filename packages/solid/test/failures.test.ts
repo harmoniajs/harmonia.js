@@ -166,6 +166,22 @@ test("detaching waits for every view, even if one fails to open", async () => {
   expect(bot.json()).toContain("Wait 1");
 });
 
+test("a click that's still waiting when the bot stops isn't an error", async () => {
+  await using bot = discord();
+  const working = Promise.withResolvers<void>();
+  await bot.mount(slowCounter(working.promise));
+  const running = bot.click().dispatch();
+  await Bun.sleep(0);
+  const waiting = bot.click();
+  const waited = waiting.dispatch();
+  await Bun.sleep(0);
+  const detaching = bot.restart();
+  working.resolve();
+  await Promise.all([running, waited, detaching]);
+  expect(waiting.replies).toEqual(["This message changed. Try again."]);
+  expect(bot.errors).toEqual([]);
+});
+
 test("a click that never finishes doesn't keep other views open", async () => {
   let cleaned = 0;
   const bot = discord();

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Button, Container, Divider, Message, Text, durable, render } from "../src/index.js";
+import { Button, Container, Divider, Message, Text, durable, render, view } from "../src/index.js";
 import { storeKey } from "../src/record.js";
 import { discord } from "./discord.js";
 import {
@@ -246,9 +246,20 @@ test("checks select type, bounds, choices and disabled controls", async () => {
   await bot.click(id, 3, ["forged"]).dispatch();
   await bot.click(id, 3, ["one", "two"]).dispatch();
   await bot.click(bot.id(1), 5, ["123"]).dispatch();
-  expect(bot.sent).toHaveLength(1);
+  expect(bot.last().components[0]).toEqual({ type: 10, content: "Choose" });
   await bot.click(id, 3, ["two"]).dispatch();
   expect(bot.last().components[0]).toEqual({ type: 10, content: "two" });
+});
+
+test("checks the IDs of controls", async () => {
+  await using bot = discord();
+  const mount = (...ids: string[]) =>
+    bot.mount(view(() => ids.map((id) => Button({ id, onClick() {}, children: "Click" }))));
+  await mount("a".repeat(60), "b");
+  expect(bot.id()).toHaveLength(100);
+  await expect(mount("a", "a")).rejects.toThrow('Button: another control has the ID "a"');
+  await expect(mount("")).rejects.toThrow("Button: IDs can contain 1 to 60 characters");
+  await expect(mount("a".repeat(61))).rejects.toThrow("Button: IDs can contain 1 to 60 characters");
 });
 
 test("a handler can end its own view with the latest state", async () => {
