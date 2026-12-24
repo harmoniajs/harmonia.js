@@ -40,7 +40,7 @@ export interface HarmoniaModule {
   readonly components?: readonly AnyComponentDefinition[];
   /** Durable views to register. */
   readonly views?: readonly ViewDefinition[];
-  /** Checks that run before the guards of every command and component in the module. */
+  /** Checks that run before every command and component in the module, and before their guards. */
   readonly guards?: readonly AnyGuard[];
   /** Runs when the app attaches to a client. Return a function to clean up when it detaches. */
   readonly setup?: (

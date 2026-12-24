@@ -41,9 +41,11 @@ const isOwner = inServer.and(({ interaction, guild, allow, deny }) =>
 
 A handler with `guards: [isOwner]` gets `guild` too.
 
-## Guard a whole module
+## Guard a module or the whole app
 
-```ts
+Modules take `guards` too:
+
+```ts title="modules/admin.ts"
 export default defineModule({
   name: "admin",
   commands: [ban, kick],
@@ -52,12 +54,26 @@ export default defineModule({
 });
 ```
 
-Module guards run first, then the command's own, each in the order you list them. The first denial stops everything after it.
+So does the app, for checks that apply to everything:
 
-TypeScript can't see a module guard's values in `run`. If a handler needs one, put the guard on the handler.
+```ts title="app.ts"
+const notBanned = guard(({ interaction, allow, deny }) =>
+  banned.has(interaction.user.id) ? deny(ephemeral("You can't use this bot.")) : allow(),
+);
+
+export const app = new Harmonia({
+  modules: [admin],
+  state: createMemoryStore(),
+  guards: [notBanned],
+});
+```
+
+The app's guards run first, then the module's, then the handler's own, each in the order you list them. The first denial stops everything after it.
+
+`run` only gets values from the handler's own guards. If `ban` needs `guild`, put `inServer` on `ban` as well. It still runs once per interaction, even though `isOwner` uses it too.
 
 ## Good to know
 
-- Autocomplete doesn't run guards.
+- Autocomplete and clicks inside a [view](../ui/solid) don't run guards.
 - A command's guards don't run again when someone clicks the button it sent. Put guards on the button too, or on the module.
 - Don't pass `allow()` a name that handlers already have, such as `options` or `state`. It would replace the original.

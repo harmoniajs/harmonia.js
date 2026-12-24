@@ -37,8 +37,6 @@ export interface GuardDeny {
   readonly response: ResponseValue | WrappedResponse;
 }
 
-interface GuardExtensionData {}
-
 /** A guard's check. */
 export type GuardCallback<Previous extends object, Extension extends object> = (
   context: GuardContext<Previous>,
@@ -51,11 +49,13 @@ export type GuardCallback<Previous extends object, Extension extends object> = (
  * @typeParam Previous - The values it needs from guards before it.
  */
 export class Guard<Extension extends object, Previous extends object = object> {
-  /** The check. */
-  readonly callback: GuardCallback<Previous, Extension>;
+  /** Only exists in types. */
+  declare readonly types?: (previous: Previous) => Extension;
+  /** The check, after the ones it was added to with `.and()`. Each runs once per interaction. */
+  readonly checks: readonly GuardCallback<any, object>[];
 
-  constructor(callback: GuardCallback<Previous, Extension>) {
-    this.callback = callback;
+  constructor(...checks: GuardCallback<any, object>[]) {
+    this.checks = checks;
   }
 
   /**
@@ -74,15 +74,7 @@ export class Guard<Extension extends object, Previous extends object = object> {
   and<Next extends object>(
     callback: GuardCallback<Previous & Extension, Next>,
   ): Guard<Extension & Next, Previous> {
-    return new Guard(async (context) => {
-      const first = await this.callback(context);
-      if (first[guardResult] === "deny") return first;
-
-      const second = await callback({ ...context, ...first.extension });
-      if (second[guardResult] === "deny") return second;
-
-      return allow({ ...first.extension, ...second.extension });
-    });
+    return new Guard(...this.checks, callback);
   }
 }
 
@@ -136,7 +128,7 @@ export function allow(): GuardAllow<Record<never, never>>;
  * @returns The result, for a guard to return.
  */
 export function allow<Extension extends object>(extension: Extension): GuardAllow<Extension>;
-export function allow(extension: GuardExtensionData = {}): GuardAllow<GuardExtensionData> {
+export function allow(extension: object = {}): GuardAllow<object> {
   return {
     [guardResult]: "allow",
     extension,

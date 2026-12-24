@@ -61,7 +61,7 @@ const message = (id: string, content = "") => ({
 
 /** Attaches an app to a real Discord.js client whose requests are recorded instead of sent. */
 export async function gatewayDiscord(
-  config: Pick<HarmoniaConfig, "modules" | "onError"> &
+  config: Pick<HarmoniaConfig, "modules" | "guards" | "onError"> &
     Partial<Pick<HarmoniaConfig, "state" | "logger">>,
 ) {
   const calls: Call[] = [];
@@ -193,11 +193,11 @@ export async function refundBot(
   way: Way,
   handler: Handler,
   module: Pick<HarmoniaModule, "guards" | "onError"> = {},
-  onError?: HarmoniaConfig["onError"],
+  app: Pick<HarmoniaConfig, "guards" | "onError"> = {},
 ) {
   const refundButton = button({ id: "refund", ...handler });
   const bot = await gatewayDiscord({
-    onError,
+    ...app,
     modules: [
       {
         ...module,

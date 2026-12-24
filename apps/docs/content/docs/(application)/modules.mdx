@@ -30,15 +30,15 @@ export default defineModule({
 
 Add it to your app's [`modules`](../application). Every setting is optional:
 
-| Setting      | What it does                                                                       |
-| ------------ | ---------------------------------------------------------------------------------- |
-| `name`       | Labels log messages. It doesn't change command names or component IDs.             |
-| `commands`   | [Commands](../commands) to register.                                               |
-| `components` | [Buttons](../components), [select menus](../select-menus) and [modals](../modals). |
-| `views`      | [Durable views](../ui/durable).                                                    |
-| `guards`     | [Guards](../guards#guard-a-whole-module) for every command and component here.     |
-| `setup`      | Runs when the app attaches to a client.                                            |
-| `onError`    | Handles errors that a command or component didn't.                                 |
+| Setting      | What it does                                                                              |
+| ------------ | ----------------------------------------------------------------------------------------- |
+| `name`       | Labels log messages. It doesn't change command names or component IDs.                    |
+| `commands`   | [Commands](../commands) to register.                                                      |
+| `components` | [Buttons](../components), [select menus](../select-menus) and [modals](../modals).        |
+| `views`      | [Durable views](../ui/durable).                                                           |
+| `guards`     | [Guards](../guards#guard-a-module-or-the-whole-app) for every command and component here. |
+| `setup`      | Runs when the app attaches to a client.                                                   |
+| `onError`    | Handles errors that a command or component didn't.                                        |
 
 ## Listen to other events
 

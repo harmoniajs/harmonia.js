@@ -335,6 +335,56 @@ test("app and module guards run before a handler's own", async () => {
   expect(order).toEqual(["app", "module", "own"]);
 });
 
+test("run only gets values from the handler's own guards", async () => {
+  const adds = (values: object) => () => allow(values);
+  let names: string[] = [];
+  const refund = command({
+    name: "refund",
+    description: "Refund an order",
+    guards: [adds({ order: "A-1" })],
+    run(context) {
+      names = Object.keys(context);
+      return "Refunded";
+    },
+  });
+  const bot = httpDiscord({
+    guards: [adds({ plan: "free" })],
+    modules: [{ guards: [adds({ server: "Shop" })], commands: [refund] }],
+  });
+
+  await bot.command("refund");
+
+  expect(names).toContain("order");
+  expect(names).not.toContain("server");
+  expect(names).not.toContain("plan");
+});
+
+test("a guard listed many times runs once per interaction", async () => {
+  let checks = 0;
+  const inServer = guard(() => {
+    checks++;
+    return allow({ server: "Shop" });
+  });
+  const isStaff = inServer.and(({ server }) => allow({ role: `${server} staff` }));
+  const isPremium = inServer.and(({ server }) => allow({ plan: `${server} premium` }));
+  const refund = command({
+    name: "refund",
+    description: "Refund an order",
+    guards: [isStaff, isPremium],
+    run: ({ server, role, plan }) => `${server}, ${role}, ${plan}`,
+  });
+  const bot = httpDiscord({
+    guards: [inServer],
+    modules: [{ guards: [isStaff], commands: [refund] }],
+  });
+
+  expect((await bot.command("refund")).data.content).toBe("Shop, Shop staff, Shop premium");
+  expect(checks).toBe(1);
+
+  await bot.command("refund");
+  expect(checks).toBe(2);
+});
+
 test("explains missing stores, duplicate definitions and unregistered controls", async () => {
   const press = button({ id: "press", run: () => "ok" });
   const setup = (config: Partial<HttpConfig>) => () => createHandler({ publicKey, ...config });
