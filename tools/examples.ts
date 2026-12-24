@@ -164,7 +164,7 @@ export function check(pages: Record<string, string>) {
 if (import.meta.main) {
   const paths = [
     "README.md",
-    "apps/docs/src/app/(home)/example.mdx",
+    ...new Bun.Glob("apps/docs/src/app/*/*.mdx").scanSync({ cwd: root }),
     ...new Bun.Glob("packages/*/README.md").scanSync({ cwd: root }),
     ...new Bun.Glob(`${guides}**/*.mdx`).scanSync({ cwd: root }),
   ].sort();

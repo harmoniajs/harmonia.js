@@ -1,0 +1,31 @@
+{/* Longer lines would be cut off on the homepage. */}
+
+{/* prettier-ignore */}
+```tsx
+function BrokenBuild() {
+  const [fixer, setFixer] = createSignal<string>();
+  return (
+    <Container accentColor={fixer() ? "#57f287" : "#ed4245"}>
+      <Heading level={2}>The build is broken</Heading>
+      <Show when={fixer()} fallback="Nobody is on it.">
+        {(id) => (
+          <Text>
+            <Mention user={id()} /> is on it.
+          </Text>
+        )}
+      </Show>
+      <Row>
+        <Button onClick={({ userId }) => setFixer(userId)}>
+          I've got it
+        </Button>
+      </Row>
+    </Container>
+  );
+}
+
+const broken = command({
+  name: "broken",
+  description: "Tell the channel the build is broken",
+  run: () => view(() => <BrokenBuild />, { shared: true }),
+});
+```
