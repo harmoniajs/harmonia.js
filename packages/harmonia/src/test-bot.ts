@@ -332,13 +332,19 @@ export function createTestBot<
     };
   }
 
-  const findSlash = (name: string) =>
-    findNamed("command", name, app.commandData().flatMap(slashRoutes));
+  /** Finds a command of one kind, or says what to call for another kind. */
+  function find(type: ApplicationCommandType, name: string) {
+    const routes = app.commandData().flatMap(routesOf);
+    const named = routes.filter((route) => route.name === name);
+    if (named[0] && !named.some((route) => route.type === type))
+      throw new Error(`Use \`${methods[named[0].type]}()\` for "${name}"`);
+    const usable = routes.filter((route) => route.type === type);
+    return findNamed("command", name, usable);
+  }
 
   /** Uses a command in the menu of a user or a message. */
   function useMenu(type: ApplicationCommandType, name: string, target: object, sender: TestSender) {
-    const all = app.commandData().filter((command) => command.type === type);
-    findNamed("command", name, all);
+    find(type, name);
     const data = { id: snowflake(), type, name, ...target };
     return use(InteractionType.ApplicationCommand, data, sender);
   }
@@ -350,7 +356,7 @@ export function createTestBot<
       return discord.sent.map((message) => read(server.audience(message.data), message));
     },
     async command(name, values = {}, sender = {}) {
-      const { options, wrap } = findSlash(name);
+      const { options, wrap } = find(ApplicationCommandType.ChatInput, name);
       const { fill, resolved } = createInput(server, sender);
       const data = { ...wrap(fill(options, values)), resolved };
       return use(InteractionType.ApplicationCommand, data, sender);
@@ -368,7 +374,7 @@ export function createTestBot<
       return useMenu(ApplicationCommandType.Message, name, { target_id, resolved }, sender);
     },
     async autocomplete(name, values, sender = {}) {
-      const { options, wrap } = findSlash(name);
+      const { options, wrap } = find(ApplicationCommandType.ChatInput, name);
       const data = wrap(createInput(server, sender).type(options, values));
       const type = InteractionType.ApplicationCommandAutocomplete;
       const { choices = [] } = await send(type, data, sender);
@@ -377,8 +383,16 @@ export function createTestBot<
   };
 }
 
-/** A slash command or subcommand. */
-interface SlashRoute {
+/** What a test calls to use each kind of command. */
+const methods: Partial<Record<ApplicationCommandType, keyof TestBot<unknown>>> = {
+  [ApplicationCommandType.ChatInput]: "command",
+  [ApplicationCommandType.User]: "userCommand",
+  [ApplicationCommandType.Message]: "messageCommand",
+};
+
+/** A command or subcommand. */
+interface CommandRoute {
+  readonly type: ApplicationCommandType;
   /** The full name, such as `config roles add`. */
   readonly name: string;
   readonly options: readonly OptionSettings[];
@@ -387,18 +401,18 @@ interface SlashRoute {
 }
 
 /** Finds what someone can use: the command itself, or each of its subcommands. */
-function slashRoutes(command: RESTPostAPIApplicationCommandsJSONBody): SlashRoute[] {
-  if (command.type !== ApplicationCommandType.ChatInput) return [];
-  const { type, name, options = [] } = command;
+function routesOf(command: RESTPostAPIApplicationCommandsJSONBody): CommandRoute[] {
+  const { type = ApplicationCommandType.ChatInput, name } = command;
+  const { options = [] } = "options" in command ? command : {};
   return routes(name, options, (options) => ({ id: snowflake(), type, name, options }));
 
   function routes(
     path: string,
     options: readonly APIApplicationCommandOption[],
-    wrap: SlashRoute["wrap"],
-  ): SlashRoute[] {
+    wrap: CommandRoute["wrap"],
+  ): CommandRoute[] {
     const nested = options.filter(isNested);
-    if (!nested.length) return [{ name: path, options, wrap }];
+    if (!nested.length) return [{ type, name: path, options, wrap }];
     return nested.flatMap(({ type, name, options = [] }) =>
       routes(`${path} ${name}`, options, (options) => wrap([{ type, name, options }])),
     );
