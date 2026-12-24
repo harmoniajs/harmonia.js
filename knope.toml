@@ -28,7 +28,7 @@ change_templates = [
   "- $summary",
 ]
 
-# Remove prerelease_label to release the next stable version to npm's latest tag.
+# Add prerelease_label = "alpha" to PrepareRelease to publish alphas to npm's alpha tag instead.
 [[workflows]]
 name = "prepare-release"
-steps = [{ type = "PrepareRelease", allow_empty = true, prerelease_label = "alpha" }]
+steps = [{ type = "PrepareRelease", allow_empty = true }]

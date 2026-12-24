@@ -23,7 +23,7 @@ No custom IDs, and no code to edit the message.
 ## Install
 
 ```sh
-npm install harmonia.js@alpha @harmonia.js/solid@alpha discord.js solid-js
+npm install harmonia.js @harmonia.js/solid discord.js solid-js
 ```
 
 You need Solid 2. Write JSX in `.tsx` files and add this to `tsconfig.json`:
