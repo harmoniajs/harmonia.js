@@ -1,6 +1,8 @@
-import { REST, Routes, type APIApplicationCommand } from "discord.js";
-
-import type { Harmonia } from "./harmonia.js";
+import type {
+  APIApplicationCommand,
+  RESTPostAPIApplicationCommandsJSONBody,
+} from "discord-api-types/v10";
+import { request, type Send } from "./internal/discord-request.js";
 
 /** Where to publish commands: everywhere, or in one server. */
 export type DeploymentScope = "global" | { guildId: string };
@@ -8,7 +10,7 @@ export type DeploymentScope = "global" | { guildId: string };
 /** Options for {@link deployCommands}. */
 export interface DeployCommandsOptions {
   /** A `Harmonia` app, or a handler from `createHandler()`. */
-  app: Pick<Harmonia, "commandData">;
+  app: { commandData(): RESTPostAPIApplicationCommandsJSONBody[] };
   /** The Discord application's ID. */
   applicationId: string;
   /** The bot token. */
@@ -21,8 +23,8 @@ export interface DeployCommandsOptions {
    * @defaultValue false
    */
   allowEmpty?: boolean;
-  /** Replaces the default Discord.js REST client. It has to set its own token. */
-  rest?: Pick<REST, "put">;
+  /** Replaces the global `fetch` for the call to Discord. */
+  fetch?: Send;
 }
 
 /**
@@ -33,6 +35,7 @@ export interface DeployCommandsOptions {
  * @returns The commands as Discord saved them.
  * @throws Error if the app has no commands, unless `allowEmpty` is set.
  * @throws Error if a command with `install` or `contexts` is published to one server.
+ * @throws Error if Discord rejects a command, with its name and the reasons.
  *
  * @example
  * ```ts
@@ -50,7 +53,7 @@ export async function deployCommands({
   token,
   scope,
   allowEmpty = false,
-  rest: suppliedRest,
+  fetch: send = fetch,
 }: DeployCommandsOptions): Promise<APIApplicationCommand[]> {
   const commands = app.commandData();
   if (
@@ -63,10 +66,16 @@ export async function deployCommands({
     throw new Error("Refusing to deploy an empty command registry without allowEmpty: true");
   }
 
-  const route =
-    scope === "global"
-      ? Routes.applicationCommands(applicationId)
-      : Routes.applicationGuildCommands(applicationId, scope.guildId);
-  const rest = suppliedRest ?? new REST({ version: "10" }).setToken(token);
-  return (await rest.put(route, { body: commands })) as APIApplicationCommand[];
+  const target = scope === "global" ? "commands" : `guilds/${scope.guildId}/commands`;
+  const response = await request(
+    send,
+    `https://discord.com/api/v10/applications/${applicationId}/${target}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: `Bot ${token}` },
+      body: JSON.stringify(commands),
+    },
+    { action: "command deployment", longestLimit: 60_000, sent: commands },
+  );
+  return (await response.json()) as APIApplicationCommand[];
 }

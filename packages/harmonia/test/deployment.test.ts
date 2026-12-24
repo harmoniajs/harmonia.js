@@ -1,60 +1,135 @@
-import { describe, expect, test } from "bun:test";
-import { REST } from "discord.js";
-
-import { deployCommands, type DeploymentScope } from "../src/deployment.js";
-import { Harmonia } from "../src/harmonia.js";
+import { afterEach, expect, mock, spyOn, test } from "bun:test";
+import { deployCommands, type DeployCommandsOptions } from "../src/deployment.js";
+import { command, Harmonia, option } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 
-interface RestCall {
-  route: string;
-  body: string | undefined;
+const refund = command({
+  name: "refund",
+  description: "Refund an order",
+  options: { order: option.string("Order"), amount: option.number("Amount") },
+  run: () => "Refunded.",
+});
+
+const empty = new Harmonia({ modules: [], state: createMemoryStore() });
+const shop = new Harmonia({ modules: [{ commands: [refund] }], state: createMemoryStore() });
+
+afterEach(() => mock.restore());
+
+/** Deploys to a Discord that gives these answers, then accepts everything. */
+function deploy(options: Partial<DeployCommandsOptions>, ...answers: Response[]) {
+  const requests: Request[] = [];
+  const deployed = deployCommands({
+    app: shop,
+    applicationId: "123",
+    token: "secret",
+    scope: "global",
+    async fetch(url, init) {
+      requests.push(new Request(url, init));
+      return answers.shift() ?? Response.json([{ id: "456" }]);
+    },
+    ...options,
+  });
+  return { deployed, requests };
 }
 
-function appFixture(): Harmonia {
-  return new Harmonia({ modules: [], state: createMemoryStore() });
-}
+test("commands are published with the bot's token", async () => {
+  const { deployed, requests } = deploy({});
 
-function restFixture(calls: RestCall[]): Pick<REST, "put"> {
-  return {
-    async put(route, options) {
-      calls.push({ route: String(route), body: JSON.stringify(options?.body) });
-      return [];
+  expect(await deployed).toMatchObject([{ id: "456" }]);
+  expect(requests).toHaveLength(1);
+  const [request] = requests;
+  expect(request!.method).toBe("PUT");
+  expect(request!.url).toBe("https://discord.com/api/v10/applications/123/commands");
+  expect(request!.headers.get("Authorization")).toBe("Bot secret");
+  expect(request!.headers.get("Content-Type")).toBe("application/json");
+  expect(request!.headers.get("User-Agent")).toStartWith("DiscordBot (https://");
+  expect(await request!.json()).toEqual(JSON.parse(JSON.stringify(shop.commandData())));
+});
+
+test("a server's commands are published only there", async () => {
+  const { deployed, requests } = deploy({ scope: { guildId: "789" } });
+  await deployed;
+
+  expect(requests.map(({ url }) => url)).toEqual([
+    "https://discord.com/api/v10/applications/123/guilds/789/commands",
+  ]);
+});
+
+test("deleting every command has to be on purpose", async () => {
+  const refused = deploy({ app: empty });
+  await expect(refused.deployed).rejects.toThrow("allowEmpty: true");
+  expect(refused.requests).toEqual([]);
+
+  const allowed = deploy({ app: empty, allowEmpty: true });
+  await allowed.deployed;
+  expect(await allowed.requests[0]!.json()).toEqual([]);
+});
+
+test("a rejected command is named, with every reason", async () => {
+  const invalid = (message: string) => ({ _errors: [{ code: "INVALID", message }] });
+  const errors = {
+    0: {
+      name: invalid("Command name is invalid"),
+      options: { 1: { description: invalid("Must be between 1 and 100 in length.") } },
     },
   };
-}
+  const { deployed } = deploy(
+    {},
+    Response.json({ code: 50035, message: "Invalid Form Body", errors }, { status: 400 }),
+  );
 
-describe("command deployment", () => {
-  test("refuses empty replacement unless explicitly allowed", async () => {
-    const calls: RestCall[] = [];
-    await expect(
-      deployCommands({
-        app: appFixture(),
-        applicationId: "app",
-        token: "token",
-        scope: "global",
-        rest: restFixture(calls),
-      }),
-    ).rejects.toThrow("allowEmpty: true");
-    expect(calls).toHaveLength(0);
-  });
+  await expect(deployed).rejects.toThrow(
+    [
+      "Discord command deployment failed (400): Invalid Form Body",
+      "refund.name: Command name is invalid",
+      "refund.options.amount.description: Must be between 1 and 100 in length.",
+    ].join("\n"),
+  );
+});
 
-  test("replaces only the explicit scope", async () => {
-    const cases = [
-      ["global", "/applications/app/commands"],
-      [{ guildId: "guild" }, "/applications/app/guilds/guild/commands"],
-    ] satisfies readonly [DeploymentScope, string][];
-    for (const [scope, expectedRoute] of cases) {
-      const calls: RestCall[] = [];
-      await deployCommands({
-        app: appFixture(),
-        applicationId: "app",
-        token: "token",
-        scope,
-        allowEmpty: true,
-        rest: restFixture(calls),
-      });
+test("a rejection of the whole list has no command to name", async () => {
+  const errors = { _errors: [{ code: "INVALID", message: "Too many commands" }] };
+  const { deployed } = deploy(
+    {},
+    Response.json({ message: "Invalid Form Body", errors }, { status: 400 }),
+  );
 
-      expect(calls).toEqual([{ route: expectedRoute, body: "[]" }]);
-    }
-  });
+  await expect(deployed).rejects.toThrow("Invalid Form Body\nToo many commands");
+});
+
+test("a wrong token says so once", async () => {
+  const { deployed } = deploy({}, Response.json({ message: "401: Unauthorized" }, { status: 401 }));
+
+  await expect(deployed).rejects.toThrow(
+    /^Discord command deployment failed \(401\): Unauthorized$/,
+  );
+});
+
+test("an answer that isn't from Discord's API still gives its status", async () => {
+  const { deployed } = deploy({}, new Response("<h1>Forbidden</h1>", { status: 403 }));
+
+  await expect(deployed).rejects.toThrow(/^Discord command deployment failed \(403\)$/);
+});
+
+test("a deployment waits out a longer rate limit than a reply can", async () => {
+  const waits: number[] = [];
+  spyOn(Math, "random").mockReturnValue(0);
+  spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void, wait: number) => {
+    waits.push(wait);
+    queueMicrotask(run);
+  }) as typeof setTimeout);
+  const limited = (seconds: number) =>
+    Response.json(
+      { message: "You are being rate limited." },
+      { status: 429, headers: { "Retry-After": String(seconds) } },
+    );
+
+  const minute = deploy({}, limited(60));
+  await minute.deployed;
+  expect(minute.requests).toHaveLength(2);
+  expect(waits).toEqual([60_200]);
+
+  const hour = deploy({}, limited(3600));
+  await expect(hour.deployed).rejects.toThrow("(429): You are being rate limited.");
+  expect(hour.requests).toHaveLength(1);
 });

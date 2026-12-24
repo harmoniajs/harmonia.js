@@ -358,21 +358,19 @@ test("shares command registration and global deployment with the gateway", async
   expect(() => createHandler({ publicKey, commands: [duplicate, duplicate] })).toThrow(
     "Duplicate application command",
   );
-  const calls: string[] = [];
+  const urls: string[] = [];
   const config = {
     app: http,
     applicationId: "456",
     token: "token",
-    rest: {
-      async put(path: string) {
-        calls.push(path);
-        return [];
-      },
+    async fetch(url: string) {
+      urls.push(url);
+      return Response.json([]);
     },
   };
   await expect(deployCommands({ ...config, scope: { guildId: "123" } })).rejects.toThrow("global");
   await deployCommands({ ...config, scope: "global" });
-  expect(calls).toEqual(["/applications/456/commands"]);
+  expect(urls).toEqual(["https://discord.com/api/v10/applications/456/commands"]);
 });
 
 test("types guard extensions, targets and the registered env", () => {

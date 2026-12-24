@@ -29,6 +29,15 @@ Run it when you add or remove a command, or change something that Discord shows 
 
 The two are separate. If you publish to both, your test server shows each command twice.
 
+## Fix a rejected command
+
+If Discord rejects a command, nothing is published. The error names the command and says what's wrong:
+
+```txt
+Discord command deployment failed (400): Invalid Form Body
+refund.options.amount.description: Must be between 1 and 100 in length.
+```
+
 ## Delete every command
 
 An app without commands is usually a mistake, so `deployCommands()` refuses it. If you mean it, set `allowEmpty`:
