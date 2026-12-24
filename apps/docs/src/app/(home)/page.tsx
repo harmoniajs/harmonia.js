@@ -1,9 +1,7 @@
-import { BrokenBuild } from "@/components/broken-build";
 import { getMDXComponents } from "@/components/mdx";
 import { packageVersion } from "@/lib/package";
 import Link from "next/link";
 import Example from "./example.mdx";
-import JsxExample from "./jsx.mdx";
 
 const features = [
   [
@@ -65,26 +63,6 @@ export default function HomePage() {
               <p className="mt-2 text-sm leading-6 text-fd-muted-foreground">{description}</p>
             </article>
           ))}
-        </div>
-      </section>
-
-      <section className="mx-auto grid w-full max-w-6xl items-center gap-12 px-6 py-20 lg:grid-cols-2">
-        <div>
-          <h2 className="text-3xl font-semibold tracking-tight">Messages in JSX</h2>
-          <p className="mt-4 mb-8 max-w-xl text-lg leading-8 text-fd-muted-foreground">
-            Write a message as a{" "}
-            <Link
-              href="/docs/ui/solid/"
-              className="text-fd-foreground underline underline-offset-4"
-            >
-              Solid component
-            </Link>
-            . When its state changes, Harmonia edits the message.
-          </p>
-          <BrokenBuild />
-        </div>
-        <div className="min-w-0">
-          <JsxExample components={getMDXComponents()} />
         </div>
       </section>
     </main>

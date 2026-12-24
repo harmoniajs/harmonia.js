@@ -1,4 +1,8 @@
-```ts
+{/* Both have the same height, and lines that fit the homepage. */}
+
+{/* prettier-ignore-start */}
+
+```ts tab="Buttons"
 const accept = button({
   id: "accept-invite",
   state: z.object({ game: z.string() }),
@@ -25,3 +29,33 @@ const invite = command({
   },
 });
 ```
+
+```tsx tab="JSX"
+function BrokenBuild() {
+  // Changing this edits the message.
+  const [fixer, setFixer] = createSignal<string>();
+  return (
+    <Container accentColor={fixer() ? "#57f287" : "#ed4245"}>
+      <Heading level={2}>The build is broken</Heading>
+      <Show when={fixer()} fallback="Nobody is on it.">
+        {(id) => (
+          <Text><Mention user={id()} /> is on it.</Text>
+        )}
+      </Show>
+      <Row>
+        <Button onClick={({ userId }) => setFixer(userId)}>
+          I've got it
+        </Button>
+      </Row>
+    </Container>
+  );
+}
+
+const broken = command({
+  name: "broken",
+  description: "Tell the channel the build is broken",
+  run: () => view(() => <BrokenBuild />, { shared: true }),
+});
+```
+
+{/* prettier-ignore-end */}
