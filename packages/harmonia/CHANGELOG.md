@@ -1,3 +1,13 @@
+## 0.1.4 (2026-12-24)
+
+### Features
+
+- grey out the buttons of idle lists ([#104](https://github.com/harmoniajs/harmonia.js/pull/104)) ([`8f98393`](https://github.com/harmoniajs/harmonia.js/commit/8f98393d8fe5d58d2c7667f62f2fa254ff027061))
+
+### Fixes
+
+- say which testBot method a command needs ([#105](https://github.com/harmoniajs/harmonia.js/pull/105)) ([`3b2f324`](https://github.com/harmoniajs/harmonia.js/commit/3b2f32410f51bd1cb48367ed7101257b0c42520e))
+
 ## 0.1.3 (2026-12-24)
 
 ### Features
