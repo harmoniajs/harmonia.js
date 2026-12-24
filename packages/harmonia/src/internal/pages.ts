@@ -1,7 +1,12 @@
-import { ComponentType } from "discord-api-types/v10";
+import {
+  ComponentType,
+  TextInputStyle,
+  type APIModalInteractionResponseCallbackData,
+} from "discord-api-types/v10";
 import type { ButtonMakeOptions, ComponentLifetime } from "../component-settings.js";
 import {
   pagesMarker,
+  type JumpForm,
   type LoadedPage,
   type PageControls,
   type PagesDefinition,
@@ -38,9 +43,18 @@ interface Page {
   readonly state: unknown;
 }
 
+/** The form that asks for a page to jump to. */
+interface Form {
+  readonly token: string;
+  /** The page that it was opened from. */
+  readonly page: number;
+  readonly pageCount: number;
+  readonly shared: boolean;
+}
+
 interface Request extends PagesResponse {
   readonly definition: PagesDefinition & Config & { readonly size: number };
-  readonly show: Opening | Page;
+  readonly show: Opening | Page | Form;
 }
 
 /** The parts of a message that both runtimes have. */
@@ -54,10 +68,19 @@ interface Destination {
   readonly components: ReadonlyMap<string, { readonly definition: object }>;
   readonly store: StateStore;
   readonly userId?: string;
+  /** The app's texts for the form. */
+  readonly form?: JumpForm | ((context: any) => JumpForm);
+  /** Creates what `load` and `render` receive besides the page. On a shared page, `make()` shares. */
+  createContext(shared: boolean): object;
+  /** Tells Discord that an edit is coming. */
+  defer(): void | Promise<void>;
 }
 
-/** Creates what `load` and `render` receive besides the page. A shared page's `make()` shares too. */
-type CreateContext = (shared: boolean) => object;
+/** The parts of a click or a submitted form that `pages()` needs, as Discord sends them. */
+interface Submission {
+  readonly custom_id: string;
+  readonly components?: readonly { readonly component: { readonly value: string } }[];
+}
 
 /** Checks a saved list, because the definition could have had `load` when it was saved. */
 const list: StandardSchemaV1 = {
@@ -87,41 +110,58 @@ export function definePages(config: Config): any {
   const handler: PagesDefinition = {
     id,
     componentKind: "pages",
-    type: ComponentType.Button,
+    type: "pages",
     state: load ? state : list,
     update: true,
-    // Loading can take longer than the three seconds that Discord waits.
-    defer: !!load,
     build() {
       throw new Error(`Return ${id}() from a handler instead of using make()`);
     },
-    read: ({ data }, shared) => ({ ...readPageId(data.custom_id), shared }),
-    run: ({ token, page, shared, state }) => respond({ token, page, shared, state }),
+    read({ data }, shared) {
+      const { custom_id, components: [field] = [] } = data as Submission;
+      return { ...readPageId(custom_id), shared, typed: field?.component.value };
+    },
+    run({ token, page, pageCount, typed, shared, state }) {
+      if (!pageCount) return respond({ token, page, shared, state });
+      if (typed === undefined) return respond({ token, page, pageCount, shared });
+      const wanted = Number.parseInt(typed, 10) || page;
+      const nearest = Math.min(Math.max(wanted, 1), pageCount);
+      return respond({ token, page: nearest, shared, state });
+    },
   };
   const definition = Object.assign(open, config, handler, { size });
   return definition;
 }
 
+/** The ID of the form's input. */
+export const pageField = "page";
+
+/** Identifies the button to a page. */
 const pageId = (token: string, page: number) => `h:${token}:${page}`;
 
-/** Reads which page a button goes to. */
+/** Identifies the form that was opened from a page, and the button that opens it. */
+const formId = (token: string, page: number, pageCount: number) =>
+  `${pageId(token, page)}:${pageCount}`;
+
+/** Reads the page from either kind of ID. Only a form's has a `pageCount`. */
 export function readPageId(customId: string) {
-  const [, token, page] = customId.split(":");
-  return { token, page: Number(page) };
+  const [, token, page, pageCount] = customId.split(":");
+  return { token, page: Number(page), pageCount: pageCount && Number(pageCount) };
 }
 
-/** Creates the message for the pages that a handler returned. */
+/** Creates the message for the pages that a handler returned, or the form to jump to one. */
 export async function showPages(
   response: PagesResponse,
-  { components, store, userId }: Destination,
-  createContext: CreateContext,
+  { components, store, userId, form, createContext, defer }: Destination,
 ): Promise<any> {
   const { definition, show } = response as Request;
   if (components.get(definition.id)?.definition !== definition)
     throw new Error(`Register ${definition.id} in \`components\` before using it`);
 
   const context = createContext(show.shared);
+  if ("pageCount" in show) return createForm(show, form instanceof Function ? form(context) : form);
   if ("token" in show) {
+    // Loading can take longer than the three seconds that Discord waits.
+    if (definition.load) await defer();
     const message = await createPage(definition, show, store, context);
     // An edit keeps what it doesn't mention, but nothing of the last page should stay.
     return { content: null, embeds: [], ...message };
@@ -132,6 +172,24 @@ export async function showPages(
   return createPage(definition, { token, page: 1, shared, state }, store, context);
 }
 
+function createForm(
+  { token, page, pageCount }: Form,
+  { title = "Go to a page", label = "Page number" }: JumpForm = {},
+): APIModalInteractionResponseCallbackData {
+  const component = {
+    type: ComponentType.TextInput as const,
+    custom_id: pageField,
+    style: TextInputStyle.Short,
+    placeholder: `1-${pageCount}`,
+    max_length: String(pageCount).length,
+  };
+  return {
+    custom_id: formId(token, page, pageCount),
+    title,
+    components: [{ type: ComponentType.Label, label, component }],
+  };
+}
+
 /** Loads and renders a page, and saves where the next one starts. */
 async function createPage(
   definition: Request["definition"],
@@ -140,15 +198,24 @@ async function createPage(
   context: object,
 ) {
   const cursorKey = (page: number) => `${storeKey(token)}:${page}`;
-  const { items, next, pageCount } = await loadPage();
-  if (next && next !== true) await store.set(cursorKey(page + 1), next, lifetimeOf(definition));
+  const saved = definition.load && page > 1 ? await store.get(cursorKey(page)) : null;
+  const cursor = saved ?? undefined;
+  const { items, next, pageCount } = definition.load
+    ? await definition.load({ ...context, state, page, cursor })
+    : slice(state as unknown[], page, definition.size);
+  const nextCursor = next === true ? undefined : next;
+  if (nextCursor) await store.set(cursorKey(page + 1), nextCursor, lifetimeOf(definition));
 
   let placed = false;
+  // With cursors, a page can only be loaded after the one before it.
+  const canJump = !!pageCount && pageCount > 1 && !cursor && !nextCursor;
+  const position = pageCount ? `Page ${page} of ${pageCount}` : `Page ${page}`;
   const controls: PageControls = {
     page,
     pageCount,
-    previous: turnTo(page - 1, "◀", page > 1),
-    next: turnTo(page + 1, "▶", !!next),
+    previous: control(pageId(token, page - 1), "◀", page > 1),
+    next: control(pageId(token, page + 1), "▶", !!next),
+    jump: control(formId(token, page, pageCount ?? 0), position, canJump),
   };
   const reply = await definition.render(items, { ...context, ...controls, state });
   const message = (isPrimitive(reply, "string") ? { content: reply } : reply) as Message;
@@ -158,28 +225,17 @@ async function createPage(
 
   const components = [...(message.components ?? [])];
   if (!placed && (page > 1 || next)) {
-    const label = pageCount ? `Page ${page} of ${pageCount}` : `Page ${page}`;
-    const position = buttonPayload(pageId(token, page), { label, disabled: true });
-    const buttons = [controls.previous(), position, controls.next()];
+    const buttons = [controls.previous(), controls.jump(), controls.next()];
     components.push({ type: ComponentType.ActionRow, components: buttons });
   }
   return { ...message, components };
 
-  async function loadPage(): Promise<LoadedPage<unknown>> {
-    if (!definition.load) return slice(state as unknown[], page, definition.size);
-    const cursor = page > 1 ? await store.get(cursorKey(page)) : null;
-    return definition.load({ ...context, state, page, cursor: cursor ?? undefined });
-  }
-
-  /** Creates `previous()` or `next()`. */
-  function turnTo(page: number, label: string, exists: boolean) {
+  /** Creates `previous()`, `next()` or `jump()`. */
+  function control(customId: string, label: string, enabled: boolean) {
     return (options: ButtonMakeOptions = {}) => {
       placed = true;
       const look = options.emoji ? options : { label, ...options };
-      return buttonPayload(pageId(token, page), {
-        ...look,
-        disabled: options.disabled || !exists,
-      });
+      return buttonPayload(customId, { ...look, disabled: options.disabled || !enabled });
     };
   }
 }

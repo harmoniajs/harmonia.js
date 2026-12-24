@@ -1,4 +1,4 @@
-import type { APIButtonComponentWithCustomId, ComponentType } from "discord-api-types/v10";
+import type { APIButtonComponentWithCustomId } from "discord-api-types/v10";
 import type { ButtonMakeOptions, ComponentLifetime, ComponentState } from "./component-settings.js";
 import { hasProperty } from "./internal/values.js";
 import type { SchemaInput, StandardSchemaV1 } from "./schema.js";
@@ -63,6 +63,28 @@ export interface PageControls {
    * If you place a button, Harmonia doesn't add its own.
    */
   next(options?: ButtonMakeOptions): APIButtonComponentWithCustomId;
+  /**
+   * Creates the button that asks for a page to jump to, which is `Page 2 of 7` by default. It's
+   * greyed out without a `pageCount`, or if `load` needs a `cursor`. If you place a button, Harmonia
+   * doesn't add its own.
+   */
+  jump(options?: ButtonMakeOptions): APIButtonComponentWithCustomId;
+}
+
+/** The texts of the form that asks for a page to jump to. */
+export interface JumpForm {
+  /**
+   * The form's title, up to 45 characters.
+   *
+   * @defaultValue "Go to a page"
+   */
+  readonly title?: string;
+  /**
+   * The text above the input, up to 45 characters.
+   *
+   * @defaultValue "Page number"
+   */
+  readonly label?: string;
 }
 
 interface CommonConfig {
@@ -118,16 +140,15 @@ export interface LoadedPagesConfig<
 export interface PagesDefinition {
   readonly id: string;
   readonly componentKind: "pages";
-  readonly type: ComponentType.Button;
+  readonly type: "pages";
   readonly state?: StandardSchemaV1;
   readonly lifetime?: ComponentLifetime;
   readonly update: boolean;
-  readonly defer: boolean;
   runtime?: object;
   /** @internal */
   build(): never;
   /** @internal */
-  read(interaction: { readonly data: { readonly custom_id: string } }, shared: boolean): object;
+  read(interaction: { readonly data: object }, shared: boolean): object;
   /** @internal */
   run(context: any): PagesResponse;
 }

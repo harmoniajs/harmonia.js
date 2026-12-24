@@ -271,11 +271,18 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   /** Creates the message if a handler returned pages. */
   async function ready(response: ComponentResponse): Promise<Sendable> {
     if (!isPagesResponse(response)) return response;
-    const { components, state: store } = app;
+    const { components, state: store, messages } = app;
     const { id: userId } = interaction.user;
-    return showPages(response, { components, store, userId }, (shared) => {
-      const { make } = actions(shared ? { shared } : { ownerId: userId });
-      return { interaction, log, make };
+    return showPages(response, {
+      components,
+      store,
+      userId,
+      form: messages?.jump,
+      createContext(shared) {
+        const { make } = actions(shared ? { shared } : { ownerId: userId });
+        return { interaction, log, make };
+      },
+      defer: () => defer(interaction, { update: true }),
     });
   }
 

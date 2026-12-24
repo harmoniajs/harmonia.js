@@ -102,10 +102,10 @@ describe.each(runtimes)("over $runtime", (library) => {
       render: ([page]) => `Number ${page}`,
     });
     const reply = await listBot(numbered, () => numbered()).command("list");
-    expect(buttons(reply)).toEqual(["[◀]", "[Page 1 of 2]", "▶"]);
+    expect(buttons(reply)).toEqual(["[◀]", "Page 1 of 2", "▶"]);
     await reply.click("▶");
     expect(reply.content).toBe("Number 2");
-    expect(buttons(reply)).toEqual(["◀", "[Page 2 of 2]", "[▶]"]);
+    expect(buttons(reply)).toEqual(["◀", "Page 2 of 2", "[▶]"]);
     expect(cursors).toEqual([undefined, undefined]);
   });
 
@@ -113,11 +113,89 @@ describe.each(runtimes)("over $runtime", (library) => {
     const list = letterPages();
     const reply = await listBot(list, () => list(letters)).command("list");
     expect(reply.content).toBe("a,b");
-    expect(buttons(reply)).toEqual(["[◀]", "[Page 1 of 3]", "▶"]);
+    expect(buttons(reply)).toEqual(["[◀]", "Page 1 of 3", "▶"]);
     await reply.click("▶");
     await reply.click("▶");
     expect(reply.content).toBe("e");
-    expect(buttons(reply)).toEqual(["◀", "[Page 3 of 3]", "[▶]"]);
+    expect(buttons(reply)).toEqual(["◀", "Page 3 of 3", "[▶]"]);
+  });
+
+  test("jumps to a page", async () => {
+    const list = pages({ id: "long", size: 1, render: ([item]: string[]) => `Letter ${item}` });
+    const reply = await listBot(list, () => list(letters)).command("list");
+    const form = await reply.click("Page 1 of 5");
+    expect(form.modal).toMatchObject({
+      title: "Go to a page",
+      components: [{ label: "Page number", component: { placeholder: "1-5", max_length: 1 } }],
+    });
+    await form.submit({ page: "4" });
+    expect(reply.content).toBe("Letter d");
+    expect(buttons(reply)).toEqual(["◀", "Page 4 of 5", "▶"]);
+    await reply.click("▶");
+    expect(reply.content).toBe("Letter e");
+
+    const jump = async (page: string) => {
+      const form = await reply.click(/Page . of 5/.exec(buttons(reply).join())![0]);
+      await form.submit({ page });
+      return reply.content;
+    };
+    expect(await jump("2")).toBe("Letter b");
+    expect(await jump("9")).toBe("Letter e");
+    expect(await jump("x")).toBe("Letter e");
+    expect((await reply.click("Page 5 of 5", sam)).content).toContain("belongs to someone else");
+  });
+
+  test("jumps to a page that has to be loaded, unless that takes a cursor", async () => {
+    const loaded: number[] = [];
+    const numbered = pages({
+      id: "numbered",
+      state: z.object({ search: z.string() }),
+      load({ state, page }) {
+        loaded.push(page);
+        return { items: [`${state.search} ${page}`], next: page < 40, pageCount: 40 };
+      },
+      render: ([item]) => item!,
+    });
+    const reply = await listBot(numbered, () => numbered({ search: "cats" })).command("list");
+    await (await reply.click("Page 1 of 40")).submit({ page: "38" });
+    expect(reply.content).toBe("cats 38");
+    expect(loaded).toEqual([1, 38]);
+
+    const linked = pages({
+      id: "linked",
+      load: ({ page }) => ({ items: [page], next: page < 3 ? "more" : null, pageCount: 3 }),
+      render: ([page]) => `Page ${page}`,
+    });
+    const list = await listBot(linked, () => linked()).command("list");
+    for (const page of [1, 2, 3]) {
+      expect(buttons(list)).toContain(`[Page ${page} of 3]`);
+      if (page < 3) await list.click("▶");
+    }
+  });
+
+  test("asks for a page in the app's words, from a button in the page's design", async () => {
+    const list = pages({
+      id: "styled",
+      size: 1,
+      render: ([item]: string[], { page, jump }) => ({
+        content: item,
+        components: [ui.row(jump({ label: `Seite ${page}`, style: "primary" }))],
+      }),
+    });
+    const show = command({ name: "list", description: "Show a list", run: () => list(letters) });
+    const jump = { title: "Zu einer Seite", label: "Seite" };
+    for (const messages of [
+      { jump },
+      { jump: ({ interaction }: any) => interaction.locale && jump },
+    ]) {
+      const bot = testBot({ messages, modules: [{ commands: [show], components: [list] }] });
+      const reply = await bot.command("list");
+      expect(buttons(reply)).toEqual(["Seite 1"]);
+      const form = await reply.click("Seite 1");
+      expect(form.modal).toMatchObject({ title: jump.title, components: [{ label: jump.label }] });
+      await form.submit({ page: "3" });
+      expect(reply.content).toBe("c");
+    }
   });
 
   test("has no buttons if everything fits on one page", async () => {
@@ -172,7 +250,7 @@ describe.each(runtimes)("over $runtime", (library) => {
     const bot = testBot({ modules: [{ commands: [show], components: [shop, buy] }] });
     const reply = await bot.command("shop");
     await reply.click("▶");
-    expect(buttons(reply)).toEqual(["Buy", "◀", "[Page 2 of 5]", "▶"]);
+    expect(buttons(reply)).toEqual(["Buy", "◀", "Page 2 of 5", "▶"]);
     expect((await reply.click("Buy")).content).toBe("Bought b.");
   });
 
