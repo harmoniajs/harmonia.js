@@ -1,6 +1,6 @@
 # harmonia.js
 
-Write Discord slash commands, buttons and modals as typed functions. What a function returns is the reply.
+The TypeScript framework for Discord bots. Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.
 
 ```ts
 import { button, command, defineModule, option } from "harmonia.js";

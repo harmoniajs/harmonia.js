@@ -15,10 +15,12 @@ import {
 } from "fumadocs-ui/components/dialog/search";
 import { useI18n } from "fumadocs-ui/contexts/i18n";
 
+const searchIndex = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/search`;
+
 export default function StaticSearchDialog(properties: SharedProps) {
   const { locale } = useI18n();
   const { search, setSearch, query } = useDocsSearch({
-    client: staticClient({ locale }),
+    client: staticClient({ from: searchIndex, locale }),
   });
 
   return (

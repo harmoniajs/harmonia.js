@@ -6,6 +6,7 @@ export function baseOptions(): BaseLayoutProps {
     nav: {
       title: <Brand />,
     },
+    githubUrl: "https://github.com/harmoniajs/harmonia.js",
     links: [
       {
         text: "Documentation",
