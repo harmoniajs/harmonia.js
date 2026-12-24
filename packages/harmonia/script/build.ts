@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { inlineEnums } from "../../../tools/enums.ts";
 import { copyGuides } from "../../../tools/guides.ts";
 import packageJson from "../package.json";
 
@@ -34,6 +35,7 @@ for (const entrypoint of entrypoints) {
     define: { "process.env.HARMONIA_VERSION": JSON.stringify(packageJson.version) },
     format: "esm",
     outdir: "dist/esm",
+    plugins: [inlineEnums(import.meta.dir)],
     root: "src",
     sourcemap: "external",
     target: workerEntrypoints.has(entrypoint) ? "browser" : "node",

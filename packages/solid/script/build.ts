@@ -1,4 +1,5 @@
 import { $ } from "bun";
+import { inlineEnums } from "../../../tools/enums.ts";
 import { copyGuide } from "../../../tools/guides.ts";
 
 await $`rm -rf dist docs`;
@@ -13,6 +14,7 @@ const result = await Bun.build({
   format: "esm",
   packages: "external",
   plugins: [
+    inlineEnums(import.meta.dir),
     {
       // tsconfig paths point harmonia.js at core's source, which `packages` doesn't cover.
       name: "external-harmonia",
