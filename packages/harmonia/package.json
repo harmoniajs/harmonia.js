@@ -44,6 +44,14 @@
       "types": "./dist/types/integrations.d.ts",
       "import": "./dist/esm/integrations.js"
     },
+    "./testing": {
+      "types": "./dist/types/testing.d.ts",
+      "import": "./dist/esm/testing.js"
+    },
+    "./http/testing": {
+      "types": "./dist/types/http/testing.d.ts",
+      "import": "./dist/esm/http/testing.js"
+    },
     "./stores/testing": {
       "types": "./dist/types/stores/testing.d.ts",
       "import": "./dist/esm/stores/testing.js"

@@ -1,0 +1,399 @@
+import {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+  InteractionType,
+  Locale,
+  type APIApplicationCommandOption,
+  type APIApplicationCommandOptionChoice,
+  type APIAttachment,
+  type APIEmbed,
+  type APIInteractionDataResolvedChannel,
+  type APIMessage,
+  type APIMessageTopLevelComponent,
+  type APIModalInteractionResponseCallbackData,
+  type APIRole,
+  type APIUser,
+  type RESTPostAPIApplicationCommandsJSONBody,
+} from "discord-api-types/v10";
+import type { PermissionName } from "./command-settings.js";
+import {
+  isPrivate,
+  type Exchange,
+  type PostedMessage,
+  type TestDiscord,
+} from "./internal/test-discord.js";
+import {
+  createInput,
+  findNamed,
+  type ComponentSettings,
+  type OptionSettings,
+} from "./internal/test-input.js";
+import { findComponent, textOf } from "./internal/test-message.js";
+import { snowflake, type TestServer } from "./internal/test-server.js";
+
+/**
+ * A user, with whatever the test needs to know about them. The same `username` is always the same
+ * user, and has the same ID.
+ */
+export interface TestUser extends Partial<APIUser> {
+  /**
+   * What they're allowed to do in the server.
+   *
+   * @defaultValue Nothing.
+   */
+  readonly permissions?: readonly PermissionName[];
+  /** Their roles in the server. */
+  readonly roles?: readonly TestRole[];
+}
+
+/** A role. The same `name` is always the same role. */
+export interface TestRole extends Partial<APIRole> {}
+
+/** A channel. The same `name` is always the same channel. */
+export type TestChannel = Partial<
+  Pick<APIInteractionDataResolvedChannel, "id" | "name" | "type" | "permissions">
+>;
+
+/** An uploaded file. */
+export interface TestAttachment extends Partial<APIAttachment> {}
+
+/** A message that someone uses a command on. */
+export interface TestMessage extends Omit<Partial<APIMessage>, "author"> {
+  readonly author?: TestUser;
+}
+
+/** What someone enters: text, a number, `true` or `false`, or what they pick from a list. */
+export type TestValue =
+  | string
+  | number
+  | boolean
+  | TestUser
+  | TestRole
+  | TestChannel
+  | TestAttachment;
+
+/** A command's options, by the name that Discord shows. */
+export type TestValues = Readonly<Record<string, TestValue | undefined>>;
+
+/** A modal's fields, by their key in `fields`. */
+export type TestFields = Readonly<Record<string, TestValue | readonly TestValue[] | undefined>>;
+
+/** Who uses a command, and where. */
+export interface TestSender {
+  /**
+   * Who uses it.
+   *
+   * @defaultValue A user called `user`, without permissions.
+   */
+  readonly as?: TestUser;
+  /**
+   * Uses it in a direct message instead of a server.
+   *
+   * @defaultValue false
+   */
+  readonly dm?: boolean;
+}
+
+/** Who uses a component, and which one. */
+export interface TestClick {
+  /**
+   * Who uses it.
+   *
+   * @defaultValue Whoever the message is a reply to.
+   */
+  readonly as?: TestUser;
+  /** Which one, if several look the same. The first is `0`. */
+  readonly index?: number;
+}
+
+/** What the bot replied. If the bot edits its message, this changes too. */
+export interface TestReply {
+  /** The message's text. For Components V2, the text of every text display, one per line. */
+  readonly content: string;
+  /** The message's embeds. */
+  readonly embeds: readonly APIEmbed[];
+  /** The message's components, in Discord's format. */
+  readonly components: readonly APIMessageTopLevelComponent[];
+  /** The files that the bot attached. */
+  readonly files: readonly File[];
+  /** Whether only one user can see it. */
+  readonly ephemeral: boolean;
+  /** The other messages that the bot sent for the same interaction. */
+  readonly followUps: readonly TestReply[];
+  /** The modal that the bot opened, in Discord's format. */
+  readonly modal?: APIModalInteractionResponseCallbackData;
+  /**
+   * Clicks a button.
+   *
+   * @param label - The text on the button, or its emoji if it has no text.
+   * @param options - Who clicks it, and which one if several look the same.
+   * @returns The bot's new message, or this one if the bot didn't send any.
+   *
+   * @example
+   * ```ts
+   * const reply = await bot.command("refund", { order: "1234" });
+   * await reply.click("Approve");
+   * expect(reply.content).toBe("Refunded order 1234.");
+   * ```
+   */
+  click(label: string, options?: TestClick): Promise<TestReply>;
+  /**
+   * Picks values in a select menu.
+   *
+   * @param placeholder - The menu's text, which is `Make a selection` by default.
+   * @param values - One or more of the menu's values, or users, roles or channels.
+   * @param options - Who picks them, and in which menu if several look the same.
+   * @returns The bot's new message, or this one if the bot didn't send any.
+   */
+  select(
+    placeholder: string,
+    values: TestValue | readonly TestValue[],
+    options?: TestClick,
+  ): Promise<TestReply>;
+  /**
+   * Submits the modal that the bot opened.
+   *
+   * @param fields - What to enter. Fields that you leave out keep what they start with.
+   * @returns The bot's new message, or the one under the modal if the bot didn't send any.
+   *
+   * @example
+   * ```ts
+   * const form = await bot.command("report");
+   * const reply = await form.submit({ player: { username: "sam" }, reason: "Spam" });
+   * ```
+   */
+  submit(fields?: TestFields): Promise<TestReply>;
+}
+
+/**
+ * A bot in a simulated Discord.
+ *
+ * @typeParam App - What runs the bot's commands.
+ */
+export interface TestBot<App> {
+  /** What runs the bot's commands, such as to reach its `views`. */
+  readonly app: App;
+  /**
+   * Uses a slash command, and waits until its handler is done.
+   *
+   * @param name - The command's name, including subcommands, such as `config roles add`.
+   * @param options - What to enter, by the name that Discord shows.
+   * @param sender - Who uses it, and where.
+   * @returns The bot's reply.
+   * @throws Error if Discord wouldn't send this, such as without a required option.
+   */
+  command(name: string, options?: TestValues, sender?: TestSender): Promise<TestReply>;
+  /**
+   * Uses a command in a user's menu, and waits until its handler is done.
+   *
+   * @param name - The command's name.
+   * @param target - Whose menu it is.
+   * @param sender - Who uses it, and where.
+   * @returns The bot's reply.
+   */
+  userCommand(name: string, target?: TestUser, sender?: TestSender): Promise<TestReply>;
+  /**
+   * Uses a command in a message's menu, and waits until its handler is done.
+   *
+   * @param name - The command's name.
+   * @param target - Whose menu it is.
+   * @param sender - Who uses it, and where.
+   * @returns The bot's reply.
+   */
+  messageCommand(name: string, target?: TestMessage, sender?: TestSender): Promise<TestReply>;
+  /**
+   * Types in an option that has autocomplete.
+   *
+   * @param name - The command's name, including subcommands.
+   * @param options - What's been entered so far. The last one is being typed.
+   * @param sender - Who is typing, and where.
+   * @returns The bot's suggestions.
+   *
+   * @example
+   * ```ts
+   * const books = await bot.autocomplete("search", { shelf: "fantasy", title: "har" });
+   * ```
+   */
+  autocomplete(
+    name: string,
+    options: TestValues,
+    sender?: TestSender,
+  ): Promise<readonly APIApplicationCommandOptionChoice[]>;
+  /** Stops the bot, and cleans up its modules and views. */
+  stop(): Promise<void>;
+}
+
+/** What differs between the Gateway and HTTP. */
+interface Runtime<App> {
+  readonly app: App;
+  /** Sends an interaction to the app, and waits until it's done. */
+  deliver(interaction: string, token: string): Promise<void>;
+  stop(): Promise<void>;
+}
+
+/** Creates a test bot for either runtime. */
+export function createTestBot<
+  App extends { commandData(): RESTPostAPIApplicationCommandsJSONBody[] },
+>(server: TestServer, discord: TestDiscord, { app, deliver, stop }: Runtime<App>): TestBot<App> {
+  /** What a message says if there is none, because the bot opened a modal. */
+  const blank: PostedMessage = { data: server.message({}), files: new Map() };
+
+  async function send(
+    type: InteractionType,
+    data: object,
+    sender: TestSender,
+    source?: PostedMessage,
+  ) {
+    const origin = server.origin(sender);
+    const exchange = discord.open(origin.channel_id, source);
+    const interaction = {
+      ...origin,
+      id: snowflake(),
+      application_id: server.bot.id,
+      app_permissions: server.botPermissions,
+      attachment_size_limit: 10 * 1024 ** 2,
+      entitlements: [],
+      locale: Locale.EnglishUS,
+      message: source?.data,
+      token: exchange.token,
+      type,
+      version: 1,
+      data,
+    };
+    await deliver(JSON.stringify(interaction), exchange.token);
+    return exchange;
+  }
+
+  async function use(type: InteractionType, data: object, sender: TestSender, on?: PostedMessage) {
+    const { sent, modal } = await send(type, data, sender, on);
+    const [message = on, ...followUps] = sent;
+    if (!message && !modal) throw new Error("The bot didn't reply");
+    return read(sender, message, followUps, modal);
+  }
+
+  function read(
+    sender: TestSender,
+    message?: PostedMessage,
+    followUps: readonly PostedMessage[] = [],
+    modal?: Exchange["modal"],
+  ): TestReply {
+    const { data, files } = message ?? blank;
+
+    /** Uses a component of the message. */
+    function press(component: ComponentSettings, values: object, as = sender.as) {
+      const { type: component_type, custom_id } = component;
+      const data = { component_type, custom_id, ...values };
+      return use(InteractionType.MessageComponent, data, { ...sender, as }, message);
+    }
+
+    return {
+      get content() {
+        return textOf(data);
+      },
+      get embeds() {
+        return data.embeds;
+      },
+      get components() {
+        return data.components ?? [];
+      },
+      get files() {
+        return data.attachments.flatMap(({ id }) => files.get(id) ?? []);
+      },
+      get ephemeral() {
+        return isPrivate(data);
+      },
+      followUps: followUps.map((message) => read(sender, message)),
+      modal,
+      async click(label, { as, index } = {}) {
+        return press(findComponent("button", data, label, index), {}, as);
+      },
+      async select(placeholder, values, { as, index } = {}) {
+        const menu = findComponent("menu", data, placeholder, index);
+        const { pick, resolved } = createInput(server, sender);
+        return press(menu, { values: pick(placeholder, menu, [values].flat()), resolved }, as);
+      },
+      async submit(values = {}) {
+        if (!modal) throw new Error(`The bot didn't open a modal. It replied "${this.content}"`);
+        const { complete, resolved } = createInput(server, sender);
+        const data = { custom_id: modal.custom_id, components: complete(modal, values), resolved };
+        return use(InteractionType.ModalSubmit, data, sender, message);
+      },
+    };
+  }
+
+  const findSlash = (name: string) =>
+    findNamed("command", name, app.commandData().flatMap(slashRoutes));
+
+  /** Uses a command in the menu of a user or a message. */
+  function useMenu(type: ApplicationCommandType, name: string, target: object, sender: TestSender) {
+    const all = app.commandData().filter((command) => command.type === type);
+    findNamed("command", name, all);
+    const data = { id: snowflake(), type, name, ...target };
+    return use(InteractionType.ApplicationCommand, data, sender);
+  }
+
+  return {
+    app,
+    stop,
+    async command(name, values = {}, sender = {}) {
+      const { options, wrap } = findSlash(name);
+      const { fill, resolved } = createInput(server, sender);
+      const data = { ...wrap(fill(options, values)), resolved };
+      return use(InteractionType.ApplicationCommand, data, sender);
+    },
+    async userCommand(name, target = {}, sender = {}) {
+      const { resolve, resolved } = createInput(server, sender);
+      const target_id = resolve({ kind: "user" }, target);
+      return useMenu(ApplicationCommandType.User, name, { target_id, resolved }, sender);
+    },
+    async messageCommand(name, target = {}, sender = {}) {
+      const { channel_id } = server.origin(sender);
+      const message = server.message({ channel_id, ...target });
+      const { id: target_id } = message;
+      const resolved = { messages: { [target_id]: message } };
+      return useMenu(ApplicationCommandType.Message, name, { target_id, resolved }, sender);
+    },
+    async autocomplete(name, values, sender = {}) {
+      const { options, wrap } = findSlash(name);
+      const data = wrap(createInput(server, sender).type(options, values));
+      const type = InteractionType.ApplicationCommandAutocomplete;
+      const { choices = [] } = await send(type, data, sender);
+      return choices;
+    },
+  };
+}
+
+/** A slash command or subcommand. */
+interface SlashRoute {
+  /** The full name, such as `config roles add`. */
+  readonly name: string;
+  readonly options: readonly OptionSettings[];
+  /** Puts the filled-in options where they go in an interaction. */
+  wrap(options: readonly object[]): object;
+}
+
+/** Finds what someone can use: the command itself, or each of its subcommands. */
+function slashRoutes(command: RESTPostAPIApplicationCommandsJSONBody): SlashRoute[] {
+  if (command.type !== ApplicationCommandType.ChatInput) return [];
+  const { type, name, options = [] } = command;
+  return routes(name, options, (options) => ({ id: snowflake(), type, name, options }));
+
+  function routes(
+    path: string,
+    options: readonly APIApplicationCommandOption[],
+    wrap: SlashRoute["wrap"],
+  ): SlashRoute[] {
+    const nested = options.filter(isNested);
+    if (!nested.length) return [{ name: path, options, wrap }];
+    return nested.flatMap(({ type, name, options = [] }) =>
+      routes(`${path} ${name}`, options, (options) => wrap([{ type, name, options }])),
+    );
+  }
+}
+
+function isNested(option: APIApplicationCommandOption) {
+  return (
+    option.type === ApplicationCommandOptionType.Subcommand ||
+    option.type === ApplicationCommandOptionType.SubcommandGroup
+  );
+}

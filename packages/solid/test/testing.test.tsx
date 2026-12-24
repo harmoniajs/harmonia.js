@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test";
+import * as http from "harmonia.js/http";
+import { testBot as httpBot } from "harmonia.js/http/testing";
+import { command } from "harmonia.js";
+import { testBot } from "harmonia.js/testing";
+import { createSignal } from "solid-js";
+import { Button, Option, Row, Select, Text, view } from "../src/index.js";
+import { counter } from "./fixtures.js";
+
+const about = { name: "count", description: "Counts" };
+const initial = { count: 0, visible: true };
+
+function Colors() {
+  const [color, setColor] = createSignal("nothing");
+  return (
+    <>
+      <Text>Picked {color()}</Text>
+      <Row>
+        <Select placeholder="Color" onChange={({ values }) => setColor(values.join(" and "))}>
+          <Option value="red">Red</Option>
+          <Option value="blue">Blue</Option>
+        </Select>
+      </Row>
+      <Row>
+        <Button onClick={() => setColor("nothing")}>Reset</Button>
+      </Row>
+    </>
+  );
+}
+
+describe("a test bot", () => {
+  test("clicks through a live view", async () => {
+    const bot = testBot({
+      modules: [{ commands: [command({ ...about, run: () => view(() => <Colors />) })] }],
+    });
+    const reply = await bot.command("count");
+    expect(reply.content).toBe("Picked nothing");
+
+    await reply.select("Color", "blue");
+    expect(reply.content).toBe("Picked blue");
+    await reply.click("Reset");
+    expect(reply.content).toBe("Picked nothing");
+    const refusal = await reply.click("Reset", { as: { username: "alex" } });
+    expect(refusal).toMatchObject({ ephemeral: true });
+    await bot.stop();
+  });
+
+  test("shows what the app changes in a durable view", async () => {
+    const definition = counter();
+    let id = "";
+    const count = command({
+      ...about,
+      async run({ mount }) {
+        const handle = await mount(definition(initial));
+        ({ id } = handle);
+        return handle;
+      },
+    });
+    const bot = testBot({ modules: [{ commands: [count], views: [definition] }] });
+    const reply = await bot.command("count");
+    await reply.click("Increment");
+    expect(reply.content).toBe("**Counter:** 1 / 2");
+
+    const handle = await bot.app.views.get(definition, id);
+    await handle?.setState((draft) => {
+      draft.count = 5;
+    });
+    expect(reply.content).toBe("**Counter:** 5 / 10");
+    await bot.stop();
+  });
+
+  test("shows what the app changes in a durable view over HTTP", async () => {
+    const definition = counter();
+    let id = "";
+    const count = http.command({
+      ...about,
+      async run({ mount }) {
+        const handle = await mount(definition(initial));
+        ({ id } = handle);
+        return handle;
+      },
+    });
+    const bot = httpBot({ commands: [count], views: [definition] });
+    const reply = await bot.command("count");
+    await reply.click("Increment");
+    expect(reply.content).toBe("**Counter:** 1 / 2");
+
+    await bot.app.views.with({} as http.HttpEnv, definition, id, (handle) =>
+      handle.setState((draft) => {
+        draft.count = 5;
+      }),
+    );
+    expect(reply.content).toBe("**Counter:** 5 / 10");
+  });
+});

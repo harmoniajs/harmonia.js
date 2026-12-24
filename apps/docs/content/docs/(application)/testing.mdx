@@ -1,0 +1,137 @@
+---
+title: Testing
+description: Run commands and click buttons without Discord.
+---
+
+`testBot()` runs your modules in a simulated Discord, so you don't need a token or a server. This tests the [module on the Buttons page](../components):
+
+```ts title="greetings.test.ts"
+import { expect, test } from "bun:test";
+import { testBot } from "harmonia.js/testing";
+import greetings from "./modules/greetings";
+
+test("waves at people", async () => {
+  const bot = testBot({ modules: [greetings] });
+
+  const reply = await bot.command("hello", {}, { as: { username: "sam" } });
+  expect(reply.content).toBe("Click it!");
+
+  const wave = await reply.click("Wave");
+  expect(wave.content).toBe("👋 sam");
+});
+```
+
+It works in any test runner. Components are saved in memory unless you pass a `state`, and you can pass the app's `guards` and `onError` too.
+
+## Use commands
+
+```ts
+// /ban player:@sam reason:Spam
+await bot.command("ban", { player: { username: "sam" }, reason: "Spam" });
+
+// /config roles add role:@Mods
+await bot.command("config roles add", { role: { name: "Mods" } });
+
+// The Apps menu of a user or a message
+await bot.userCommand("Inspect", { username: "sam" });
+await bot.messageCommand("Quote", { content: "Buy now!", author: { username: "sam" } });
+
+// Suggestions for the last option, while it's being typed
+const books = await bot.autocomplete("search", { shelf: "fantasy", title: "har" });
+```
+
+Each call waits until your handler is done.
+
+Users, roles, channels and files are objects with whatever your handler reads. The same `username` or `name` always gets the same `id`, or you can set your own.
+
+Discord checks options before your bot sees them, and so does `testBot()`. If a test enters something that Discord wouldn't allow, it fails with a message such as `"sides" takes a whole number, 2 to 100, not 1`.
+
+## Click, pick and submit
+
+```ts
+await reply.click("Approve");
+await reply.select("Pick a color", "red");
+await reply.select("Invite friends", [{ username: "sam" }, { username: "alex" }]);
+
+const form = await reply.click("Report");
+await form.submit({ player: { username: "sam" }, reason: "Spam" });
+```
+
+Buttons go by their text and menus by their placeholder. If several look the same, pick one with `{ index: 1 }`. A modal's fields go by their key in `fields`.
+
+## Choose who does it
+
+```ts
+const mod: TestUser = { username: "alex", permissions: ["BanMembers"] };
+
+await bot.command("ban", { player: { username: "sam" } }, { as: mod });
+await reply.click("Approve", { as: mod });
+await bot.command("help", {}, { dm: true });
+```
+
+Without `as`, commands come from a user called `user` who has no permissions, and clicks come from whoever used the command. Give a user `roles` if your handler checks those.
+
+## Read the reply
+
+| Property     | What it is                                                             |
+| ------------ | ---------------------------------------------------------------------- |
+| `content`    | The message's text. For Components V2, the text of every text display. |
+| `ephemeral`  | Whether only one user can see it.                                      |
+| `embeds`     | The embeds, as Discord gets them.                                      |
+| `components` | The components, as Discord gets them.                                  |
+| `files`      | The attached files. Read one with `await reply.files[0].text()`.       |
+| `followUps`  | The other messages that the handler sent.                              |
+| `modal`      | The modal, if the bot opened one.                                      |
+
+A reply changes when the bot edits its message, like it does on screen. That goes for [Solid views](../ui/solid) too:
+
+```ts
+const reply = await bot.command("counter");
+await reply.click("+1");
+expect(reply.content).toBe("1");
+```
+
+If your handler throws, the reply is what a user would see, such as "Something went wrong." The error is in the test's output.
+
+## Answer other requests
+
+Replies work by themselves. Anything else that your bot asks Discord for, such as a ban or a message to another channel, goes to `onRequest`:
+
+```ts
+test("bans people", async () => {
+  const bans: string[] = [];
+  const bot = testBot({
+    modules: [moderation],
+    onRequest({ method, path }) {
+      if (method === "PUT") bans.push(path);
+    },
+  });
+
+  await bot.command("ban", { player: { id: "7", username: "sam" } });
+  expect(bans[0]).toEndWith("/bans/7");
+});
+```
+
+If your bot uses the answer, return the JSON that Discord would. Throw an error to test what happens when Discord refuses.
+
+`bot.client` is the Discord.js client, for tests that need its cache or its other events.
+
+## Test an HTTP app
+
+Import `testBot()` from `harmonia.js/http/testing` instead. It takes the [settings of `createHandler()`](../api#harmoniajshttp), and the `env` that your handlers get:
+
+```ts
+import { testBot } from "harmonia.js/http/testing";
+
+const bot = testBot({ modules: [feedback], env: { DB: fakeDatabase } });
+```
+
+Everything else is the same, except that there's no `onRequest` or `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+
+## Stop the bot
+
+You only have to if your modules start something in `setup`. This runs their cleanups:
+
+```ts
+await bot.stop();
+```

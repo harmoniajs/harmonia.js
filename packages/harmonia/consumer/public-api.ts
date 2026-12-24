@@ -12,6 +12,7 @@ import { createFileStore } from "harmonia.js/stores/file";
 import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/stores/memcached";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import { createRedisStore, type RedisStoreClient } from "harmonia.js/stores/redis";
+import { testBot, type TestUser } from "harmonia.js/testing";
 
 const stringSchema: StandardSchemaV1<string> = {
   "~standard": {
@@ -59,3 +60,13 @@ createMemcachedStore(memcached);
 
 const scope: DeploymentScope = "global";
 void deployCommands({ app, applicationId: "application", token: "token", scope });
+
+const mod: TestUser = { username: "alex", permissions: ["BanMembers"] };
+const bot = testBot({ modules: app.modules, onRequest: ({ body }) => body });
+const reply = await bot.command("ping", { text: "Hi", channel: { name: "general" } }, { as: mod });
+const answer: string = (await reply.click("Hi", { as: { id: "1" } })).content;
+await reply.select("Pick", [mod, { name: "Mods" }]);
+await bot.client.destroy();
+// @ts-expect-error A typo in a permission
+await bot.command("ping", {}, { as: { permissions: ["BanMember"] } });
+export { answer };

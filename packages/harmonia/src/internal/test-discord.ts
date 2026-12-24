@@ -1,0 +1,200 @@
+import {
+  InteractionResponseType,
+  MessageFlags,
+  RESTJSONErrorCodes,
+  type APIApplicationCommandOptionChoice,
+  type APIAttachment,
+  type APIMessage,
+  type APIModalInteractionResponseCallbackData,
+} from "discord-api-types/v10";
+import { snowflake, type TestServer } from "./test-server.js";
+
+export type TestDiscord = ReturnType<typeof createTestDiscord>;
+
+/** A message as it is now. Edits change it, like they do for someone who's looking at it. */
+export interface PostedMessage {
+  readonly data: APIMessage;
+  /** The contents of its attachments, by ID. */
+  readonly files: Map<string, File>;
+}
+
+/** An interaction, and what the bot did with it. */
+export interface Exchange {
+  readonly token: string;
+  readonly channelId: string;
+  /** The message that the component is on. */
+  readonly source?: PostedMessage;
+  /** The messages that the bot sent, in order. */
+  readonly sent: PostedMessage[];
+  /** The message that `@original` stands for. */
+  original?: PostedMessage;
+  modal?: APIModalInteractionResponseCallbackData;
+  choices?: readonly APIApplicationCommandOptionChoice[];
+}
+
+/** What a bot can set on a message. */
+interface MessageBody {
+  content?: string | null;
+  embeds?: APIMessage["embeds"] | null;
+  components?: APIMessage["components"] | null;
+  attachments?: readonly Partial<APIAttachment>[] | null;
+  flags?: MessageFlags;
+}
+
+/** A request to Discord, with its body already read. */
+export interface DiscordRequest {
+  readonly method: string;
+  /** The path after `/api/v10`, with the query. */
+  readonly path: string;
+  readonly body: any;
+  readonly files: readonly File[];
+}
+
+/** The bot's first response to an interaction. */
+export interface BotResponse {
+  readonly type: InteractionResponseType;
+  readonly data?: any;
+}
+
+/** The flags that an edit can set. */
+const editable = MessageFlags.SuppressEmbeds | MessageFlags.IsComponentsV2;
+
+export const isPrivate = ({ flags = 0 }: APIMessage) => (flags & MessageFlags.Ephemeral) !== 0;
+
+export function readRequest(url: string, init: RequestInit): DiscordRequest {
+  const { method = "GET", body }: { method?: string; body?: unknown } = init;
+  const { pathname, search } = new URL(url);
+  const path = decodeURIComponent(pathname.replace(/^\/api\/v\d+/, "")) + search;
+  if (!(body instanceof FormData))
+    return { method, path, body: body ? JSON.parse(String(body)) : undefined, files: [] };
+  const parts: unknown[] = [...body.values()];
+  const files = parts.filter((part) => part instanceof File);
+  return { method, path, body: JSON.parse(String(body.get("payload_json"))), files };
+}
+
+/** Creates the part of Discord that a bot replies to. It keeps the messages, so they can change. */
+export function createTestDiscord(server: TestServer) {
+  const messages = new Map<string, PostedMessage>();
+  const exchanges = new Map<string, Exchange & { answered: PromiseWithResolvers<void> }>();
+
+  function open(channelId: string, source?: PostedMessage): Exchange {
+    const token = `token-${snowflake()}`;
+    const answered = Promise.withResolvers<void>();
+    const exchange = { token, channelId, source, sent: [], answered };
+    exchanges.set(token, exchange);
+    return exchange;
+  }
+
+  function post(channel_id: string, body: MessageBody = {}, files?: readonly File[]) {
+    const data = server.message({ author: server.bot, channel_id, flags: body.flags });
+    const message: PostedMessage = { data, files: new Map() };
+    messages.set(data.id, message);
+    return edit(message, body, files);
+  }
+
+  function reply(exchange: Exchange, body?: MessageBody, files?: readonly File[]) {
+    const message = post(exchange.channelId, body, files);
+    exchange.sent.push(message);
+    return message;
+  }
+
+  /** Changes what the bot set, and keeps the rest. */
+  function edit(message: PostedMessage, body: MessageBody, files: readonly File[] = []) {
+    const { data } = message;
+    const { content, embeds, components, attachments, flags = 0 } = body;
+    if (content !== undefined) data.content = content ?? "";
+    if (embeds !== undefined) data.embeds = embeds ?? [];
+    if (components !== undefined) data.components = components ?? [];
+    if (attachments !== undefined) {
+      const kept = new Set(attachments?.map(({ id }) => id));
+      data.attachments = data.attachments.filter(({ id }) => kept.has(id));
+    }
+    for (const file of files) {
+      const { name: filename, size, type: content_type } = file;
+      const attachment = server.attachment({ filename, size, content_type });
+      data.attachments = [...data.attachments, attachment];
+      message.files.set(attachment.id, file);
+    }
+    data.flags = ((data.flags ?? 0) & ~MessageFlags.Loading) | (flags & editable);
+    return message;
+  }
+
+  /** Handles the bot's first response to an interaction. */
+  function answer(token: string, { type, data }: BotResponse, files?: readonly File[]) {
+    const exchange = exchanges.get(token);
+    if (!exchange) return undefined;
+    const { source } = exchange;
+    switch (type) {
+      case InteractionResponseType.ChannelMessageWithSource:
+        exchange.original = reply(exchange, data, files);
+        break;
+      case InteractionResponseType.DeferredChannelMessageWithSource:
+        exchange.original = reply(exchange);
+        exchange.original.data.flags = (data?.flags ?? 0) | MessageFlags.Loading;
+        break;
+      case InteractionResponseType.DeferredMessageUpdate:
+        exchange.original = source;
+        break;
+      case InteractionResponseType.UpdateMessage:
+        exchange.original = source && edit(source, data, files);
+        break;
+      case InteractionResponseType.ApplicationCommandAutocompleteResult:
+        exchange.choices = data.choices;
+        break;
+      case InteractionResponseType.Modal:
+        exchange.modal = data;
+        break;
+    }
+    exchange.answered.resolve();
+    return exchange.original;
+  }
+
+  /** Answers a request, or returns nothing if a test has to decide what happens. */
+  async function request({ method, path, body, files }: DiscordRequest) {
+    const [, resource, id, token = "", ...rest] = path.replace(/\?.*/, "").split("/");
+    if (resource === "interactions" && rest[0] === "callback") {
+      const message = answer(token, body, files);
+      return Response.json({
+        interaction: { id, type: body.type },
+        resource: { type: body.type, message: message?.data },
+      });
+    }
+    if (resource === "webhooks") {
+      const exchange = exchanges.get(token);
+      // Over HTTP, the bot can be faster than its own first response.
+      await exchange?.answered.promise;
+      if (exchange && method === "POST" && !rest.length) return found(followUp(exchange));
+      const message = rest[1] === "@original" ? exchange?.original : messages.get(rest[1] ?? "");
+      if (method === "GET") return found(message);
+      if (method === "PATCH") return found(message && edit(message, body, files));
+    }
+    if (path === "/users/@me/channels")
+      return Response.json(server.directMessages({ id: body.recipient_id }));
+    if (resource === "channels" && token === "messages" && method === "PATCH") {
+      const message = messages.get(rest[0] ?? "");
+      return found(message && !isPrivate(message.data) ? edit(message, body, files) : undefined);
+    }
+    return undefined;
+
+    /** After a deferral, Discord edits "thinking..." instead of sending another message. */
+    function followUp(exchange: Exchange) {
+      const { original } = exchange;
+      const isWaiting = ((original?.data.flags ?? 0) & MessageFlags.Loading) !== 0;
+      return original && isWaiting ? edit(original, body, files) : reply(exchange, body, files);
+    }
+  }
+
+  /** Posts what `channel.send()` sends, because Discord.js needs the new message. */
+  function send({ method, path, body, files }: DiscordRequest) {
+    const channelId = method === "POST" && /^\/channels\/(\d+)\/messages$/.exec(path)?.[1];
+    return channelId ? post(channelId, body, files).data : undefined;
+  }
+
+  return { open, answer, request, send };
+}
+
+function found(message: PostedMessage | undefined) {
+  if (message) return Response.json(message.data);
+  const code = RESTJSONErrorCodes.UnknownMessage;
+  return Response.json({ code, message: "Unknown Message" }, { status: 404 });
+}

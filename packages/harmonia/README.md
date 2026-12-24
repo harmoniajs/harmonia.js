@@ -93,6 +93,7 @@ See [HTTP and Workers](https://github.com/harmoniajs/harmonia.js/blob/main/apps/
 - [Commands](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28commands%29/commands.mdx) and [options](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28commands%29/options.mdx)
 - [Buttons](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28components%29/components.mdx), [select menus](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28components%29/select-menus.mdx) and [modals](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28components%29/modals.mdx)
 - [Replies and errors](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28interactions%29/responses.mdx)
+- [Testing](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/%28application%29/testing.mdx) without a token or a server
 - [State stores](https://github.com/harmoniajs/harmonia.js/blob/main/apps/docs/content/docs/stores/index.mdx)
 - [`@harmonia.js/solid`](https://www.npmjs.com/package/@harmonia.js/solid), for messages that update themselves
 

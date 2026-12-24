@@ -143,6 +143,8 @@ export class Harmonia {
         logger("harmonia").error(data, "dispatch failed");
       });
       running.add(task);
+      // Discord.js ignores it, but `testBot()` waits for it.
+      return task;
     };
     const cleanups: ModuleCleanup[] = [];
     const stop = async () => {
