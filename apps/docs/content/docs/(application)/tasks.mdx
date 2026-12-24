@@ -31,6 +31,8 @@ export default defineModule({ commands: [reminder], tasks: [remind] });
 
 `run` gets the Discord.js `client`, a [`log`](./application.mdx#logging) and the `state`, which works like a [button's](<../(components)/component-state.mdx>).
 
+There's no `interaction`, because Discord only accepts replies to one for 15 minutes. Save the IDs you need instead, such as the user's or the channel's.
+
 Tasks are saved in your [store](../stores/index.mdx), so pick one that survives a restart. If the bot is off when a task is due, it runs as soon as the bot is back.
 
 ## Pick a time
