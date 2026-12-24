@@ -1,0 +1,27 @@
+```ts
+const accept = button({
+  id: "accept-invite",
+  state: z.object({ game: z.string() }),
+  run: ({ state }) => `You're in for ${state.game}!`,
+});
+
+const invite = command({
+  name: "invite",
+  description: "Invite someone to a game",
+  options: {
+    user: option.user("Who to invite"),
+    game: option.string("What to play"),
+  },
+  async run({ options: { user, game } }) {
+    const join = await accept.make({
+      ownerId: user.id,
+      label: "Accept",
+      state: { game },
+    });
+    return {
+      content: `${user}, up for ${game}?`,
+      components: [ui.row(join)],
+    };
+  },
+});
+```

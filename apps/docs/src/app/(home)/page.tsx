@@ -1,5 +1,7 @@
+import { getMDXComponents } from "@/components/mdx";
 import { packageVersion } from "@/lib/package";
 import Link from "next/link";
+import Example from "./example.mdx";
 
 const features = [
   [
@@ -16,35 +18,40 @@ const features = [
 export default function HomePage() {
   return (
     <main className="flex flex-1 flex-col">
-      <section className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 py-24 md:py-32">
-        <p className="mb-5 font-mono text-sm text-fd-muted-foreground">
-          harmonia.js / v{packageVersion}
-        </p>
-        <h1 className="max-w-4xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl md:text-6xl">
-          The TypeScript framework for Discord bots.
-        </h1>
-        <p className="mt-6 max-w-2xl text-lg leading-8 text-fd-muted-foreground">
-          Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.
-        </p>
-        <div className="mt-9 flex flex-wrap gap-3">
-          <Link
-            href="/docs/"
-            className="inline-flex h-10 items-center rounded-lg bg-fd-primary px-4 text-sm font-medium text-fd-primary-foreground transition-colors hover:bg-fd-primary/90"
-          >
-            Read the docs
-          </Link>
-          <Link
-            href="/docs/quickstart/"
-            className="inline-flex h-10 items-center rounded-lg border bg-fd-background px-4 text-sm font-medium transition-colors hover:bg-fd-accent"
-          >
-            Quickstart
-          </Link>
-          <a
-            href="https://www.npmjs.com/package/harmonia.js"
-            className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
-          >
-            npm
-          </a>
+      <section className="mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-6 py-16 lg:grid-cols-2">
+        <div>
+          <p className="mb-5 font-mono text-sm text-fd-muted-foreground">
+            harmonia.js / v{packageVersion}
+          </p>
+          <h1 className="text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+            The TypeScript framework for Discord bots.
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-8 text-fd-muted-foreground">
+            Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.
+          </p>
+          <div className="mt-9 flex flex-wrap gap-3">
+            <Link
+              href="/docs/"
+              className="inline-flex h-10 items-center rounded-lg bg-fd-primary px-4 text-sm font-medium text-fd-primary-foreground transition-colors hover:bg-fd-primary/90"
+            >
+              Read the docs
+            </Link>
+            <Link
+              href="/docs/quickstart/"
+              className="inline-flex h-10 items-center rounded-lg border bg-fd-background px-4 text-sm font-medium transition-colors hover:bg-fd-accent"
+            >
+              Quickstart
+            </Link>
+            <a
+              href="https://www.npmjs.com/package/harmonia.js"
+              className="inline-flex h-10 items-center rounded-lg px-4 text-sm font-medium text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-accent-foreground"
+            >
+              npm
+            </a>
+          </div>
+        </div>
+        <div className="min-w-0">
+          <Example components={getMDXComponents()} />
         </div>
       </section>
 
