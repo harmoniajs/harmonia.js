@@ -5,7 +5,7 @@
 <h1 align="center">Harmonia</h1>
 
 <p align="center">
-  <b>The TypeScript metaframework for Discord bots.</b><br>
+  <b>The TypeScript framework for Discord bots.</b><br>
   Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.
 </p>
 
