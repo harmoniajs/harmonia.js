@@ -69,7 +69,10 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
     return handle as ViewHandle<View>;
   }
 
+  /** Sends a click. The bot gets it on `dispatch()`, and the message can change before that. */
   function click(customId = id(), componentType: ComponentType = 2, values: string[] = []) {
+    if (!json().includes(`"${customId}"`))
+      throw new Error("Discord refuses clicks on controls that the message no longer has");
     const replies: string[] = [];
     const event: ViewClick = {
       ...target,
