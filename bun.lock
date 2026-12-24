@@ -43,7 +43,7 @@
     },
     "packages/harmonia": {
       "name": "harmonia.js",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@standard-schema/spec": "1.1.0",
         "discord-api-types": "0.38.64",
@@ -61,7 +61,7 @@
     },
     "packages/solid": {
       "name": "@harmonia.js/solid",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@solidjs/compiler": "2.0.5",
         "discord-api-types": "0.38.64",
@@ -70,7 +70,7 @@
         "harmonia.js": "workspace:*",
       },
       "peerDependencies": {
-        "harmonia.js": "~0.1.1",
+        "harmonia.js": "~0.1.2",
         "solid-js": "^2.0.6",
       },
     },

@@ -1,3 +1,14 @@
+## 0.1.2 (2026-12-24)
+
+### Features
+
+- count every click on a control with an id ([#84](https://github.com/harmoniajs/harmonia.js/pull/84)) ([`7d18b80`](https://github.com/harmoniajs/harmonia.js/commit/7d18b8070ff2fcef4f0e990a3f9fedc51f1ba12a))
+- set how long a durable view lasts ([#87](https://github.com/harmoniajs/harmonia.js/pull/87)) ([`c3cd784`](https://github.com/harmoniajs/harmonia.js/commit/c3cd78414ddd8cb1da2ce336e8de594beef1e114))
+
+### Fixes
+
+- show the newest state after a rush of clicks over HTTP ([#86](https://github.com/harmoniajs/harmonia.js/pull/86)) ([`431b357`](https://github.com/harmoniajs/harmonia.js/commit/431b3575f1f10d7f98a3420151f51df404a143bb))
+
 ## 0.1.1 (2026-12-24)
 
 ### Fixes

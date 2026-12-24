@@ -1,3 +1,9 @@
+## 0.1.2 (2026-12-24)
+
+### Fixes
+
+- show the newest state after a rush of clicks over HTTP ([#86](https://github.com/harmoniajs/harmonia.js/pull/86)) ([`431b357`](https://github.com/harmoniajs/harmonia.js/commit/431b3575f1f10d7f98a3420151f51df404a143bb))
+
 ## 0.1.1 (2026-12-24)
 
 ### Fixes
