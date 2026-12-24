@@ -1,2 +1,2 @@
-export { Button, Container, Heading, Row } from "@harmonia.js/solid";
-export { Show, createSignal } from "solid-js";
+export { Button, Container, Heading } from "@harmonia.js/solid";
+export { createSignal } from "solid-js";
