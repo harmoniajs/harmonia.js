@@ -38,12 +38,7 @@ import {
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
-import {
-  componentKey,
-  parseComponentState,
-  parseInstance,
-  type ComponentInstance,
-} from "./component-state.js";
+import { componentKey, loadComponent } from "./component-state.js";
 import { readerFor } from "./gateway-components.js";
 import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
@@ -155,38 +150,14 @@ async function componentRoute(
   interaction: MessageComponentInteraction | ModalSubmitInteraction,
   key: string,
 ): Promise<Route | undefined> {
-  const saved = await state.get(key);
-  if (!saved) return undefined;
-  let instance: ComponentInstance;
-  try {
-    instance = parseInstance(saved);
-  } catch (cause) {
-    await state.delete(key);
-    const data = { error: toError(cause), interactionId: interaction.id };
-    logger("harmonia").error(data, "invalid component state");
-    return undefined;
-  }
-
-  const found = components.get(instance.definitionId);
+  const { id: interactionId, user } = interaction;
+  const options = { components, store: state, logger, interactionId, userId: user.id };
+  const found = await loadComponent(key, options);
   const readInput = found && readerFor(found.definition, interaction);
-  const allowed = instance.shared || instance.ownerId === interaction.user.id;
-  if (!readInput || !allowed) return undefined;
-  const { definition, module } = found;
-  return {
-    name: definition.id,
-    module,
-    handler: definition,
-    async read() {
-      const input = await readInput();
-      try {
-        return { ...input, state: await parseComponentState(definition, instance.state) };
-      } catch (error) {
-        await state.delete(key);
-        throw error;
-      }
-    },
-    claim: async () => definition.consume !== "once" || (await state.take(key)) !== null,
-  };
+  if (!readInput) return undefined;
+  const { definition, module, claim } = found;
+  const read = async () => ({ ...(await readInput()), state: found.state });
+  return { name: definition.id, module, handler: definition, read, claim };
 }
 
 async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {

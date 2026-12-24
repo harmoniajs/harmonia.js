@@ -28,12 +28,7 @@ import type { LoggerFactory } from "../logger.js";
 import { readOptions } from "../option-descriptor.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandAvailability, CommandRegistry } from "./command-registry.js";
-import {
-  componentKey,
-  mintComponent,
-  parseComponentState,
-  parseInstance,
-} from "./component-state.js";
+import { componentKey, loadComponent, mintComponent } from "./component-state.js";
 import { storeFor } from "./http-config.js";
 import type { ReplyPolicy, Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
@@ -198,24 +193,20 @@ export async function dispatch(
   async function componentRoute(interaction: Component): Promise<Route | undefined> {
     const { type, data } = interaction;
     const key = componentKey(data.custom_id);
-    const saved = key && (await state().get(key));
-    if (!saved) return undefined;
-    const instance = parseInstance(saved);
-    const { definition, module, guards } = components.get(instance.definitionId) ?? {};
+    if (!key) return undefined;
+    const options = { components, store: state(), logger, interactionId, userId };
+    const found = await loadComponent(key, options);
     const kind = type === InteractionType.ModalSubmit ? "modal" : data.component_type;
-    const allowed = instance.shared || instance.ownerId === userId;
-    if (definition?.type !== kind || !allowed) return undefined;
+    if (found?.definition.type !== kind) return undefined;
+    const { definition, module, guards, claim } = found;
     return {
       name: definition.id,
       module,
       guards,
       handler: definition,
       update: definition.update && !!interaction.message,
-      read: async () => ({
-        state: await parseComponentState(definition, instance.state),
-        ...(await definition.read(interaction)),
-      }),
-      claim: async () => definition.consume !== "once" || (await state().take(key)) !== null,
+      read: async () => ({ ...(await definition.read(interaction)), state: found.state }),
+      claim,
     };
   }
 
