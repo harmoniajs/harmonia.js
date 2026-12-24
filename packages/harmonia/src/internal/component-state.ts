@@ -59,9 +59,12 @@ export const refusals: Readonly<Record<ViewRefusal, string>> = {
   changed: "This message changed. Try again.",
 };
 
+export const storeKey = (token: string) => `harmonia:component:${token}`;
+
+/** Finds the key that a component is saved under. Buttons of `pages()` end in a page number. */
 export function componentKey(customId: string) {
-  const token = /^h:([a-f0-9]{32})$/.exec(customId)?.[1];
-  return token && `harmonia:component:${token}`;
+  const token = /^h:([a-f0-9]{32})(?::\d+)?$/.exec(customId)?.[1];
+  return token && storeKey(token);
 }
 
 /** Loads a component and its saved state, unless the user can't use it (anymore). */
@@ -108,22 +111,32 @@ function parseInstance(serialized: string): ComponentInstance {
   return { definitionId: data.definitionId, shared: data.shared, ownerId, state };
 }
 
-export async function mintComponent<Input>(
+/** Saves a component and returns its custom ID. */
+export async function mintComponent(...args: Parameters<typeof createComponent>) {
+  const { token } = await createComponent(...args);
+  return `h:${token}`;
+}
+
+/** Saves a component. Returns its token, and the state as a handler will receive it. */
+export async function createComponent(
   store: StateStore,
-  definition: Definition<StandardSchemaV1>,
-  input: Input,
+  definition: Definition<StandardSchemaV1 | undefined>,
+  input: unknown,
   ownership: ComponentOwnership,
 ) {
   if (!ownership.shared && !ownership.ownerId)
     throw new Error("A private component requires an owner");
-  const state = input === undefined ? undefined : jsonRoundTrip(input);
-  await parseComponentState(definition, state);
+  const saved = input === undefined ? undefined : jsonRoundTrip(input);
+  const state = await parseComponentState(definition, saved);
   const token = crypto.randomUUID().replaceAll("-", "");
-  const instance: ComponentInstance = { definitionId: definition.id, ...ownership, state };
-  const { lifetime = "24h" } = definition;
-  const lifetimeMs = lifetime === null ? null : milliseconds(lifetime);
-  await store.set(`harmonia:component:${token}`, JSON.stringify(instance), lifetimeMs);
-  return `h:${token}`;
+  const instance: ComponentInstance = { definitionId: definition.id, ...ownership, state: saved };
+  await store.set(storeKey(token), JSON.stringify(instance), lifetimeOf(definition));
+  return { token, state };
+}
+
+/** How long a component stays saved, in milliseconds. */
+export function lifetimeOf({ lifetime = "24h" }: { readonly lifetime?: ComponentLifetime }) {
+  return lifetime === null ? null : milliseconds(lifetime);
 }
 
 async function parseComponentState<Schema extends StandardSchemaV1 | undefined>(

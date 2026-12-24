@@ -66,6 +66,7 @@ export {
   type HttpComponent,
 } from "./http-components.js";
 export { field, type HttpFieldMap } from "./http-fields.js";
+export { pages, type PagesContext } from "./http-pages.js";
 export {
   allow,
   deny,
@@ -99,6 +100,14 @@ export {
 export type { CooldownScope, CooldownSettings } from "./cooldown.js";
 export type { Duration } from "./duration.js";
 export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
+export type {
+  LoadedPage,
+  PageControls,
+  PageRequest,
+  PagesDefinition,
+  PagesOptions,
+  PagesResponse,
+} from "./page-settings.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 
 declare module "./integrations.js" {

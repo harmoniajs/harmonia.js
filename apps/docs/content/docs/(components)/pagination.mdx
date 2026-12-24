@@ -1,0 +1,127 @@
+---
+title: Pagination
+description: Show a long list one page at a time.
+---
+
+`pages()` splits a list into pages, with buttons to go back and forth:
+
+```ts title="modules/economy.ts"
+import { command, defineModule, pages } from "harmonia.js";
+
+const richest = pages({
+  id: "richest",
+  render: (players: Player[]) =>
+    players.map((player) => `**${player.name}**: ${player.coins} coins`).join("\n"),
+});
+
+const leaderboard = command({
+  name: "leaderboard",
+  description: "Show the richest players",
+  run: async () => richest(await findPlayers()),
+});
+
+export default defineModule({
+  name: "economy",
+  commands: [leaderboard],
+  components: [richest],
+});
+```
+
+Under each page are the buttons `◀`, `Page 1 of 4` and `▶`. If everything fits on one page, there are none.
+
+A page has 10 items, unless you set `size`. If the list is empty, `render` gets an empty array, so you can say that nothing was found.
+
+The whole list is saved in your [store](../stores/index.mdx) as JSON, so the buttons still work after a restart. They stop after 24 hours, or whatever you set as [`lifetime`](./component-state.mdx#expiry).
+
+## Load each page
+
+For a long list, or one from an API, add `load`. Harmonia calls it for the first page, and again whenever someone turns the page:
+
+```ts title="modules/games.ts"
+import { command, defineModule, option, pages } from "harmonia.js";
+import { z } from "zod";
+
+interface GamesResponse {
+  games: { name: string; price: string }[];
+  nextCursor: string | null;
+}
+
+const games = pages({
+  id: "games",
+  state: z.object({ search: z.string() }),
+  async load({ state, cursor }) {
+    const url = new URL("https://api.example.com/games");
+    url.searchParams.set("search", state.search);
+    if (cursor) url.searchParams.set("after", cursor);
+
+    const response = await fetch(url);
+    const body = (await response.json()) as GamesResponse;
+    return { items: body.games, next: body.nextCursor };
+  },
+  render: (games) => games.map((game) => `**${game.name}**: ${game.price}`).join("\n"),
+});
+
+const search = command({
+  name: "search",
+  description: "Search for a game",
+  options: { name: option.string("The game's name") },
+  run: ({ options }) => games({ search: options.name }),
+});
+
+export default defineModule({ name: "games", commands: [search], components: [games] });
+```
+
+- `next` is where the next page starts. You get it back as `cursor` when someone clicks `▶`. Without it, this is the last page.
+- `state` is what `load` needs to know. It works like a [button's](./component-state.mdx).
+- `load` goes before `render`, so TypeScript knows what the items are.
+
+If the API has page numbers, use `page` instead. `next` then only says if there's another one:
+
+```ts
+const games = pages({
+  id: "games",
+  state: z.object({ search: z.string() }),
+  async load({ state, page }) {
+    const { games, totalPages } = await searchGames(state.search, page);
+    return { items: games, next: page < totalPages, pageCount: totalPages };
+  },
+  render: (games) => games.map((game) => game.name).join("\n"),
+});
+```
+
+`pageCount` is optional. With it, the buttons say "Page 2 of 7" instead of "Page 2".
+
+If the API can take longer than three seconds, set [`defer: true`](<../(interactions)/responses.mdx#slow-handlers>) on the command. The buttons don't need it.
+
+## Your own design
+
+`render` can return text, embeds or components, like a command. To choose how the buttons look and where they go, create them with `previous()` and `next()`:
+
+```ts
+import * as ui from "harmonia.js/ui";
+
+const richest = pages({
+  id: "richest",
+  render: (players: Player[], { page, previous, next }) =>
+    ui.message(
+      ui.container(
+        { accentColor: "#f1c40f" },
+        `### Richest players, page ${page}`,
+        ...players.map((player) => `**${player.name}**: ${player.coins} coins`),
+        ui.row(previous({ label: "Back" }), next({ label: "Show more", style: "primary" })),
+      ),
+    ),
+});
+```
+
+They take the same options as [`make()`](./components.mdx#how-it-looks). Harmonia still handles the clicks, and greys out a button when there's nowhere to go.
+
+`render` also gets `make`, to put your own buttons on a page.
+
+## Who can turn the page
+
+Only the person who ran the command. To let everyone:
+
+```ts
+return richest(players, { shared: true });
+```

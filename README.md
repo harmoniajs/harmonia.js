@@ -123,15 +123,15 @@ Until 1.0, a new minor version such as 0.2.0 can change the API. Patches such as
 
 ## Guides
 
-| Topic                                   | Guides                                                                                                                                                              |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Slash, user and message commands        | [Commands](https://harmonia.js.org/docs/commands/), [options](https://harmonia.js.org/docs/options/), [publishing](https://harmonia.js.org/docs/deployment/)        |
-| Buttons, select menus and modals        | [Buttons](https://harmonia.js.org/docs/components/), [menus](https://harmonia.js.org/docs/select-menus/), [modals](https://harmonia.js.org/docs/modals/)            |
-| Permission checks, cooldowns and errors | [Guards](https://harmonia.js.org/docs/guards/), [cooldowns](https://harmonia.js.org/docs/cooldowns/), [replies and errors](https://harmonia.js.org/docs/responses/) |
-| Saved state in SQLite, Redis and others | [State stores](https://harmonia.js.org/docs/stores/)                                                                                                                |
-| HTTP on Workers or any Fetch server     | [HTTP and Workers](https://harmonia.js.org/docs/http/)                                                                                                              |
-| Live and durable JSX messages           | [Solid views](https://harmonia.js.org/docs/ui/solid/), [components](https://harmonia.js.org/docs/ui/jsx/), [a poll](examples/poll)                                  |
-| Modules and Discord.js events           | [Modules](https://harmonia.js.org/docs/modules/)                                                                                                                    |
+| Topic                                   | Guides                                                                                                                                                                                                           |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Slash, user and message commands        | [Commands](https://harmonia.js.org/docs/commands/), [options](https://harmonia.js.org/docs/options/), [publishing](https://harmonia.js.org/docs/deployment/)                                                     |
+| Buttons, select menus and modals        | [Buttons](https://harmonia.js.org/docs/components/), [menus](https://harmonia.js.org/docs/select-menus/), [modals](https://harmonia.js.org/docs/modals/), [pagination](https://harmonia.js.org/docs/pagination/) |
+| Permission checks, cooldowns and errors | [Guards](https://harmonia.js.org/docs/guards/), [cooldowns](https://harmonia.js.org/docs/cooldowns/), [replies and errors](https://harmonia.js.org/docs/responses/)                                              |
+| Saved state in SQLite, Redis and others | [State stores](https://harmonia.js.org/docs/stores/)                                                                                                                                                             |
+| HTTP on Workers or any Fetch server     | [HTTP and Workers](https://harmonia.js.org/docs/http/)                                                                                                                                                           |
+| Live and durable JSX messages           | [Solid views](https://harmonia.js.org/docs/ui/solid/), [components](https://harmonia.js.org/docs/ui/jsx/), [a poll](examples/poll)                                                                               |
+| Modules and Discord.js events           | [Modules](https://harmonia.js.org/docs/modules/)                                                                                                                                                                 |
 
 Harmonia answers interactions. For Discord's other events, a module's `setup` gets your Discord.js client, so its [event listeners](https://harmonia.js.org/docs/modules/#listen-to-other-events) can live next to its commands.
 

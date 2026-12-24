@@ -37,12 +37,8 @@ import { createLog, type LoggerFactory } from "../logger.js";
 import type { Cooldown, Messages } from "../messages.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
 import { readOptions } from "../option-descriptor.js";
-import {
-  ephemeral,
-  type CommandResponse,
-  type ComponentResponse,
-  type SentResponse,
-} from "../responses.js";
+import { isPagesResponse, type PagesResponse } from "../page-settings.js";
+import { ephemeral, type ComponentResponse, type SentResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
@@ -51,6 +47,7 @@ import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { readerFor } from "./gateway-components.js";
 import { defer, finish, privately, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
+import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
 import { isObject, toError } from "./values.js";
 
@@ -76,6 +73,9 @@ export interface GatewayApp {
 }
 
 type Response = ComponentResponse | Promise<ComponentResponse>;
+
+/** A response that's ready to send. */
+type Sendable = Exclude<ComponentResponse, PagesResponse>;
 
 /** A command or component, once its types no longer matter. */
 interface Handler extends ReplyPolicy {
@@ -222,14 +222,14 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
 
   let mounted: ViewInstance | undefined;
   let context: HandlerContext<RepliableInteraction> | undefined;
-  let response: ComponentResponse;
+  let response: Sendable;
   let policy: ReplyPolicy = handler;
   let cooldown: ReturnType<typeof limit>;
   try {
     cooldown = limit();
     // `module` is only missing for a component that couldn't be loaded, and then `read()` throws.
     context = { ...actions(), ...(await route.read()), interaction, module: module!, log };
-    response = await run(context);
+    response = await ready(await run(context));
   } catch (cause) {
     const error = toError(cause);
     log.error({ error }, "interaction failed");
@@ -267,6 +267,15 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     return handler.run({ ...context, guards: result.extension });
   }
 
+  /** Creates the message if a handler returned pages. */
+  async function ready(response: ComponentResponse): Promise<Sendable> {
+    if (!isPagesResponse(response)) return response;
+    const { components, state: store } = app;
+    const { make } = actions();
+    const context = { interaction, log, make };
+    return showPages(response, { components, store, userId: interaction.user.id, context });
+  }
+
   /** Creates the handler's cooldown, if it has one. */
   function limit() {
     if (handler.cooldown === undefined) return undefined;
@@ -283,7 +292,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     if (!onError) return false;
     const { deferred, replied } = interaction;
     try {
-      const response = await onError(context);
+      const response = await ready(await onError(context));
       if (response === undefined)
         return interaction.deferred !== deferred || interaction.replied !== replied;
       await send(response, { ephemeral: handler.ephemeral, update: false });
@@ -304,7 +313,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     );
   }
 
-  async function send(response: ComponentResponse, policy: ReplyPolicy) {
+  async function send(response: Sendable, policy: ReplyPolicy) {
     if (response === undefined || isSent(response)) await finish(interaction);
     else if (isViewResponse(response))
       await app.views.mount(response, gatewayMount(interaction, policy));
@@ -313,7 +322,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     else await interaction.showModal(response);
   }
 
-  function isSent(response: CommandResponse): response is SentResponse {
+  function isSent(response: NonNullable<Sendable>): response is SentResponse {
     return (
       response === mounted ||
       response instanceof InteractionResponse ||
@@ -341,6 +350,8 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   }
 }
 
-function isModal(response: CommandResponse): response is APIModalInteractionResponseCallbackData {
+function isModal(
+  response: NonNullable<Sendable>,
+): response is APIModalInteractionResponseCallbackData {
   return isObject(response) && "custom_id" in response;
 }

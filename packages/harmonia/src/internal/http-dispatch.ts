@@ -29,6 +29,7 @@ import {
 } from "../integrations.js";
 import { createLog, type LoggerFactory } from "../logger.js";
 import { readOptions } from "../option-descriptor.js";
+import { isPagesResponse, type PagesResponse } from "../page-settings.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import {
@@ -43,6 +44,7 @@ import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
+import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
 import { toError } from "./values.js";
 
@@ -79,6 +81,9 @@ type SlashData =
   | APIApplicationCommandAutocompleteInteraction["data"];
 
 type Result = HttpResult | void | Promise<HttpResult | void>;
+
+/** A result that's ready to send. */
+type Sendable = Exclude<HttpResult, PagesResponse> | void;
 
 /** A command or component, once its types no longer matter. */
 interface Handler {
@@ -268,13 +273,13 @@ export async function dispatch(
     log.debug("dispatching interaction");
 
     let context: HandlerContext | undefined;
-    let result: HttpResult | void;
+    let result: Sendable;
     let mounted: ViewInstance | undefined;
     let cooldown: ReturnType<typeof limit>;
     try {
       cooldown = limit();
       context = { ...actions(), ...(await route.read()), interaction, module, log };
-      result = await run(context);
+      result = await ready(await run(context));
     } catch (cause) {
       const error = toError(cause);
       log.error({ error }, "interaction failed");
@@ -311,6 +316,14 @@ export async function dispatch(
       return handler.run({ ...context, guards: result.extension });
     }
 
+    /** Creates the message if a handler returned pages. */
+    async function ready(result: HttpResult | void): Promise<Sendable> {
+      if (!isPagesResponse(result)) return result;
+      const { make } = actions();
+      const context = { env, interaction, log, make };
+      return showPages(result, { components, store: state(), userId, context });
+    }
+
     /** Creates the handler's cooldown, if it has one. */
     function limit() {
       if (handler.cooldown === undefined) return undefined;
@@ -327,7 +340,7 @@ export async function dispatch(
       if (!onError) return false;
       const { replied } = responder;
       try {
-        const result = await onError(context);
+        const result = await ready(await onError(context));
         if (result === undefined) return responder.replied !== replied;
         await send(result, { ephemeral });
         return true;
@@ -337,7 +350,7 @@ export async function dispatch(
       }
     }
 
-    async function send(result: HttpResult | void, policy: ReplyPolicy) {
+    async function send(result: Sendable, policy: ReplyPolicy) {
       if (result === undefined || isMounted(result)) return finish(policy);
       if (isViewResponse(result)) await mount(result, policy);
       else if (!isModal(result)) await responder.reply(result, policy);
@@ -377,7 +390,7 @@ export async function dispatch(
       return { env, make: create, open: create, mount: mountHere };
     }
 
-    function isMounted(result: HttpResult): result is MountedView {
+    function isMounted(result: NonNullable<Sendable>): result is MountedView {
       return result === mounted;
     }
   }

@@ -15,6 +15,7 @@ export { allow, deny, guard, Guard } from "./guards.js";
 export { Harmonia } from "./harmonia.js";
 export { defineModule } from "./modules.js";
 export { option } from "./options.js";
+export { pages, type PagesContext } from "./pages.js";
 export { ephemeral } from "./responses.js";
 export type { ButtonMakeOptions, ComponentLifetime } from "./component-settings.js";
 export type {
@@ -95,6 +96,14 @@ export type {
   PartialOptionValues,
   StringOptionConfig,
 } from "./options.js";
+export type {
+  LoadedPage,
+  PageControls,
+  PageRequest,
+  PagesDefinition,
+  PagesOptions,
+  PagesResponse,
+} from "./page-settings.js";
 export type {
   CommandResponse,
   ComponentResponse,

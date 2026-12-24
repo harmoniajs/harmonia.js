@@ -42,6 +42,7 @@ import {
   stringSelectPayload,
 } from "./internal/component-payloads.js";
 import type { Cooldown } from "./messages.js";
+import type { PagesDefinition } from "./page-settings.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
@@ -652,7 +653,7 @@ export function modal<
   return definition;
 }
 
-/** Any button, select menu or modal. */
+/** Any button, select menu, modal or pages. */
 export type AnyComponentDefinition =
   | ButtonDefinition<any, any>
   | StringSelectDefinition<any, any, any>
@@ -660,7 +661,8 @@ export type AnyComponentDefinition =
   | RoleSelectDefinition<any, any>
   | ChannelSelectDefinition<any, any>
   | MentionableSelectDefinition<any, any>
-  | ModalDefinition<any, any, any>;
+  | ModalDefinition<any, any, any>
+  | PagesDefinition;
 
 export interface ComponentMaker<Options extends object, Result> {
   make(options: Options & DirectOwnership): Promise<Result>;
