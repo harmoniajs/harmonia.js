@@ -6,12 +6,12 @@ import { row } from "harmonia.js/ui";
 import { httpDiscord } from "../../harmonia/test/http-discord.js";
 import { durable, type ViewHandle } from "../src/index.js";
 import { storeKey } from "../src/record.js";
-import { counter, expiring, media, slowCounter } from "./fixtures.js";
+import { counter, expiring, media, poll, slowCounter } from "./fixtures.js";
 
 const initial = { count: 0, visible: true };
 
 function controls(data: ViewMessage): string[] {
-  return JSON.stringify(data).match(/solid:[a-f0-9]{32}:\d+:\d+/g) ?? [];
+  return JSON.stringify(data).match(/solid:[a-f0-9]{32}:[^"]+/g) ?? [];
 }
 
 function setup(run: (context: SlashContext) => any, config: Partial<HttpConfig>) {
@@ -48,6 +48,26 @@ test("a durable view answers clicks from handlers that never saw it", async () =
   const saved = JSON.parse((await store.get(storeKey(increment!.split(":")[1]!)))!);
   expect(saved.state.count).toBe(1);
   expect(JSON.stringify(saved)).not.toContain("token");
+  expect(bot.logged).toEqual([]);
+});
+
+test("a vote on an older message counts, and then shows the newest votes again", async () => {
+  const { bot } = setup(() => poll({ votes: {}, closed: false }, { shared: true }), {
+    views: [poll],
+  });
+  const opened = await bot.command("open");
+  const [yes = "", no = ""] = controls(opened.data);
+  await bot.click(yes);
+  expect(bot.calls).toHaveLength(1);
+
+  const late = await bot.click(no, { user: "another" });
+  expect(late.type).toBe(7);
+  expect(bot.calls).toHaveLength(2);
+  expect(bot.calls[1]).toMatchObject({ method: "PATCH", path: "/messages/@original" });
+  for (const message of [late.data, bot.calls[1]?.body]) {
+    expect(JSON.stringify(message)).toContain("yes: 1");
+    expect(JSON.stringify(message)).toContain("no: 1");
+  }
   expect(bot.logged).toEqual([]);
 });
 

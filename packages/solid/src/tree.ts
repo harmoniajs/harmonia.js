@@ -22,21 +22,17 @@ export async function layout({ payload }: Frame): Promise<string> {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-/**
- * A control without an ID gets a new custom ID in every revision. A click on an older message is
- * refused then, because the control might mean something else by now.
- */
 function draw(root: Node, view: string, revision: number): Frame {
   const actions = new Map<string, Action>();
   const payload = serialize(root, {
     action(node, action) {
       const { id } = action;
-      if (id !== undefined && (!id || id.length > 60))
-        fail(node, "IDs can contain 1 to 60 characters");
-      const control = id === undefined ? `${revision}:${actions.size}` : `#${id}`;
+      if (id !== undefined && (!id || id.length > 50))
+        fail(node, "IDs can contain 1 to 50 characters");
+      const control = id === undefined ? String(actions.size) : `#${id}`;
       if (actions.has(control)) fail(node, `another control has the ID "${id}"`);
       actions.set(control, action);
-      return customId(view, control);
+      return customId({ view, revision, control });
     },
   });
   return { payload, actions, revision };
