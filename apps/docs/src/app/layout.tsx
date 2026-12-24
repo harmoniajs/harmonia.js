@@ -20,7 +20,6 @@ export const metadata: Metadata = {
     template: "%s | harmonia.js",
   },
   description: "Write Discord slash commands, buttons and modals as typed functions.",
-  icons: "/favicon.svg",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
