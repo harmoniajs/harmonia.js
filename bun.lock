@@ -42,7 +42,7 @@
     },
     "packages/harmonia": {
       "name": "harmonia.js",
-      "version": "0.1.0-alpha.4",
+      "version": "0.1.0-alpha.5",
       "dependencies": {
         "@standard-schema/spec": "1.1.0",
         "discord-api-types": "0.38.64",
@@ -60,7 +60,7 @@
     },
     "packages/solid": {
       "name": "@harmonia.js/solid",
-      "version": "0.1.0-alpha.3",
+      "version": "0.1.0-alpha.4",
       "dependencies": {
         "@solidjs/compiler": "2.0.5",
         "discord-api-types": "0.38.64",
