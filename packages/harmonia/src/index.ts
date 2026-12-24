@@ -30,8 +30,11 @@ export type {
   UserSelectDefinition,
 } from "./components.js";
 export type {
+  Availability,
   CommandSettings,
   CommandTranslation,
+  InstallationContext,
+  InteractionContext,
   OptionTranslation,
   PermissionName,
   Translation,

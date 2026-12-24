@@ -1,23 +1,17 @@
 import {
-  ApplicationIntegrationType,
-  InteractionContextType,
   InteractionResponseType,
   InteractionType,
   type APIInteraction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
-import type {
-  Availability,
-  HttpCommand,
-  InstallationContext,
-  InteractionContext,
-} from "./http-commands.js";
+import type { Availability } from "./command-settings.js";
+import type { HttpCommand } from "./http-commands.js";
 import type { HttpComponent } from "./http-components.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { HandlerContext, HttpEnv } from "./http-handlers.js";
 import type { HttpResult } from "./http-replies.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
-import { CommandRegistry, type CommandAvailability } from "./internal/command-registry.js";
+import { CommandRegistry } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
@@ -29,8 +23,11 @@ import { createLoggerFactory, type Log, type LoggerFactory } from "./logger.js";
 import type { StateStore } from "./store.js";
 
 export type {
+  Availability,
   CommandSettings,
   CommandTranslation,
+  InstallationContext,
+  InteractionContext,
   OptionTranslation,
   PermissionName,
   Translation,
@@ -42,13 +39,10 @@ export {
   userCommand,
   type AutocompleteChoices,
   type AutocompleteContext,
-  type Availability,
   type CommandContext,
   type CommandFactory,
   type CommandGroup,
   type HttpCommand,
-  type InstallationContext,
-  type InteractionContext,
   type MessageCommand,
   type MessageContext,
   type SlashCommand,
@@ -241,32 +235,6 @@ export interface HttpHandler {
   detach(): Promise<void>;
 }
 
-const installationTypes = {
-  guild: ApplicationIntegrationType.GuildInstall,
-  user: ApplicationIntegrationType.UserInstall,
-} satisfies Record<InstallationContext, ApplicationIntegrationType>;
-
-const interactionContexts = {
-  guild: InteractionContextType.Guild,
-  botDM: InteractionContextType.BotDM,
-  privateChannel: InteractionContextType.PrivateChannel,
-} satisfies Record<InteractionContext, InteractionContextType>;
-
-const everyContext: readonly InteractionContext[] = ["guild", "botDM", "privateChannel"];
-
-function availability(command: Availability, defaults: Availability): CommandAvailability {
-  const install = command.install ?? defaults.install;
-  const installs = install === undefined ? undefined : [install].flat();
-  const contexts =
-    command.contexts ??
-    defaults.contexts ??
-    (installs?.includes("user") ? everyContext : undefined);
-  return {
-    integrationTypes: installs?.map((name) => installationTypes[name]),
-    contexts: contexts?.map((name) => interactionContexts[name]),
-  };
-}
-
 function register(config: HttpConfig): HttpApp {
   const { guards: appGuards = [], modules = [] } = config;
   const commands: HttpApp["commands"] = new CommandRegistry();
@@ -275,11 +243,7 @@ function register(config: HttpConfig): HttpApp {
   for (const module of [undefined, ...modules]) {
     const source = module ?? config;
     const registration = { module, guards: [...appGuards, ...(module?.guards ?? [])] };
-    for (const command of source.commands ?? []) {
-      const { commandKind, name } = command;
-      const where = availability(command, config);
-      commands.add({ definition: { commandKind, name, command, ...registration, ...where } });
-    }
+    for (const definition of source.commands ?? []) commands.add({ definition, ...registration });
     for (const definition of source.components ?? []) {
       if (components.has(definition.id)) throw new Error(`Duplicate component: ${definition.id}`);
       components.set(definition.id, { definition, ...registration });
@@ -333,7 +297,7 @@ export function createHandler(config: HttpConfig): HttpHandler {
       ctx?.waitUntil(task);
       return responder.response;
     },
-    commandData: () => app.commands.serialize(({ command }) => serializeCommand(command)),
+    commandData: () => app.commands.serialize((command) => serializeCommand(command, config)),
     views,
     detach: views.detach,
   };

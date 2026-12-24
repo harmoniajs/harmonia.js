@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { ApplicationIntegrationType, InteractionContextType } from "discord-api-types/v10";
 import {
   allow,
   command as slashCommand,
@@ -349,18 +348,7 @@ test("shares command registration and global deployment with the gateway", async
   const gateway = new Harmonia({
     modules: [
       {
-        commands: [
-          gatewayMessageCommand({
-            name: "Transcribe",
-            integrationTypes: [ApplicationIntegrationType.UserInstall],
-            contexts: [
-              InteractionContextType.Guild,
-              InteractionContextType.BotDM,
-              InteractionContextType.PrivateChannel,
-            ],
-            run: () => "ok",
-          }),
-        ],
+        commands: [gatewayMessageCommand({ name: "Transcribe", install: "user", run: () => "ok" })],
       },
     ],
     state: createMemoryStore(),
