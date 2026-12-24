@@ -10,6 +10,22 @@ You need:
 - [Bun](https://bun.sh) 1.5 or later, which runs the TypeScript files below as they are.
 - An application from the [Discord developer portal](https://discord.com/developers/applications), with its bot added to a server you can test in.
 
+## Start from a template
+
+```sh
+bun create harmonia.js my-bot
+```
+
+You get a bot with a command, a button and a test. Fill in its `.env`, publish the command and start it:
+
+```sh
+cd my-bot
+bun run deploy
+bun start
+```
+
+Type `/roll` in your server. The rest of this page makes a smaller bot by hand, to show what each file does.
+
 ## Install
 
 ```package-install
