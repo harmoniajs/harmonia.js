@@ -4,13 +4,19 @@ import {
   type InteractionReplyOptions,
   type MessageComponentInteraction,
   type MessageFlagsResolvable,
+  type ModalMessageModalSubmitInteraction,
   type RepliableInteraction,
 } from "discord.js";
 import { responseData, type ResponseValue, type WrappedResponse } from "../responses.js";
 import { splitContent, tooLong } from "./split-content.js";
 
+type WithMessage = Extract<
+  RepliableInteraction,
+  MessageComponentInteraction | ModalMessageModalSubmitInteraction
+>;
+
 export interface ReplyPolicy {
-  /** Edit the message that the component is on. By default, only after `deferUpdate()`. */
+  /** Edit the message that the interaction came from. By default, only after `deferUpdate()`. */
   readonly update?: boolean;
   readonly ephemeral?: boolean;
 }
@@ -67,11 +73,8 @@ export async function reply(
 /** Ends an interaction with nothing left to send. A component's message can stay as it is. */
 export async function finish(interaction: RepliableInteraction) {
   if (interaction.replied) return;
-  const hasMessage =
-    interaction.isMessageComponent() ||
-    (interaction.isModalSubmit() && interaction.isFromMessage());
   // A deferred reply shows "thinking..." until it's sent.
-  if (!hasMessage || interaction.ephemeral !== null)
+  if (!hasMessage(interaction) || interaction.ephemeral !== null)
     throw new Error("Return a reply, a modal or a view");
   if (!interaction.deferred) await interaction.deferUpdate();
 }
@@ -79,8 +82,15 @@ export async function finish(interaction: RepliableInteraction) {
 function updates(
   interaction: RepliableInteraction,
   { update }: ReplyPolicy,
-): interaction is Extract<RepliableInteraction, MessageComponentInteraction> {
-  return !!update && interaction.isMessageComponent();
+): interaction is WithMessage {
+  return !!update && hasMessage(interaction);
+}
+
+/** Whether it's from a component of a message, or from a modal that one opened. */
+function hasMessage(interaction: RepliableInteraction): interaction is WithMessage {
+  return (
+    interaction.isMessageComponent() || (interaction.isModalSubmit() && interaction.isFromMessage())
+  );
 }
 
 function isOnPrivateMessage(interaction: RepliableInteraction) {

@@ -166,8 +166,8 @@ interface CommonComponentConfig<
    */
   defer?: boolean;
   /**
-   * Edits the message that has the button or select menu instead of replying. Can't be combined
-   * with `ephemeral`.
+   * Edits the message that has the button or select menu instead of replying. For a modal, that's
+   * the message whose button opened it. Can't be combined with `ephemeral`.
    *
    * @defaultValue false
    */
