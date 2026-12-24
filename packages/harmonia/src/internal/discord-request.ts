@@ -100,7 +100,7 @@ export function edited(data: MessageData): MessageData {
   return switches ? Object.assign({ content: null, embeds: [] }, data) : data;
 }
 
-export function encode(data: MessageData, files: readonly Upload[] = []): RequestInit {
+export function encode(data: object, files: readonly Upload[] = []): RequestInit {
   const json = JSON.stringify(data);
   if (!files.length) return { body: json, headers: { "Content-Type": "application/json" } };
   const body = new FormData();

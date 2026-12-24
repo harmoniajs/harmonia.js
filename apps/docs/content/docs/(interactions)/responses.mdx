@@ -78,7 +78,9 @@ async run({ interaction }) {
 }
 ```
 
-If you return something new instead, it's sent as a follow-up. After `mount()`, return the view.
+If you return something new instead, it's sent as a follow-up.
+
+To reply before `run` is done, you can also use `send()`. It takes the same replies and returns the message's IDs, so a [task](<../(application)/tasks.mdx#edit-a-message>) can edit it later. Return what `send()` or `mount()` gave you as well.
 
 `deferReply()` isn't a reply, so return one after it, or set `defer: true` and leave the deferring to Harmonia.
 

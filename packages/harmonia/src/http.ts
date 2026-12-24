@@ -121,6 +121,7 @@ export type {
   PagesOptions,
   PagesResponse,
 } from "./page-settings.js";
+export type { MessageTarget, SentMessage } from "./sent-message.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 export type { TaskOptions, TaskTime } from "./task-settings.js";
 
@@ -195,8 +196,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
-   * The bot token, or a function that reads it from `env`. Only needed to edit views outside an
-   * interaction.
+   * The bot token, or a function that reads it from `env`. Only needed to edit views and messages
+   * outside an interaction.
    */
   readonly token?: string | ((env: HttpEnv) => string);
   /**

@@ -1,8 +1,10 @@
 import type { ComponentState } from "./component-settings.js";
 import type { Duration } from "./duration.js";
 import type { HttpEnv } from "./http-handlers.js";
+import type { HttpReply } from "./http-replies.js";
 import type { Log } from "./logger.js";
 import type { StandardSchemaV1 } from "./schema.js";
+import type { MessageTarget } from "./sent-message.js";
 import type { TaskOptions } from "./task-settings.js";
 
 /** Schedules and cancels tasks. Every handler, guard and task receives these. */
@@ -35,6 +37,15 @@ export interface TaskContext<Schema extends StandardSchemaV1 | undefined> extend
   state: ComponentState<Schema>;
   /** Logs under the module's name, with the task's name and ID. */
   log: Log;
+  /**
+   * Edits a message that the bot sent, such as one from a handler's `send()`. Needs the bot `token`
+   * in `createHandler()`. Discord doesn't allow this for private replies.
+   *
+   * @param message - The channel's and the message's ID.
+   * @param reply - What to change. The rest stays as it is.
+   * @returns `false` if the message is gone.
+   */
+  edit: (message: MessageTarget, reply: HttpReply) => Promise<boolean>;
 }
 
 /** Something to do later. Create one with {@link task}. */

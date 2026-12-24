@@ -23,7 +23,7 @@ import {
 } from "../src/http.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 import * as ui from "../src/ui.js";
-import { httpDiscord, publicKey } from "./http-discord.js";
+import { accepted, httpDiscord, publicKey } from "./http-discord.js";
 
 const reply = (run: (context: SlashContext) => HttpResult | Promise<HttpResult>) =>
   command({ name: "run", description: "Run", run });
@@ -320,6 +320,39 @@ test("the fallback for a private reply to a public deferral is private too", asy
     { method: "POST", body: { content: "Secret", flags: 64 } },
     { method: "POST", body: { content: "Something went wrong.", flags: 64 } },
   ]);
+});
+
+test("`send()` replies in a request of its own, and an error still gets through", async () => {
+  const errors: string[] = [];
+  const poll = command({
+    name: "poll",
+    description: "Start a poll",
+    async run({ send }) {
+      try {
+        return await send("Pizza?");
+      } catch (error) {
+        errors.push((error as Error).message);
+        throw error;
+      }
+    },
+  });
+  const bot = httpDiscord({ commands: [poll] });
+
+  expect(await bot.command("poll")).toBe(accepted);
+  const sent = {
+    method: "POST",
+    path: "/interactions/123/token/callback",
+    body: { type: 4, data: { content: "Pizza?" } },
+  };
+  expect(bot.calls.splice(0)).toMatchObject([sent]);
+
+  bot.failure.status = 400;
+  expect(await bot.command("poll")).toMatchObject({
+    type: 4,
+    data: { content: "Something went wrong.", flags: 64 },
+  });
+  expect(bot.calls).toMatchObject([sent]);
+  expect(errors).toEqual(["Discord reply failed (400)"]);
 });
 
 test("a long update is as private as the message that the button is on", async () => {

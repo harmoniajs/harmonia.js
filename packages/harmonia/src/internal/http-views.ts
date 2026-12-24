@@ -21,6 +21,7 @@ import {
   type ViewTarget,
 } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
+import type { MessageTarget } from "../sent-message.js";
 import type { StateStore } from "../store.js";
 import { storeFor } from "./http-config.js";
 import { edited, encode, outgoing, request } from "./discord-request.js";
@@ -127,20 +128,21 @@ async function detach(runtimes: Map<Integration, IntegrationRuntime>) {
   await Promise.all(running.map((runtime) => runtime.detach()));
 }
 
-async function editMessage(
+/** Edits a message without an interaction. */
+export async function editMessage(
   config: HttpConfig,
   env: HttpEnv,
-  target: ViewTarget,
-  message: ViewMessage,
+  { channelId, messageId }: MessageTarget,
+  message: HttpReply,
 ) {
   if (!config.token)
     throw new Error("Set `token` in createHandler to edit messages without an interaction");
   const token = isPrimitive(config.token, "string") ? config.token : config.token(env);
   const { data, files } = outgoing(message);
-  const { body, headers } = encode(data, files);
+  const { body, headers } = encode(edited(data), files);
   await request(
     config.fetch ?? fetch,
-    `https://discord.com/api/v10/channels/${target.channelId}/messages/${target.messageId}`,
+    `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`,
     { method: "PATCH", body, headers: { ...headers, Authorization: `Bot ${token}` } },
     { action: "message edit" },
   );

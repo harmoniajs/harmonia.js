@@ -114,6 +114,7 @@ export type {
   WrappedResponse,
 } from "./responses.js";
 export type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
+export type { MessageTarget, SentMessage } from "./sent-message.js";
 export type { StateStore, AtomicStateStore } from "./store.js";
 export type { TaskOptions, TaskTime } from "./task-settings.js";
 export type { AnyTaskDefinition, TaskConfig, TaskContext, TaskDefinition } from "./tasks.js";

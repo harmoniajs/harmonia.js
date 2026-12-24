@@ -29,7 +29,7 @@ const reminder = command({
 export default defineModule({ commands: [reminder], tasks: [remind] });
 ```
 
-`run` gets the Discord.js `client`, a [`log`](./application.mdx#logging) and the `state`, which works like a [button's](<../(components)/component-state.mdx>).
+`run` gets the Discord.js `client`, [`edit()`](#edit-a-message), a [`log`](./application.mdx#logging) and the `state`, which works like a [button's](<../(components)/component-state.mdx>).
 
 There's no `interaction`, because Discord only accepts replies to one for 15 minutes. Save the IDs you need instead, such as the user's or the channel's.
 
@@ -62,6 +62,30 @@ const undo = button({
 const reminder = await remind.schedule({ in: "1h", state });
 await make(undo, { label: "Cancel", state: { reminder } });
 ```
+
+## Edit a message
+
+`send()` replies right away and returns the message's IDs. Save them as the task's state, and it can edit the message later:
+
+```ts
+const closeVote = task({
+  id: "close-vote",
+  state: z.object({ channelId: z.string(), messageId: z.string() }),
+  run: ({ edit, state }) => edit(state, "Voting is closed."),
+});
+
+const vote = command({
+  name: "vote",
+  description: "Open a vote for an hour",
+  async run({ send }) {
+    const message = await send("Voting is open!");
+    await closeVote.schedule({ in: "1h", state: message });
+    return message;
+  },
+});
+```
+
+An edit only changes what you pass, so add `components: []` to remove buttons. If someone deleted the message, `edit()` returns `false`. Discord doesn't let tasks edit private replies.
 
 ## Repeat it
 
@@ -140,6 +164,8 @@ const app = createHandler({
 await app.attach();
 Bun.serve({ fetch: (request) => app.fetch(request) });
 ```
+
+To [edit a message](#edit-a-message), set your bot's `token` in `createHandler()`.
 
 ## Test it
 

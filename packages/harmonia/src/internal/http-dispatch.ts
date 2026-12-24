@@ -31,6 +31,7 @@ import {
 import { createLog, type LoggerFactory } from "../logger.js";
 import { readOptions } from "../option-descriptor.js";
 import { isPagesResponse, type PagesResponse } from "../page-settings.js";
+import { isSentMessage, sentMessage } from "../sent-message.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import {
@@ -377,7 +378,7 @@ export async function dispatch(
     }
 
     async function send(result: Sendable, policy: ReplyPolicy) {
-      if (result === undefined || isMounted(result)) return finish(policy);
+      if (result === undefined || isMounted(result) || isSentMessage(result)) return finish(policy);
       if (isViewResponse(result)) await mount(result, policy);
       else if (!isModal(result)) await responder.reply(result, policy);
       else if (responder.deferral || responder.replied)
@@ -418,7 +419,16 @@ export async function dispatch(
         return definition.build(customId, options ?? ({} as Options));
       }
       const mountHere = <View extends ViewResponse>(view: View) => mount(view, policy);
-      return { env, make: create, open: create, mount: mountHere, ...tasks.actions(env, state) };
+      const sendHere: HandlerContext["send"] = async (reply) =>
+        sentMessage(await responder.sendReply(reply, policy));
+      return {
+        env,
+        make: create,
+        open: create,
+        mount: mountHere,
+        send: sendHere,
+        ...tasks.actions(env, state),
+      };
     }
 
     function isMounted(result: NonNullable<Sendable>): result is MountedView {

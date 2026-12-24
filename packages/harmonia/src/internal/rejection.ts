@@ -1,3 +1,4 @@
+import { RESTJSONErrorCodes } from "discord-api-types/v10";
 import { isObject } from "./values.js";
 
 /**
@@ -14,6 +15,23 @@ export async function rejection(action: string, response: Response, sent?: unkno
   const cause = message?.replace(`${response.status}: `, "");
   const lines = [cause ? `${summary}: ${cause}` : summary, ...reasons(errors, sent)];
   return Object.assign(new Error(lines.join("\n")), { code });
+}
+
+/** Whether a request failed because the message or its channel is gone. */
+export function isDeleted(error: unknown) {
+  const { code } = Object(error);
+  return code === RESTJSONErrorCodes.UnknownMessage || code === RESTJSONErrorCodes.UnknownChannel;
+}
+
+/** Waits for an edit. Returns whether the message was still there. */
+export async function wasThere(edit: Promise<unknown>) {
+  try {
+    await edit;
+    return true;
+  } catch (error) {
+    if (isDeleted(error)) return false;
+    throw error;
+  }
 }
 
 /** Discord nests its reasons like the data: `{ 0: { name: { _errors: [{ message }] } } }`. */

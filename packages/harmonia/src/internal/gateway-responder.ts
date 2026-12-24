@@ -1,6 +1,7 @@
 import {
   MessageFlags,
   MessageFlagsBitField,
+  type Client,
   type InteractionReplyOptions,
   type MessageComponentInteraction,
   type MessageFlagsResolvable,
@@ -8,7 +9,9 @@ import {
   type RepliableInteraction,
 } from "discord.js";
 import { responseData, type ResponseValue, type WrappedResponse } from "../responses.js";
-import { isDeleted, isShown, type IdlePage } from "./idle-pages.js";
+import { sentMessage, type MessageTarget } from "../sent-message.js";
+import { isShown, type IdlePage } from "./idle-pages.js";
+import { isDeleted } from "./rejection.js";
 import { splitContent, tooLong } from "./split-content.js";
 
 /** An interaction from a component of a message, or from a modal that one opened. */
@@ -32,7 +35,11 @@ export async function defer(interaction: RepliableInteraction, policy: ReplyPoli
     await interaction.deferReply({ flags: policy.ephemeral ? MessageFlags.Ephemeral : undefined });
 }
 
-/** Sends a reply in whichever way the interaction still allows. */
+/**
+ * Sends a reply in whichever way the interaction still allows.
+ *
+ * @returns The message, or `undefined` for a first response, which Discord.js has to fetch.
+ */
 export async function reply(
   interaction: RepliableInteraction,
   response: ResponseValue | WrappedResponse,
@@ -47,7 +54,7 @@ export async function reply(
     if (rest.length) throw new RangeError(tooLong);
     if (!hidden && updates(interaction, policy)) await interaction.update(edited(data));
     else await interaction.reply(data);
-    return;
+    return undefined;
   }
 
   // After `deferUpdate()` this is null, and an edit changes the message that the component is on.
@@ -55,8 +62,9 @@ export async function reply(
   const fits = ephemeral === null ? !hidden && policy.update !== false : ephemeral || !hidden;
   const first = { ...data, content };
   let isPrivate = hidden;
+  let message;
   if (deferred && fits) {
-    await interaction.editReply(edited(first));
+    message = await interaction.editReply(edited(first));
     isPrivate = ephemeral ?? isOnPrivateMessage(interaction);
   } else {
     // A message can't become private, so this replaces the one that says "thinking...".
@@ -65,13 +73,37 @@ export async function reply(
       // Discord.js would still try to edit it if the follow-up fails.
       interaction.replied = true;
     }
-    await interaction.followUp(first);
+    message = await interaction.followUp(first);
   }
 
   // The rest is as private as the message it continues.
   const { allowedMentions } = data;
   const flags = isPrivate ? MessageFlags.Ephemeral : undefined;
   for (const content of rest) await interaction.followUp({ content, allowedMentions, flags });
+  return message;
+}
+
+/** Sends a reply, and finds out where it is. */
+export async function sendReply(
+  interaction: RepliableInteraction,
+  response: ResponseValue | WrappedResponse,
+  policy: ReplyPolicy,
+) {
+  const message = await reply(interaction, response, policy);
+  const { channelId, id } = message ?? (await interaction.fetchReply());
+  return sentMessage({ channelId, messageId: id });
+}
+
+/** Edits a message without an interaction. */
+export async function editMessage(
+  client: Client,
+  { channelId, messageId }: MessageTarget,
+  response: ResponseValue,
+) {
+  const channel = await client.channels.fetch(channelId);
+  if (!channel?.isTextBased() || !("messages" in channel))
+    throw new Error("The message's channel is unavailable");
+  await channel.messages.edit(messageId, edited(responseData(response)));
 }
 
 /** Ends an interaction with nothing left to send. A component's message can stay as it is. */

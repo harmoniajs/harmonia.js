@@ -2,6 +2,8 @@ import type { BoundMake, BoundOpen } from "./components.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
 import type { HarmoniaModule } from "./modules.js";
+import type { ResponseValue, WrappedResponse } from "./responses.js";
+import type { SentMessage } from "./sent-message.js";
 
 /** What every handler and guard receives. */
 export interface HandlerContext<Interaction> {
@@ -17,4 +19,9 @@ export interface HandlerContext<Interaction> {
   open: BoundOpen;
   /** Sends a view and returns its handle. */
   mount: BoundMount;
+  /**
+   * Replies before the handler is done, and returns where the message is. Return that as well, since
+   * it's the reply.
+   */
+  send: (reply: ResponseValue | WrappedResponse) => Promise<SentMessage>;
 }
