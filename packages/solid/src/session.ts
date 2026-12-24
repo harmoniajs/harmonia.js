@@ -290,8 +290,8 @@ export class Session {
   }
 
   /**
-   * When this copy closes. Without `idle`, nothing has to happen on time, so a copy that nobody used
-   * for a day doesn't stay in memory. The next click loads it again.
+   * When this copy closes. Without `idle`, nothing has to happen on time, so a copy that nobody
+   * used for a day doesn't stay in memory. The next click loads it again.
    */
   private get closesAt() {
     return Math.min(this.options.expiresAt, this.idleAt ?? this.usedAt + day);
