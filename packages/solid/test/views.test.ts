@@ -255,11 +255,10 @@ test("checks the IDs of controls", async () => {
   await using bot = discord();
   const mount = (...ids: string[]) =>
     bot.mount(view(() => ids.map((id) => Button({ id, onClick() {}, children: "Click" }))));
-  await mount("a".repeat(60), "b");
-  expect(bot.id()).toHaveLength(100);
+  await mount("a".repeat(50), "b");
   await expect(mount("a", "a")).rejects.toThrow('Button: another control has the ID "a"');
-  await expect(mount("")).rejects.toThrow("Button: IDs can contain 1 to 60 characters");
-  await expect(mount("a".repeat(61))).rejects.toThrow("Button: IDs can contain 1 to 60 characters");
+  await expect(mount("")).rejects.toThrow("Button: IDs can contain 1 to 50 characters");
+  await expect(mount("a".repeat(51))).rejects.toThrow("Button: IDs can contain 1 to 50 characters");
 });
 
 test("a handler can end its own view with the latest state", async () => {

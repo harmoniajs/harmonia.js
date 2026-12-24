@@ -17,6 +17,9 @@ const durableLifetime = 24 * 60 * 60_000;
 /** Each try uses the store twice, and a free Worker gets 50 requests to other services. */
 const maxTries = 20;
 
+/** How long updates over HTTP get to arrive, in milliseconds. */
+const arrivalTime = 1000;
+
 export const integration: Integration = { name: "solid", create };
 
 function create(app: IntegrationContext): IntegrationRuntime {
@@ -79,11 +82,29 @@ function create(app: IntegrationContext): IntegrationRuntime {
     try {
       const target = parseCustomId(click.customId);
       const session = target && (await load(target.view));
-      if (session) await session.dispatch(click, target.control);
-      else await click.tell(unavailable);
+      if (!session) return await click.tell(unavailable);
+      const wasOld = await session.dispatch(click, target);
+      if (wasOld && click.edit)
+        await settle(session, target.view, click.edit).catch(session.report);
     } catch (error) {
       if (!(error instanceof StaleView) || tries === 1 || detached) throw error;
       await use(click, tries - 1);
+    }
+  }
+
+  /**
+   * Shows the newest message again once every update has arrived. Over HTTP, the update that someone
+   * hadn't seen when they clicked can arrive after their own.
+   */
+  async function settle(session: Session, id: string, edit: NonNullable<ViewClick["edit"]>) {
+    const shown = session.message;
+    await new Promise((done) => setTimeout(done, arrivalTime));
+    // Whoever changed it in the meantime does this too.
+    if (!(await session.isNewest(shown))) return;
+    for (let newest: Session | undefined = session; newest; newest = await load(id)) {
+      const { message } = newest;
+      await edit({ ...message, files: undefined });
+      if (await newest.isNewest(message)) return;
     }
   }
 

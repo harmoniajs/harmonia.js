@@ -271,7 +271,7 @@ interface ControlProps {
   /**
    * Accepts clicks on older versions of the message, as long as a control with this ID is there and
    * isn't disabled. Use it when a click always means the same thing, such as a vote. It has to be
-   * unique in the view and can contain up to 60 characters.
+   * unique in the view and can contain up to 50 characters.
    *
    * @defaultValue None. If the message changed in the meantime, the user is told to try again.
    */

@@ -253,13 +253,15 @@ export function settling() {
   });
 }
 
-/** Everyone has one vote, and `closed` greys out the buttons. */
+/** Everyone has one vote. `closed` greys out the buttons, and "End" shows how many voted. */
 export const poll = durable({
   id: "poll",
   state: z.object({ votes: z.record(z.string(), z.string()), closed: z.boolean() }),
   render(state, setState) {
+    const { end } = useView();
     const count = (choice: string) =>
       Object.values(state.votes).filter((vote) => vote === choice).length;
+    const finish = () => end(() => <Text>Votes: {Object.keys(state.votes).length}</Text>);
     return (
       <Row>
         <For each={["yes", "no"]}>
@@ -277,6 +279,9 @@ export const poll = durable({
             </Button>
           )}
         </For>
+        <Button id="end" onClick={finish}>
+          End
+        </Button>
       </Row>
     );
   },

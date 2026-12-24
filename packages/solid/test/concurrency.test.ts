@@ -7,8 +7,10 @@ import { counter, poll, slowCounter } from "./fixtures.js";
 const initial = { count: 0, visible: true };
 const nobody = { votes: {}, closed: false };
 
+type Bot = ReturnType<typeof discord>;
+
 /** Clicks from 20 people who all see the same message. */
-function crowd(bot: ReturnType<typeof discord>) {
+function crowd(bot: Bot) {
   return Array.from({ length: 20 }, (_, index) => {
     const click = bot.click(bot.id(index % 2));
     click.event.userId = `user-${index}`;
@@ -35,6 +37,65 @@ test("everyone's click counts when each one is a request of its own", async () =
   expect(bot.json()).toContain("yes: 10");
   expect(bot.json()).toContain("no: 10");
   expect(bot.errors).toEqual([]);
+});
+
+/** Clicks over HTTP, where nothing says when an update arrives. */
+function overHttp(click: ReturnType<Bot["click"]>, arrival?: Promise<void>) {
+  const { event } = click;
+  const { update } = event;
+  event.edit = update;
+  event.update = async (message) => {
+    if (arrival) void arrival.then(() => update(message));
+    else await update(message);
+  };
+  return click;
+}
+
+test("over HTTP, the newest state shows even if an older update arrives last", async () => {
+  await using bot = discord([poll], { resident: false });
+  await bot.mount(poll(nobody, { shared: true }));
+  const arrival = Promise.withResolvers<void>();
+  const slow = overHttp(bot.click(bot.id(0)), arrival.promise);
+  const fast = overHttp(bot.click(bot.id(1)));
+  fast.event.userId = "another";
+  await slow.dispatch(bot.peer());
+  const settled = fast.dispatch(bot.peer());
+  await Bun.sleep(5);
+  arrival.resolve();
+  await Bun.sleep(5);
+  expect(bot.json()).toContain("no: 0");
+
+  await settled;
+  expect(bot.json()).toContain("yes: 1");
+  expect(bot.json()).toContain("no: 1");
+  expect(bot.sent).toHaveLength(4);
+  expect(bot.errors).toEqual([]);
+});
+
+test("over HTTP, a view that ended stays ended if an older update arrives last", async () => {
+  await using bot = discord([poll], { resident: false });
+  await bot.mount(poll(nobody, { shared: true }));
+  const arrival = Promise.withResolvers<void>();
+  const slow = overHttp(bot.click(bot.id(0)), arrival.promise);
+  const end = overHttp(bot.click(bot.id(2)));
+  await slow.dispatch(bot.peer());
+  const settled = end.dispatch(bot.peer());
+  await Bun.sleep(5);
+  arrival.resolve();
+  await settled;
+  expect(bot.json()).toContain("Votes: 1");
+});
+
+test("over HTTP, only the last of many clicks shows the message again", async () => {
+  await using bot = discord([poll], { resident: false });
+  await bot.mount(poll(nobody, { shared: true }));
+  const clicks = crowd(bot).map((click) => overHttp(click));
+  await Promise.all(clicks.map((click) => click.dispatch(bot.peer())));
+  expect(bot.sent).toHaveLength(1 + 20 + 1);
+  expect(bot.json()).toContain("yes: 10");
+
+  await overHttp(bot.click()).dispatch(bot.peer());
+  expect(bot.sent).toHaveLength(23);
 });
 
 test("a click on a control with an ID is refused once the control is disabled", async () => {

@@ -5,7 +5,7 @@ import type {
   ViewMount,
   ViewTarget,
 } from "harmonia.js/integrations";
-import { accepts, disabled, isDeleted } from "./discord.js";
+import { accepts, disabled, isDeleted, type ControlTarget } from "./discord.js";
 import { milliseconds, Queue } from "./lifecycle.js";
 import { createPersistence, StaleView, type Persistence } from "./persistence.js";
 import type { SavedView } from "./record.js";
@@ -61,6 +61,8 @@ export class Session {
   private idleAt: number | null;
   private timer?: ReturnType<typeof setTimeout>;
   private current: Frame;
+  /** The last message of a view that ended. */
+  private final?: MessagePayload;
   private updating = false;
   private ending?: { replacement?: Replacement };
   closed = false;
@@ -110,21 +112,31 @@ export class Session {
   }
 
   /** Logs an error that no caller gets. A deleted message or a newer copy elsewhere is fine. */
-  private readonly report = (error: unknown) => {
+  readonly report = (error: unknown) => {
     if (error instanceof StaleView || isDeleted(error)) return;
     this.options.app.report(error);
   };
 
   /** Runs one operation at a time. A view that changed elsewhere has to be loaded again. */
-  private run(operation: () => Promise<void>) {
+  private run<Value>(operation: () => Promise<Value>) {
     return this.queue.run(async () => {
       try {
-        await operation();
+        return await operation();
       } catch (error) {
         if (error instanceof StaleView) this.close();
         throw error;
       }
     });
+  }
+
+  /** The message as it should look. */
+  get message() {
+    return this.final ?? this.current.payload;
+  }
+
+  /** Whether nobody has changed the view since it had this message. */
+  async isNewest(message: MessagePayload) {
+    return message === this.message && !(await this.persistence?.isOutdated());
   }
 
   get definition() {
@@ -179,11 +191,12 @@ export class Session {
     });
   }
 
-  dispatch(click: ViewClick, control: string) {
-    return this.run(() => this.click(click, control));
+  /** Runs a click. Resolves to true if it counted, but the message had already changed. */
+  dispatch(click: ViewClick, target: ControlTarget) {
+    return this.run(() => this.click(click, target));
   }
 
-  private async click(click: ViewClick, control: string) {
+  private async click(click: ViewClick, { revision, control }: ControlTarget) {
     const { owner, expiresAt } = this.options;
     const { channelId, messageId } = click;
     // It closed while this click was waiting, so it has to be loaded again.
@@ -194,14 +207,17 @@ export class Session {
     if (owner !== null && click.userId !== owner)
       return click.tell("This interaction belongs to someone else.");
     if (this.isIdle()) return this.finish(this.onIdle, click);
+    const isOld = revision !== this.current.revision;
     const action = this.current.actions.get(control);
-    if (!action || !accepts(action, click)) {
+    // Without an ID, the control might mean something else by now.
+    if (!action || !accepts(action, click) || (isOld && action.id === undefined)) {
       // The message shows an older frame, because of a double click or a failed edit.
       await this.write(this.current.payload, click);
       return click.tell(changed);
     }
     const { interaction, userId, values } = click;
     await this.change(() => action.handler({ interaction, userId, values }), click);
+    return isOld;
   }
 
   private async change(operation?: () => void, click?: ViewClick) {
@@ -294,6 +310,7 @@ export class Session {
     if (this.closed) return;
     const message = replacement ? render(replacement) : disabled(this.current.payload);
     await this.persistence?.clear();
+    this.final = message;
     this.close();
     try {
       await this.write(message, click);

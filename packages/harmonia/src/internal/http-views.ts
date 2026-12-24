@@ -161,10 +161,7 @@ export function httpMount(
       await responder.reply(message, { update, ephemeral });
       return source ? targetOf(source) : responder.original();
     },
-    async edit(message) {
-      const { data, files } = outgoing(message);
-      await responder.edit(edited(data), files);
-    },
+    edit: editWith(responder),
   };
 }
 
@@ -182,7 +179,15 @@ export function httpClick(
     userId,
     values: "values" in data ? data.values : [],
     update: (next) => responder.reply(next, { update: true }),
+    edit: editWith(responder),
     tell: (content) => responder.reply(ephemeral(content)),
+  };
+}
+
+function editWith(responder: Responder) {
+  return async (message: ViewMessage) => {
+    const { data, files } = outgoing(message);
+    await responder.edit(edited(data), files);
   };
 }
 

@@ -177,6 +177,11 @@ export interface ViewClick extends ViewTarget {
   values: readonly string[];
   /** Edits the view's message. */
   update(message: ViewMessage): Promise<void>;
+  /**
+   * Edits the message again after `update()`, and resolves once Discord has done it. Only over HTTP,
+   * where `update()` resolves sooner and can arrive after a later one.
+   */
+  edit?(message: ViewMessage): Promise<void>;
   /** Replies privately to the user who clicked. */
   tell(content: string): Promise<void>;
 }
