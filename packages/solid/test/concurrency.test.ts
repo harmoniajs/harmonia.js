@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import { integration } from "../src/integration.js";
 import { discord } from "./discord.js";
@@ -26,6 +26,29 @@ test("everyone's click on a control with an ID counts", async () => {
   expect(clicks.flatMap(({ replies }) => replies)).toEqual([]);
   expect(bot.json()).toContain("yes: 10");
   expect(bot.json()).toContain("no: 10");
+});
+
+test("a control with an ID keeps its custom ID, as Discord refuses one that's gone", async () => {
+  await using bot = discord([poll]);
+  await bot.mount(poll(nobody, { shared: true }));
+  const before = [bot.id(0), bot.id(1), bot.id(2)];
+  await bot.click().dispatch();
+  expect(bot.json()).toContain("yes: 1");
+  expect([bot.id(0), bot.id(1), bot.id(2)]).toEqual(before);
+
+  await bot.restart();
+  await bot.click(before[1]).dispatch();
+  expect(bot.json()).toContain("no: 1");
+  expect([bot.id(0), bot.id(1), bot.id(2)]).toEqual(before);
+});
+
+test("a control without an ID gets a new custom ID when the message changes", async () => {
+  const definition = counter();
+  await using bot = discord([definition]);
+  await bot.mount(definition(initial));
+  const before = bot.id();
+  await bot.click().dispatch();
+  expect(bot.id()).not.toBe(before);
 });
 
 test("everyone's click counts when each one is a request of its own", async () => {
@@ -93,9 +116,18 @@ test("over HTTP, only the last of many clicks shows the message again", async ()
   await Promise.all(clicks.map((click) => click.dispatch(bot.peer())));
   expect(bot.sent).toHaveLength(1 + 20 + 1);
   expect(bot.json()).toContain("yes: 10");
+});
 
-  await overHttp(bot.click()).dispatch(bot.peer());
-  expect(bot.sent).toHaveLength(23);
+test("over HTTP, a click shows the message once if nobody else just clicked", async () => {
+  await using bot = discord([poll], { resident: false });
+  await bot.mount(poll(nobody, { shared: true }));
+  await overHttp(bot.click(bot.id(0))).dispatch(bot.peer());
+  expect(bot.sent).toHaveLength(2);
+
+  using now = spyOn(Date, "now");
+  now.mockReturnValue(Date.now() + 3000);
+  await overHttp(bot.click(bot.id(1))).dispatch(bot.peer());
+  expect(bot.sent).toHaveLength(3);
 });
 
 test("a click on a control with an ID is refused once the control is disabled", async () => {

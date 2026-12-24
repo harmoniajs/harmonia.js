@@ -273,7 +273,7 @@ interface ControlProps {
    * isn't disabled. Use it when a click always means the same thing, such as a vote. It has to be
    * unique in the view and can contain up to 50 characters.
    *
-   * @defaultValue None. If the message changed in the meantime, the user is told to try again.
+   * @defaultValue None. A click is refused if the message changed in the meantime.
    */
   id?: string;
 }

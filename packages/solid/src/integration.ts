@@ -86,8 +86,8 @@ function create(app: IntegrationContext): IntegrationRuntime {
       const target = parseCustomId(click.customId);
       const session = target && (await load(target.view));
       if (!session) return await click.tell(unavailable);
-      const wasOld = await session.dispatch(click, target);
-      if (wasOld && click.edit)
+      const mayBeOverwritten = await session.dispatch(click, target);
+      if (mayBeOverwritten && click.edit)
         await settle(session, target.view, click.edit).catch(session.report);
     } catch (error) {
       if (!(error instanceof StaleView) || tries === 1 || detached) throw error;

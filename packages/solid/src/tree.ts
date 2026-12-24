@@ -29,10 +29,12 @@ function draw(root: Node, view: string, revision: number): Frame {
       const { id } = action;
       if (id !== undefined && (!id || id.length > 50))
         fail(node, "IDs can contain 1 to 50 characters");
-      const control = id === undefined ? String(actions.size) : `#${id}`;
+      // Discord refuses a click if the message no longer has that custom ID. So it only changes
+      // with each revision for controls without an ID, which might mean something else by then.
+      const control = id === undefined ? `${revision}:${actions.size}` : `#${id}`;
       if (actions.has(control)) fail(node, `another control has the ID "${id}"`);
       actions.set(control, action);
-      return customId({ view, revision, control });
+      return customId({ view, control });
     },
   });
   return { payload, actions, revision };
@@ -84,7 +86,7 @@ export function createTree(
     return {
       dispose,
       read,
-      /** Draws the same content with new custom IDs. */
+      /** Draws the same content as a new revision. */
       refresh() {
         latest = draw(root, view.id, revision);
         return read();
