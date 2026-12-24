@@ -207,7 +207,7 @@ export interface IntegrationRuntime {
   get(definition: ViewDefinition, id: string): Promise<ViewInstance | undefined>;
   /** Ends the view if its idle time is up. */
   wake(id: string): Promise<void>;
-  /** Closes every view that's still in memory. */
+  /** Closes every view that's still in memory. Running handlers get time to finish first. */
   detach(): Promise<void>;
 }
 

@@ -125,7 +125,7 @@ const app = createHandler({
 Bun.serve({ fetch: (request) => app.fetch(request) });
 ```
 
-Every request has to reach the same process.
+Every request has to reach the same process. Before it exits, call `app.detach()` to let running handlers finish.
 
 ## Change the schema
 

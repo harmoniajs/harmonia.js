@@ -63,7 +63,7 @@ interface ClickOptions {
 /** Sends signed interactions to a new handler each time, like a serverless host. */
 export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env = {} as HttpEnv) {
   const calls: Call[] = [];
-  const { logged, logger } = errorLog();
+  const { logged, warned, logger } = errorLog();
   const failure: { status: number; code?: number } = { status: 200 };
   const message = { id: "message", channel_id: "channel" };
 
@@ -106,6 +106,7 @@ export function httpDiscord(config: Omit<HttpConfig, "publicKey" | "fetch">, env
     app: resident,
     calls,
     logged,
+    warned,
     failure,
     send,
     command: (name: string, app?: typeof resident, user = "owner") =>

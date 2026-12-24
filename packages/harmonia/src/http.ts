@@ -18,6 +18,7 @@ import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpViews } from "./internal/http-views.js";
+import { createRunning } from "./internal/running.js";
 import { serializeCommand } from "./internal/serialize-command.js";
 import { isPrimitive } from "./internal/values.js";
 import { createLoggerFactory, type Log, type LoggerFactory } from "./logger.js";
@@ -238,7 +239,10 @@ export interface HttpHandler {
      */
     wake(env: HttpEnv, id: string): Promise<void>;
   };
-  /** Closes the views that a `resident` handler keeps in memory. */
+  /**
+   * Waits up to 8 seconds for the running handlers, then closes the views that a `resident` handler
+   * keeps in memory. Workers don't need it.
+   */
   detach(): Promise<void>;
 }
 
@@ -284,6 +288,7 @@ function register(config: HttpConfig): HttpApp {
 export function createHandler(config: HttpConfig): HttpHandler {
   const app = register(config);
   const views = createHttpViews(config, app.views, app.logger);
+  const running = createRunning(app.logger);
 
   return {
     async fetch(request, env = {} as HttpEnv, ctx) {
@@ -301,12 +306,16 @@ export function createHandler(config: HttpConfig): HttpHandler {
         return Response.json({ type: InteractionResponseType.Pong });
       const responder = createResponder(interaction, config.fetch ?? fetch);
       const task = dispatch(app, views, interaction, env, responder);
-      ctx?.waitUntil(task);
+      if (ctx) ctx.waitUntil(task);
+      else running.add(task);
       return responder.response;
     },
     commandData: () => app.commands.serialize((command) => serializeCommand(command, config)),
     views,
-    detach: views.detach,
+    async detach() {
+      const wait = await running.finish();
+      await wait(views.detach());
+    },
   };
 }
 

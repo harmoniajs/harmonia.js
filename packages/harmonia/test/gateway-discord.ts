@@ -67,7 +67,7 @@ export async function gatewayDiscord(
     Partial<Pick<HarmoniaConfig, "state" | "logger">>,
 ) {
   const calls: Call[] = [];
-  const { logged, logger } = errorLog();
+  const { logged, warned, logger } = errorLog();
   const app = new Harmonia({
     state: createMemoryStore(),
     logger,
@@ -96,7 +96,7 @@ export async function gatewayDiscord(
     guilds: { _add(data: object): void };
   };
   guilds._add({ id: "10", name: "Guild", channels: [], roles: [], members: [] });
-  await app.attach(client);
+  const detach = await app.attach(client);
 
   /**
    * Returns the requests made by the time the app goes idle. The store and the requests are in
@@ -135,8 +135,10 @@ export async function gatewayDiscord(
 
   return {
     app,
+    detach,
     calls,
     logged,
+    warned,
     command: (name: string, { options, resolved, ...sender }: CommandData = {}) =>
       applicationCommand({ type: 1, name, options, resolved }, sender),
     userCommand: (name: string, target: string) =>
