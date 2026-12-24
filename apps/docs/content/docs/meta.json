@@ -1,5 +1,6 @@
 {
-  "title": "Documentation",
+  "title": "Harmonia",
+  "description": "The TypeScript framework for Discord bots. Typed commands, buttons, modals and JSX messages, on Discord.js or plain HTTP.",
   "pages": [
     "index",
     "quickstart",
