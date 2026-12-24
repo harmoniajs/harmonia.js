@@ -15,9 +15,6 @@ import type { DurableHandle, LiveRequest, Request, ViewHandle } from "./view.js"
 
 type Replacement = () => Element;
 
-export const unavailable = "This interaction is no longer available.";
-export const changed = "This message changed. Try again.";
-
 /** Discord accepts an interaction's token for 15 minutes. */
 export const tokenLifetime = 15 * 60_000;
 
@@ -219,15 +216,14 @@ export class Session {
     if (this.closed) throw new StaleView();
     this.target ??= { channelId, messageId };
     const elsewhere = messageId !== this.target.messageId || channelId !== this.target.channelId;
-    if (elsewhere || Date.now() >= expiresAt) return click.tell(unavailable);
-    if (owner !== null && click.userId !== owner)
-      return click.tell("This interaction belongs to someone else.");
+    if (elsewhere || Date.now() >= expiresAt) return click.refuse("expired");
+    if (owner !== null && click.userId !== owner) return click.refuse("owned");
     if (this.isIdle()) return this.finish(this.onIdle, click);
     const action = this.current.actions.get(control);
     if (!action || !accepts(action, click)) {
       // The message shows an older frame, because of a double click or a failed edit.
       await this.write(this.current.payload, click);
-      return click.tell(changed);
+      return click.refuse("changed");
     }
     // Without an ID, the click came from the newest message, so every update has arrived.
     const mayBeOverwritten = action.id !== undefined && Date.now() - this.changedAt < answerTime;

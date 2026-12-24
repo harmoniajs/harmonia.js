@@ -7,7 +7,7 @@ import {
 } from "discord-api-types/v10";
 import type { HttpConfig } from "../http.js";
 import type { HttpEnv } from "../http-handlers.js";
-import { ephemeral } from "../http-replies.js";
+import type { EphemeralReply, HttpReply } from "../http-replies.js";
 import {
   ownerOf,
   type Integration,
@@ -17,13 +17,14 @@ import {
   type ViewHandle,
   type ViewMessage,
   type ViewMount,
+  type ViewRefusal,
   type ViewTarget,
 } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
 import { storeFor } from "./http-config.js";
 import { edited, encode, outgoing, request } from "./discord-request.js";
-import type { ReplyPolicy, Responder } from "./http-responder.js";
+import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { isPrimitive, toError } from "./values.js";
 
 type Interaction =
@@ -165,10 +166,12 @@ export function httpMount(
   };
 }
 
+/** @param refusal - Creates what the user sees if they can't use the view. */
 export function httpClick(
   interaction: APIMessageComponentInteraction,
   userId: string,
   responder: Responder,
+  refusal: (reason: ViewRefusal) => Promise<HttpReply | EphemeralReply>,
 ): ViewClick {
   const { data, message } = interaction;
   return {
@@ -180,7 +183,8 @@ export function httpClick(
     values: "values" in data ? data.values : [],
     update: (next) => responder.reply(next, { update: true }),
     edit: editWith(responder),
-    tell: (content) => responder.reply(ephemeral(content)),
+    refuse: async (reason) => responder.reply(await refusal(reason), privately),
+    tell: (content) => responder.reply(content, privately),
   };
 }
 

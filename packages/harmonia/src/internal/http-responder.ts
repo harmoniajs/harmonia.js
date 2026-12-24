@@ -25,6 +25,8 @@ export interface ReplyPolicy {
   ephemeral?: boolean;
 }
 
+export const privately: ReplyPolicy = { ephemeral: true, update: false };
+
 /** Answers one interaction: first in the HTTP response, then through its webhook. */
 export function createResponder(interaction: APIInteraction, send: Send) {
   const { application_id: application, token } = interaction;

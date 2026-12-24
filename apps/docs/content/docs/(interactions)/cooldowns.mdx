@@ -59,7 +59,7 @@ const daily = command({
 
 `ready` is the time that's left, such as "in 3 hours". `readyAt` is that moment as a `Date`, and with `interaction` you can check the user's language.
 
-To change it for the whole app, use `messages`. A command's own `reply` still goes first:
+To change it for the whole app, use [`messages`](<../(application)/application.mdx#messages>). A command's own `reply` still goes first:
 
 ```ts title="app.ts"
 export const app = new Harmonia({

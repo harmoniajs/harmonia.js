@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as http from "harmonia.js/http";
 import { testBot as httpBot } from "harmonia.js/http/testing";
-import { command } from "harmonia.js";
+import { command, type Messages, type RefusalContext } from "harmonia.js";
 import { testBot } from "harmonia.js/testing";
 import { createSignal } from "solid-js";
 import { Button, Option, Row, Select, Text, view } from "../src/index.js";
@@ -40,9 +40,34 @@ describe("a test bot", () => {
     expect(reply.content).toBe("Picked blue");
     await reply.click("Reset");
     expect(reply.content).toBe("Picked nothing");
-    const refusal = await reply.click("Reset", { as: { username: "alex" } });
-    expect(refusal).toMatchObject({ ephemeral: true });
     await bot.stop();
+  });
+
+  test.each(["Gateway", "HTTP"])("refuses clicks in the app's words over %s", async (runtime) => {
+    const definition = counter();
+    const sam = { as: { username: "sam" } };
+    async function refuse(messages?: Messages) {
+      const run = () => definition(initial);
+      const config = { messages, views: [definition] };
+      const bot =
+        runtime === "HTTP"
+          ? httpBot({ ...(config as object), commands: [http.command({ ...about, run })] })
+          : testBot({ messages, modules: [{ commands: [command({ ...about, run })], ...config }] });
+      const reply = await bot.command("count");
+      const refusal = await reply.click("Increment", sam);
+      await bot.stop();
+      return refusal;
+    }
+
+    expect(await refuse()).toMatchObject({
+      content: "This interaction belongs to someone else.",
+      ephemeral: true,
+    });
+    const owned = ({ interaction }: RefusalContext) => `Not your counter, ${interaction.locale}!`;
+    expect(await refuse({ owned })).toMatchObject({
+      content: "Not your counter, en-US!",
+      ephemeral: true,
+    });
   });
 
   test("shows what the app changes in a durable view", async () => {

@@ -71,7 +71,14 @@ export type { Duration } from "./duration.js";
 export type { HandlerContext } from "./handler-context.js";
 export type { HarmoniaConfig } from "./harmonia.js";
 export type { ErrorLog, Log, Logger, LoggerFactory } from "./logger.js";
-export type { Cooldown, CooldownContext, CooldownReply, Messages } from "./messages.js";
+export type {
+  Cooldown,
+  CooldownContext,
+  CooldownReply,
+  Messages,
+  RefusalContext,
+  RefusalReply,
+} from "./messages.js";
 export type {
   HarmoniaModule,
   InteractionErrorContext,

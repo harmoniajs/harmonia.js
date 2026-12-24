@@ -27,7 +27,12 @@ import type {
 import { isDenied, runGuards } from "../guard-checks.js";
 import { allow, deny, type AnyGuard } from "../guards.js";
 import type { HandlerContext } from "../handler-context.js";
-import { isViewResponse, type BoundMount, type ViewInstance } from "../integrations.js";
+import {
+  isViewResponse,
+  type BoundMount,
+  type ViewInstance,
+  type ViewRefusal,
+} from "../integrations.js";
 import { createLog, type LoggerFactory } from "../logger.js";
 import type { Cooldown, Messages } from "../messages.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
@@ -41,10 +46,10 @@ import {
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
-import { componentKey, gone, loadComponent, type Refusal } from "./component-state.js";
+import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { readerFor } from "./gateway-components.js";
-import { defer, finish, reply, type ReplyPolicy } from "./gateway-responder.js";
+import { defer, finish, privately, reply, type ReplyPolicy } from "./gateway-responder.js";
 import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.js";
 import { findRoute } from "./slash-route.js";
 import { isObject, toError } from "./values.js";
@@ -98,9 +103,6 @@ interface Route {
   claim?(): Promise<boolean>;
 }
 
-const unavailable = ephemeral(gone.refusal);
-const privately: ReplyPolicy = { ephemeral: true, update: false };
-
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
 const unreadable = (cause: unknown): Route => ({
   name: "harmonia",
@@ -115,18 +117,32 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
   if (interaction.isAutocomplete()) return suggest(app, interaction);
   if (interaction.isMessageComponent()) {
     const runtime = app.views.runtimeFor(interaction.customId);
-    if (runtime) return runtime.dispatch(gatewayClick(interaction));
+    if (runtime) {
+      const click = gatewayClick(interaction, (reason) => refusal(app, interaction, reason));
+      return runtime.dispatch(click);
+    }
   }
   if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
     const key = componentKey(interaction.customId);
     if (!key) return;
     const route = await componentRoute(app, interaction, key).catch(unreadable);
-    if ("refusal" in route) await reply(interaction, ephemeral(route.refusal));
+    if ("refusal" in route)
+      await reply(interaction, await refusal(app, interaction, route.refusal), privately);
     else await answer(app, interaction, route);
   } else if (interaction.isCommand()) {
     const route = commandRoute(app, interaction);
     if (route) await answer(app, interaction, route);
   }
+}
+
+/** What someone sees if they can't use a component or view. */
+async function refusal(
+  { messages }: GatewayApp,
+  interaction: RepliableInteraction,
+  reason: ViewRefusal,
+) {
+  const message = messages?.[reason] ?? refusals[reason];
+  return message instanceof Function ? message({ interaction }) : message;
 }
 
 function commandRoute(
@@ -165,7 +181,7 @@ async function componentRoute(
   const found = await loadComponent(key, options);
   if ("refusal" in found) return found;
   const readInput = readerFor(found.definition, interaction);
-  if (!readInput) return gone;
+  if (!readInput) return expired;
   const { definition, module, claim } = found;
   const read = async () => ({ ...(await readInput()), state: found.state });
   return { name: definition.id, module, handler: definition, read, claim };
@@ -244,7 +260,8 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     }
     if (route.claim && !(await route.claim())) {
       await cooldown?.undo();
-      return unavailable;
+      policy = privately;
+      return refusal(app, interaction, "expired");
     }
     if (handler.defer) await defer(interaction, handler);
     return handler.run({ ...context, guards: result.extension });

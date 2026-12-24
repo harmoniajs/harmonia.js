@@ -21,7 +21,7 @@ export const app = new Harmonia({
 | `modules`  | The [modules](./modules.mdx) to register.                                                                        |
 | `state`    | The [store](../stores/index.mdx) that saves components, views and cooldowns.                                     |
 | `guards`   | [Guards](<../(interactions)/guards.mdx#guard-a-module-or-the-whole-app>) for every command and component.        |
-| `messages` | Replaces [Harmonia's own messages](<../(interactions)/cooldowns.mdx#change-the-message>).                        |
+| `messages` | Replaces [Harmonia's own messages](#messages).                                                                   |
 | `onError`  | Handles errors that no command, component or module did. See [Errors](<../(interactions)/responses.mdx#errors>). |
 | `logger`   | Replaces the default logger, which prints to the console. See [Logging](#logging).                               |
 
@@ -57,6 +57,33 @@ process.once("SIGTERM", async () => {
 ```
 
 It waits up to 8 seconds, because Docker kills a container 10 seconds after asking it to stop.
+
+## Messages
+
+Harmonia answers for you when someone can't use a button. `messages` changes what it says:
+
+```ts
+const app = new Harmonia({
+  modules: [greetings],
+  state: createMemoryStore(),
+  messages: {
+    owned: "Hey, that's not your button.",
+    expired: ({ interaction }) =>
+      interaction.locale === "de" ? "Zu spät, sorry!" : "Too late, sorry!",
+  },
+});
+```
+
+| Message    | When                                                      | Without it                                  |
+| ---------- | --------------------------------------------------------- | ------------------------------------------- |
+| `owned`    | It belongs to someone else.                               | "This interaction belongs to someone else." |
+| `expired`  | It expired or was already used.                           | "This interaction is no longer available."  |
+| `changed`  | A [view](../ui/solid.mdx) changed just before the click.  | "This message changed. Try again."          |
+| `cooldown` | Someone has to [wait](<../(interactions)/cooldowns.mdx>). | "You can use this again in 3 hours."        |
+
+Each one is a reply or a function that returns one. Only the user sees it.
+
+"Something went wrong." isn't here, because you can change it with [`onError`](<../(interactions)/responses.mdx#errors>).
 
 ## Logging
 

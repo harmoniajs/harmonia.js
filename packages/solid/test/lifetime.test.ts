@@ -40,7 +40,7 @@ test("a view lasts as long as its lifetime", async () => {
   await pass(1);
   const late = bot.click();
   await late.dispatch();
-  expect(late.replies).toEqual(["This interaction is no longer available."]);
+  expect(late.replies).toEqual(["expired"]);
   expect(await bot.store.get(storeKey(handle.id))).toBeNull();
 });
 

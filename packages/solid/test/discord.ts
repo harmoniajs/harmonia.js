@@ -82,6 +82,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
       userId: "owner",
       values,
       update: edit,
+      refuse: async (reason) => void replies.push(reason),
       tell: async (content) => void replies.push(content),
     };
     return { event, replies, dispatch: (to = runtime) => to.dispatch(event) };

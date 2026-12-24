@@ -10,7 +10,7 @@ import { parseCustomId } from "./discord.js";
 import { day, milliseconds } from "./lifecycle.js";
 import { StaleView } from "./persistence.js";
 import { readRecord, storeKey } from "./record.js";
-import { changed, openSession, tokenLifetime, unavailable, type Session } from "./session.js";
+import { openSession, tokenLifetime, type Session } from "./session.js";
 import type { DurableView, Request } from "./view.js";
 
 /** Each try uses the store twice, and a free Worker gets 50 requests to other services. */
@@ -85,7 +85,7 @@ function create(app: IntegrationContext): IntegrationRuntime {
     try {
       const target = parseCustomId(click.customId);
       const session = target && (await load(target.view));
-      if (!session) return await click.tell(unavailable);
+      if (!session) return await click.refuse("expired");
       const mayBeOverwritten = await session.dispatch(click, target);
       if (mayBeOverwritten && click.edit)
         await settle(session, target.view, click.edit).catch(session.report);
@@ -139,7 +139,10 @@ function create(app: IntegrationContext): IntegrationRuntime {
       } catch (error) {
         const stale = error instanceof StaleView;
         if (!stale) app.report(error);
-        await click.tell(stale ? changed : "This view could not be updated.").catch(app.report);
+        const told = stale
+          ? click.refuse("changed")
+          : click.tell("This view could not be updated.");
+        await told.catch(app.report);
       }
     },
     async detach() {

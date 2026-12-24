@@ -24,6 +24,7 @@ import {
   type ViewDefinition,
   type ViewHandle,
   type ViewInstance,
+  type ViewRefusal,
   type ViewResponse,
 } from "../integrations.js";
 import { createLog, type LoggerFactory } from "../logger.js";
@@ -32,14 +33,15 @@ import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import {
   componentKey,
-  gone,
+  expired,
   loadComponent,
   mintComponent,
+  refusals,
   type Refusal,
 } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
-import type { ReplyPolicy, Responder } from "./http-responder.js";
+import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { findRoute } from "./slash-route.js";
 import { toError } from "./values.js";
@@ -108,9 +110,6 @@ interface CreateOptions {
   state?: unknown;
 }
 
-const unavailable = ephemeral(gone.refusal);
-const privately: ReplyPolicy = { ephemeral: true, update: false };
-
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
 const unreadable = (cause: unknown): Route => ({
   name: "harmonia",
@@ -158,12 +157,21 @@ export async function dispatch(
       scope.find(interaction.data.custom_id);
     if (runtime && userId) {
       const timer = setTimeout(() => responder.defer({ update: true }), 2000);
-      const click = httpClick(interaction, userId, responder);
+      const click = httpClick(interaction, userId, responder, (reason) =>
+        refusal(interaction, reason),
+      );
       return runtime.dispatch(click).finally(() => clearTimeout(timer));
     }
     const found = await componentRoute(interaction).catch(unreadable);
-    if ("refusal" in found) return responder.reply(ephemeral(found.refusal));
+    if ("refusal" in found)
+      return responder.reply(await refusal(interaction, found.refusal), privately);
     return answer(interaction, found);
+  }
+
+  /** What someone sees if they can't use a component or view. */
+  async function refusal(interaction: Handled, reason: ViewRefusal) {
+    const message = config.messages?.[reason] ?? refusals[reason];
+    return message instanceof Function ? message({ env, interaction }) : message;
   }
 
   function commandRoute({ data }: APIApplicationCommandInteraction): Route | undefined {
@@ -205,12 +213,12 @@ export async function dispatch(
   async function componentRoute(interaction: Component): Promise<Route | Refusal> {
     const { type, data } = interaction;
     const key = componentKey(data.custom_id);
-    if (!key) return gone;
+    if (!key) return expired;
     const options = { components, store: state(), logger, interactionId, userId };
     const found = await loadComponent(key, options);
     if ("refusal" in found) return found;
     const kind = type === InteractionType.ModalSubmit ? "modal" : data.component_type;
-    if (found.definition.type !== kind) return gone;
+    if (found.definition.type !== kind) return expired;
     const { definition, module, guards, claim } = found;
     return {
       name: definition.id,
@@ -296,7 +304,8 @@ export async function dispatch(
       }
       if (route.claim && !(await route.claim())) {
         await cooldown?.undo();
-        return unavailable;
+        policy = privately;
+        return refusal(interaction, "expired");
       }
       if (handler.defer) responder.defer(policy);
       return handler.run({ ...context, guards: result.extension });
