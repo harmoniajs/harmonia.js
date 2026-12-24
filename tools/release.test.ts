@@ -129,6 +129,10 @@ function core(version: string) {
   return json({ name: "harmonia.js", version, type: "module", files: ["index.js"] });
 }
 
+function create(version: string) {
+  return json({ name: "create-harmonia.js", version, type: "module", files: ["index.ts"] });
+}
+
 function solid(version: string, peer: string) {
   return json({
     name: "@harmonia.js/solid",
@@ -213,6 +217,8 @@ beforeAll(() => {
   write(join(repo, "package.json"), json({ name: "fixture", workspaces: ["packages/*"] }));
   write(join(repo, "packages/harmonia/package.json"), core("0.0.2"));
   write(join(repo, "packages/harmonia/index.js"), "export const core = true;\n");
+  write(join(repo, "packages/create/package.json"), create("0.0.2"));
+  write(join(repo, "packages/create/index.ts"), "console.log(1);\n");
   write(join(repo, "packages/solid/package.json"), solid("0.0.1", "^0.0.2"));
   write(join(repo, "packages/solid/index.js"), "export const solid = true;\n");
   git("init", "-q", "-b", "main");
@@ -243,6 +249,7 @@ describe("release lifecycle", () => {
     const short = git("rev-parse", "--short=7", "HEAD");
     knopeWrites({
       "packages/harmonia/package.json": core("0.0.3"),
+      "packages/create/package.json": create("0.0.3"),
       "packages/harmonia/CHANGELOG.md": changelog("0.0.3", `- keep headers (#6) (\`${short}\`)`),
       "packages/solid/package.json": solid("0.0.2", "^0.0.2"),
       "packages/solid/CHANGELOG.md": changelog("0.0.2", "- baseline"),
@@ -264,9 +271,11 @@ describe("release lifecycle", () => {
       "harmonia.js": "~0.0.3",
     });
     expect(read("packages/harmonia/package.json")).toBe(core("0.0.3"));
+    expect(read("packages/create/package.json")).toBe(create("0.0.3"));
     expect(read("bun.lock")).toContain('"version": "0.0.3"');
     expect(git("diff", "--cached", "--name-only").split("\n")).toEqual([
       "bun.lock",
+      "packages/create/package.json",
       "packages/harmonia/CHANGELOG.md",
       "packages/harmonia/package.json",
       "packages/solid/CHANGELOG.md",
@@ -291,17 +300,25 @@ describe("release lifecycle", () => {
     env.GITHUB_SHA = sha;
     const result = await release("publish");
     succeeded(result);
-    expect(lookups.splice(0)).toEqual(["/harmonia.js/0.0.3", "/%40harmonia.js%2Fsolid/0.0.2"]);
+    expect(lookups.splice(0)).toEqual([
+      "/harmonia.js/0.0.3",
+      "/create-harmonia.js/0.0.3",
+      "/%40harmonia.js%2Fsolid/0.0.2",
+    ]);
 
     const lines = commands();
     const published = lines.filter((line) => line.startsWith("npm publish"));
-    expect(published).toHaveLength(2);
+    expect(published).toHaveLength(3);
     for (const line of published) {
       expect(line).toEndWith("--provenance --access public --tag latest --ignore-scripts");
       const file = line.split(" ")[2] ?? "";
       archives.set(basename(file), file);
     }
-    expect([...archives.keys()]).toEqual(["harmonia.js-0.0.3.tgz", "harmonia.js-solid-0.0.2.tgz"]);
+    expect([...archives.keys()]).toEqual([
+      "harmonia.js-0.0.3.tgz",
+      "create-harmonia.js-0.0.3.tgz",
+      "harmonia.js-solid-0.0.2.tgz",
+    ]);
     const solidArchive = archives.get("harmonia.js-solid-0.0.2.tgz") ?? "";
     const packed = JSON.parse(
       execFileSync("tar", ["-xzOf", solidArchive, "package/package.json"], { encoding: "utf8" }),
@@ -310,7 +327,7 @@ describe("release lifecycle", () => {
 
     const created = lines.filter((line) => line.startsWith("gh release create"));
     expect(created).toEqual([
-      `gh release create harmonia/v0.0.3 --target ${sha} --title harmonia/v0.0.3 --latest=true --notes-file ${runner}/release-notes.md ${archives.get("harmonia.js-0.0.3.tgz")}`,
+      `gh release create harmonia/v0.0.3 --target ${sha} --title harmonia/v0.0.3 --latest=true --notes-file ${runner}/release-notes.md ${archives.get("harmonia.js-0.0.3.tgz")} ${archives.get("create-harmonia.js-0.0.3.tgz")}`,
       `gh release create solid/v0.0.2 --target ${sha} --title solid/v0.0.2 --latest=false --notes-file ${runner}/release-notes.md ${solidArchive}`,
     ]);
   });
@@ -321,8 +338,9 @@ describe("release lifecycle", () => {
     env.FAKE_GH_VIEW = "0";
     const retry = await release("publish");
     succeeded(retry);
-    // Harmonia is packed again with identical bytes, so only Solid still needs publishing.
+    // Harmonia is packed again with identical bytes, so only the other two still need publishing.
     expect(commands().map((line) => line.split(" --")[0]?.replace(/ \/\S*\//, " "))).toEqual([
+      "npm publish create-harmonia.js-0.0.3.tgz",
       "gh release view harmonia/v0.0.3",
       "npm publish harmonia.js-solid-0.0.2.tgz",
       "gh release create solid/v0.0.2",
@@ -357,6 +375,7 @@ describe("release lifecycle", () => {
     const before = git("rev-parse", "HEAD");
     knopeWrites({
       "packages/harmonia/package.json": core("0.0.4"),
+      "packages/create/package.json": create("0.0.4"),
       "packages/harmonia/CHANGELOG.md": changelog(
         "0.0.4",
         "- later",
@@ -371,9 +390,10 @@ describe("release lifecycle", () => {
     commands();
     env.GITHUB_SHA = git("rev-parse", "HEAD");
     succeeded(await release("publish"));
-    expect(lookups.splice(0)).toEqual(["/harmonia.js/0.0.4"]);
+    expect(lookups.splice(0)).toEqual(["/harmonia.js/0.0.4", "/create-harmonia.js/0.0.4"]);
     expect(commands().map((line) => line.split(" --")[0]?.replace(/ \/\S*\//, " "))).toEqual([
       "npm publish harmonia.js-0.0.4.tgz",
+      "npm publish create-harmonia.js-0.0.4.tgz",
       "gh release create harmonia/v0.0.4",
     ]);
     resetTo(before);
@@ -385,6 +405,7 @@ describe("release lifecycle", () => {
     const listed = /\[`([0-9a-f]{7})`\]/.exec(read("packages/harmonia/CHANGELOG.md"))?.[1];
     knopeWrites({
       "packages/harmonia/package.json": core("0.0.4-alpha.0"),
+      "packages/create/package.json": create("0.0.4-alpha.0"),
       "packages/harmonia/CHANGELOG.md": changelog(
         "0.0.4-alpha.0",
         `- keep headers (#6) (\`${listed}\`)`,
@@ -401,7 +422,9 @@ describe("release lifecycle", () => {
     succeeded(result);
     // Core's entry only repeats a released change, so core stays out of this release.
     expect(result.output).toBe("tags=solid/v0.0.3-alpha.0\n");
-    expect(git("status", "--porcelain", "--untracked-files=all", "packages/harmonia")).toBe("");
+    expect(
+      git("status", "--porcelain", "--untracked-files=all", "packages/harmonia", "packages/create"),
+    ).toBe("");
     git("commit", "-qm", "release: solid/v0.0.3-alpha.0");
     commands();
 
@@ -419,6 +442,7 @@ describe("release lifecycle", () => {
   test("blocks a core release that Solid's peer range excludes", async () => {
     knopeWrites({
       "packages/harmonia/package.json": core("0.1.0"),
+      "packages/create/package.json": create("0.1.0"),
       "packages/harmonia/CHANGELOG.md": changelog(
         "0.1.0",
         "- breaking",
@@ -445,9 +469,16 @@ describe("release lifecycle", () => {
         core("0.0.4").replace('"type"', '"private": "true",\n  "type"'),
         "may only change its version",
       ],
+      [
+        "packages/create/package.json",
+        create("0.0.5"),
+        "Invalid harmonia release: create-harmonia.js@0.0.3 -> create-harmonia.js@0.0.5",
+      ],
+      ["packages/create/package.json", create("0.0.3"), "Expected harmonia to update"],
     ];
     for (const [path, text, error] of cases) {
       write(join(repo, "packages/harmonia/package.json"), core("0.0.4"));
+      write(join(repo, "packages/create/package.json"), create("0.0.4"));
       write(
         join(repo, "packages/harmonia/CHANGELOG.md"),
         changelog("0.0.4", "- later", read("packages/harmonia/CHANGELOG.md")),
@@ -463,6 +494,7 @@ describe("release lifecycle", () => {
     }
 
     write(join(repo, "packages/harmonia/package.json"), core("0.0.1"));
+    write(join(repo, "packages/create/package.json"), create("0.0.1"));
     write(
       join(repo, "packages/harmonia/CHANGELOG.md"),
       changelog("0.0.1", "- older", read("packages/harmonia/CHANGELOG.md")),

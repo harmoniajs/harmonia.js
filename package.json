@@ -15,7 +15,7 @@
     "lint": "oxlint .",
     "lint:fix": "oxlint --fix .",
     "test": "bun test && bun test --conditions development packages/solid",
-    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck && tsc -p tools && bun tools/examples.ts"
+    "typecheck": "bun run --filter='harmonia.js' typecheck && bun run --filter='@harmonia.js/solid' typecheck && bun run --filter='create-harmonia.js' typecheck && tsc -p tools && bun tools/examples.ts"
   },
   "devDependencies": {
     "@oxlint/plugins": "1.80.0",

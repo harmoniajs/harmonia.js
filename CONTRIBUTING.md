@@ -17,6 +17,7 @@ bun run test
 | ------------------------ | -------------------- |
 | `packages/harmonia`      | `harmonia.js`        |
 | `packages/solid`         | `@harmonia.js/solid` |
+| `packages/create`        | `create-harmonia.js` |
 | `apps/docs/content/docs` | The guides           |
 | `examples`               | Complete bots        |
 
@@ -65,4 +66,4 @@ The title ends up in the changelog and decides what gets released:
 | `feat: ...`              | Both                 |
 | `docs: ...`, `test: ...` | Nothing              |
 
-The other scopes for `harmonia.js` are in [`knope.toml`](knope.toml). If people have to change their bot's code, add a `!`, like `feat(http)!: ...`.
+`create-harmonia.js` is released with every `harmonia.js`. The other scopes for `harmonia.js` are in [`knope.toml`](knope.toml). If people have to change their bot's code, add a `!`, like `feat(http)!: ...`.

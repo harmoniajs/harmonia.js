@@ -1,12 +1,14 @@
-# Unscoped commits release both packages. Other scopes, such as docs or ci, release neither.
+# Unscoped commits release everything. Other scopes, such as docs or ci, release nothing.
+# create-harmonia.js always has the version of harmonia.js that its template is written for.
 [packages.harmonia]
-versioned_files = ["packages/harmonia/package.json"]
+versioned_files = ["packages/harmonia/package.json", "packages/create/package.json"]
 changelog = "packages/harmonia/CHANGELOG.md"
 scopes = [
   "harmonia",
   "core",
   "commands",
   "components",
+  "create",
   "deployment",
   "guards",
   "http",
