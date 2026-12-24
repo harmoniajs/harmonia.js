@@ -26,6 +26,7 @@
     "@types/react-dom": "19.2.5",
     "postcss": "8.5.26",
     "serve": "14.2.6",
+    "shiki": "4.8.2",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3"
   }
