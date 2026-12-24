@@ -78,6 +78,7 @@ jobs:
           bun -e 'await Promise.all([
             import("harmonia.js"),
             import("harmonia.js/deployment"),
+            import("harmonia.js/enums"),
             import("harmonia.js/http"),
             import("harmonia.js/integrations"),
             import("harmonia.js/ui"),

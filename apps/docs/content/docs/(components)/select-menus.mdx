@@ -53,6 +53,8 @@ An item can also have a `description`, an `emoji` and `default: true` to start o
 Discord fills these in, so they have no `value` or `options`:
 
 ```ts
+import { ChannelType } from "harmonia.js/enums";
+
 const pickChannel = channelSelect({
   id: "pick-channel",
   channelTypes: [ChannelType.GuildText],

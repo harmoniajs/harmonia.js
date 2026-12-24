@@ -31,7 +31,6 @@ export {
   render,
   view,
 } from "@harmonia.js/solid";
-export { ChannelType } from "discord.js";
 export { z } from "zod";
 
 /** The command that a fragment, such as a lone `run`, is part of. */

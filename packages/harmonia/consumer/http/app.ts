@@ -1,3 +1,4 @@
+import { ChannelType, MessageFlags } from "harmonia.js/enums";
 import {
   allow,
   button,
@@ -25,6 +26,8 @@ declare module "harmonia.js/http" {
 }
 
 const audioAttachment = guard.message(({ target }) => {
+  const isVoice = ((target.flags ?? 0) & MessageFlags.IsVoiceMessage) !== 0;
+  if (!isVoice) return deny(ephemeral("Select a voice message."));
   const audio = target.attachments.find((file) => file.content_type?.startsWith("audio/"));
   return audio ? allow({ audio }) : deny(ephemeral("Select a voice message."));
 });
@@ -51,10 +54,15 @@ const transcribe = messageCommand({
 const form = modal({
   id: "rename-form",
   title: "Rename",
-  fields: { name: field.text("Name"), reason: field.paragraph("Reason").optional() },
+  fields: {
+    name: field.text("Name"),
+    reason: field.paragraph("Reason").optional(),
+    channel: field.channel("Channel", { channelTypes: [ChannelType.GuildText] }),
+  },
   run({ fields }) {
     const name: string = fields.name;
     const reason: string | undefined = fields.reason;
+    if (fields.channel.type !== ChannelType.GuildText) return "Pick a text channel.";
     return ephemeral(`Renamed to ${name} (${reason ?? "no reason"}).`);
   },
 });

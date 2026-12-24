@@ -32,6 +32,10 @@
       "types": "./dist/types/http.d.ts",
       "import": "./dist/esm/http.js"
     },
+    "./enums": {
+      "types": "./dist/types/enums.d.ts",
+      "import": "./dist/esm/enums.js"
+    },
     "./ui": {
       "types": "./dist/types/ui.d.ts",
       "import": "./dist/esm/ui.js"

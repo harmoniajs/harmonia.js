@@ -1,5 +1,5 @@
 import { $ } from "bun";
-import { inlineEnums } from "../../../tools/enums.ts";
+import { exportEnums, inlineEnums } from "../../../tools/enums.ts";
 import { copyGuides } from "../../../tools/guides.ts";
 import packageJson from "../package.json";
 
@@ -9,6 +9,7 @@ copyGuides("docs");
 const entrypoints = [
   "src/index.ts",
   "src/http.ts",
+  "src/enums.ts",
   "src/ui.ts",
   "src/integrations.ts",
   "src/stores/testing.ts",
@@ -20,12 +21,14 @@ const entrypoints = [
 ];
 const workerEntrypoints = new Set([
   "src/http.ts",
+  "src/enums.ts",
   "src/ui.ts",
   "src/integrations.ts",
   "src/stores/testing.ts",
   "src/deployment.ts",
 ]);
 for (const entrypoint of entrypoints) {
+  const enums = entrypoint === "src/enums.ts" ? exportEnums : inlineEnums;
   const result = await Bun.build({
     entrypoints: [entrypoint],
     external: [
@@ -35,7 +38,7 @@ for (const entrypoint of entrypoints) {
     define: { "process.env.HARMONIA_VERSION": JSON.stringify(packageJson.version) },
     format: "esm",
     outdir: "dist/esm",
-    plugins: [inlineEnums(import.meta.dir)],
+    plugins: [enums(import.meta.dir)],
     root: "src",
     sourcemap: "external",
     target: workerEntrypoints.has(entrypoint) ? "browser" : "node",
