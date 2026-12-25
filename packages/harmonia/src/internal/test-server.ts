@@ -52,6 +52,8 @@ export function createTestServer(locale: LocaleString = Locale.EnglishUS) {
   const channels = new Map<string, APIInteractionDataResolvedChannel>();
   /** Who the bot has direct messages with, by the ID of the channel. */
   const recipients = new Map<string, User>();
+  /** The IDs of the users who don't accept direct messages. */
+  const closed = new Set<string>();
 
   /** The same name always gets the same ID, so a test can mention someone twice. */
   function identify(kind: string, givenId?: string, name = givenId ?? kind) {
@@ -62,8 +64,10 @@ export function createTestServer(locale: LocaleString = Locale.EnglishUS) {
   }
 
   function user(given: TestUser = {}): User {
-    const { permissions: _permissions, roles: _roles, locale: _locale, ...profile } = given;
+    const { permissions: _permissions, roles: _roles, locale: _locale, dms, ...profile } = given;
     const { id, name: username } = identify("user", given.id, given.username);
+    if (dms === false) closed.add(id);
+    if (dms) closed.delete(id);
     const defaults = { global_name: null, avatar: null, discriminator: "0" };
     const user = { ...defaults, ...profile, id, username };
     users.set(id, user);
@@ -167,6 +171,19 @@ export function createTestServer(locale: LocaleString = Locale.EnglishUS) {
     return { id, type: ChannelType.DM, recipients: [recipient] } as const;
   }
 
+  /** Whether the bot can send messages to a channel. */
+  function accepts(channelId: string) {
+    const recipient = recipients.get(channelId);
+    return !recipient || !closed.has(recipient.id);
+  }
+
+  /** Finds a channel. Without knowing more about it, it's a text channel. */
+  function find(channelId: string) {
+    const recipient = recipients.get(channelId);
+    if (recipient) return directMessages(recipient.id);
+    return channels.get(channelId) ?? channel({ id: channelId });
+  }
+
   /** Who sees a message that isn't a reply, and where. */
   function audience({ channel_id: id }: APIMessage): TestSender {
     const recipient = recipients.get(id);
@@ -216,6 +233,8 @@ export function createTestServer(locale: LocaleString = Locale.EnglishUS) {
     attachment,
     message,
     directMessages,
+    accepts,
+    find,
     audience,
     origin,
     /** The server as the Gateway sends it. */

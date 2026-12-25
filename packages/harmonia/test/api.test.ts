@@ -3,7 +3,7 @@ import { z } from "zod";
 import * as http from "../src/http.js";
 import { testBot as httpBot } from "../src/http/testing.js";
 import * as gateway from "../src/index.js";
-import type { ApiContext } from "../src/index.js";
+import type { BotContext } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 import { testBot, type TestRequest } from "../src/testing.js";
 import { errorLog } from "./error-log.js";
@@ -40,7 +40,7 @@ describe.each(runtimes)("over $runtime", ({ allow, command, guard, option, testB
   test("a handler can do anything in Discord", async () => {
     const { reply, requests } = await use(
       {
-        async run({ api }: ApiContext) {
+        async run({ api }: BotContext) {
           await api.guilds.addRoleToMember("1", "2", "3", { reason: "Bought VIP" });
           await api.channels.addMessageReaction("5", "6", "🎉");
           const [member] = await api.guilds.getMembers("1", { limit: 1 });
@@ -68,7 +68,7 @@ describe.each(runtimes)("over $runtime", ({ allow, command, guard, option, testB
       run() {
         throw new Error("Out of roles");
       },
-      async onError({ api, error }: ApiContext & { error: Error }) {
+      async onError({ api, error }: BotContext & { error: Error }) {
         await api.channels.showTyping("5");
         return error.message;
       },
@@ -101,7 +101,7 @@ describe.each(runtimes)("over $runtime", ({ allow, command, guard, option, testB
 
   test("any other request works through `api.rest`", async () => {
     const { requests } = await use({
-      async run({ api: { rest } }: ApiContext) {
+      async run({ api: { rest } }: BotContext) {
         const query = new URLSearchParams({ limit: "5" });
         const files = [{ name: "cat.png", data: new Uint8Array([1, 2]) }];
         await rest.post("/brand/new", { body: { name: "Order 12" }, files, query });
@@ -116,7 +116,7 @@ describe.each(runtimes)("over $runtime", ({ allow, command, guard, option, testB
   test("an ID that isn't one never reaches Discord", async () => {
     const errors: string[] = [];
     const { requests } = await use({
-      async run({ api }: ApiContext) {
+      async run({ api }: BotContext) {
         for (const id of [undefined, "", ".."] as string[])
           await api.guilds.unbanUser("1", id).catch(({ message }) => errors.push(message));
         return "Done.";
@@ -142,13 +142,13 @@ test("a task and other code can use it on Discord.js", async () => {
     modules: [{ commands: [vip], tasks: [expire] }],
     onRequest: ({ method, path }) => void requests.push(`${method} ${path}`),
   });
-  expect(() => bot.app.api).toThrow("Attach Harmonia before using `api`");
+  expect(() => bot.app.api).toThrow("Attach Harmonia before using `bot` or `api`");
   await bot.command("vip");
   await bot.runTasks();
   await bot.app.api.guilds.addRoleToMember("1", "2", "3");
   expect(requests).toEqual([`DELETE ${roles}/3`, `PUT ${roles}/3`]);
   await bot.stop();
-  expect(() => bot.app.api).toThrow("Attach Harmonia before using `api`");
+  expect(() => bot.app.api).toThrow("Attach Harmonia before using `bot` or `api`");
 });
 
 test("a task and other code can use it over HTTP", async () => {
@@ -175,7 +175,7 @@ test("a task and other code can use it over HTTP", async () => {
 
 test("over HTTP, a request that a test doesn't answer says so", async () => {
   const { logged, logger } = errorLog();
-  const run = async ({ api }: ApiContext) => {
+  const run = async ({ api }: http.BotContext) => {
     await api.channels.showTyping("5");
     return "Done.";
   };
@@ -186,7 +186,7 @@ test("over HTTP, a request that a test doesn't answer says so", async () => {
 });
 
 test("over HTTP, a test can refuse a request", async () => {
-  const run = ({ api }: ApiContext) => api.guilds.banUser("1", "2").then(() => "Banned.");
+  const run = ({ api }: http.BotContext) => api.guilds.banUser("1", "2").then(() => "Banned.");
   const bot = httpBot({
     commands: [http.command({ ...about, run, onError: ({ error }) => JSON.stringify(error) })],
     logger: errorLog().logger,
@@ -299,7 +299,7 @@ describe("requests over HTTP", () => {
   test("need a token", async () => {
     const { api } = http.createHandler({ publicKey: "" });
     await expect(api().guilds.get("1")).rejects.toThrow(
-      "Set `token` in createHandler to use `api`",
+      "Set `token` in createHandler to use `bot` or `api`",
     );
   });
 });

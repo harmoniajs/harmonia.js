@@ -79,10 +79,7 @@ A [task](./tasks.mdx) or a [durable view](../ui/durable.mdx) runs later, so save
 const remind = task({
   id: "remind",
   state: z.object({ user: z.string(), locale: z.string() }),
-  async run({ client, state }) {
-    const user = await client.users.fetch(state.user);
-    await user.send(t(state.locale, "reminder"));
-  },
+  run: ({ bot, state }) => bot.dm(state.user, t(state.locale, "reminder")),
 });
 ```
 

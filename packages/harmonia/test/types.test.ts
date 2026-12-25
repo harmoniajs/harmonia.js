@@ -361,7 +361,7 @@ test("a task's state can say where a message is", () => {
   const close = task({
     id: "close",
     state: z.object({ channelId: z.string(), messageId: z.string() }),
-    run: ({ edit, state }) => edit(state, { content: "Closed.", components: [] }),
+    run: ({ bot, state }) => bot.edit(state, { content: "Closed.", components: [] }),
   });
   command({
     name: "poll",
@@ -375,6 +375,8 @@ test("a task's state can say where a message is", () => {
   const run = () => ({ channelId: "1", messageId: "2" });
   // @ts-expect-error that could be any message, not one that `send()` sent
   command({ name: "place", description: "Return a place", run });
+  // @ts-expect-error `bot.send()` doesn't reply to the command
+  command({ name: "news", description: "Send news", run: ({ bot }) => bot.send("1", "News!") });
 });
 
 test("over HTTP, a task's own handlers can schedule it", () => {

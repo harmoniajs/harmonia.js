@@ -1,11 +1,9 @@
-import type { ApiContext } from "./api.js";
 import type { ComponentState } from "./component-settings.js";
 import type { Duration } from "./duration.js";
+import type { BotContext } from "./http-bot.js";
 import type { HttpEnv } from "./http-handlers.js";
-import type { HttpReply } from "./http-replies.js";
 import type { Log } from "./logger.js";
 import type { StandardSchemaV1 } from "./schema.js";
-import type { MessageTarget, SentMessage } from "./sent-message.js";
 import type { TaskOptions } from "./task-settings.js";
 
 /** Schedules and cancels tasks. Every handler, guard and task receives these. */
@@ -32,31 +30,13 @@ export interface TaskActions {
 
 /** What a task's `run` receives. */
 export interface TaskContext<Schema extends StandardSchemaV1 | undefined>
-  extends TaskActions, ApiContext {
+  extends TaskActions, BotContext {
   /** The `env` passed to `wake()`, or to `attach()` if the handler is `resident`. */
   env: HttpEnv;
   /** The data saved by `schedule()`, or `undefined` if there's no schema. */
   state: ComponentState<Schema>;
   /** Logs under the module's name, with the task's name and ID. */
   log: Log;
-  /**
-   * Sends a message to a channel or thread. Needs the bot `token` in `createHandler()`. Nobody gets
-   * pinged unless you set `allowed_mentions`.
-   *
-   * @param channelId - The channel's ID.
-   * @param message - What to send. Text over 2,000 characters continues in more messages.
-   * @returns Where the message is, so that `edit()` can change it later.
-   */
-  send: (channelId: string, message: HttpReply) => Promise<SentMessage>;
-  /**
-   * Edits a message that the bot sent, such as one from `send()`. Needs the bot `token` in
-   * `createHandler()`. Discord doesn't allow this for private replies.
-   *
-   * @param message - The channel's and the message's ID.
-   * @param reply - What to change. The rest stays as it is.
-   * @returns `false` if the message is gone.
-   */
-  edit: (message: MessageTarget, reply: HttpReply) => Promise<boolean>;
 }
 
 /** Something to do later. Create one with {@link task}. */

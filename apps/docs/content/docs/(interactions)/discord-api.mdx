@@ -3,7 +3,7 @@ title: Discord's API
 description: Give roles, ban people, pin messages and do anything else that a bot can.
 ---
 
-Every handler and [task](<../(application)/tasks.mdx>) gets `api`, which can do everything that Discord lets a bot do:
+[`bot`](./messages.mdx) sends messages. For everything else that Discord lets a bot do, handlers and [tasks](<../(application)/tasks.mdx>) get `api`:
 
 ```ts
 const pin = messageCommand({
@@ -84,7 +84,7 @@ await api.rest.put(`/channels/${channelId}/voice-status`, {
 
 ## Over HTTP
 
-`api` needs your bot's token:
+`bot` and `api` need your bot's token:
 
 ```ts
 export default createHandler({

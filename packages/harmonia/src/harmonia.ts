@@ -5,6 +5,7 @@ import {
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord.js";
 import type { Api } from "./api.js";
+import type { Bot, BotContext } from "./bot.js";
 import type { ComponentOwnership } from "./component-settings.js";
 import {
   bindComponent,
@@ -15,7 +16,7 @@ import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
 import { mintComponent } from "./internal/component-state.js";
-import { createApi } from "./internal/create-api.js";
+import { createContext } from "./internal/gateway-bot.js";
 import {
   dispatch,
   type RegisteredCommand,
@@ -85,7 +86,7 @@ export class Harmonia {
   private readonly mounted: GatewayViews;
   private readonly tasks: ReturnType<typeof createGatewayTasks>;
   private attached = false;
-  private connected?: Api;
+  private context?: BotContext;
 
   /** Finds durable views from outside their handlers. */
   readonly views = {
@@ -149,8 +150,21 @@ export class Harmonia {
    * ```
    */
   get api(): Api {
-    if (!this.connected) throw new Error("Attach Harmonia before using `api`");
-    return this.connected;
+    return this.connected().api;
+  }
+
+  /**
+   * The `bot` that handlers receive, for other code.
+   *
+   * @throws Error if the app isn't attached.
+   *
+   * @example
+   * ```ts
+   * await app.bot.send(channelId, "A new version is out!");
+   * ```
+   */
+  get bot(): Bot {
+    return this.connected().bot;
   }
 
   /**
@@ -181,10 +195,10 @@ export class Harmonia {
 
     const { commands, components, mounted: views, state, logger, guards, messages, onError } = this;
     const timers = createIdleTimers();
-    const api = createApi(client.rest);
-    this.connected = api;
+    const context = createContext(client);
+    this.context = context;
     const app = {
-      api,
+      ...context,
       commands,
       components,
       views,
@@ -213,19 +227,19 @@ export class Harmonia {
       timers.stop();
       const errors = await runCleanups([() => wait(views.detach()), ...cleanups]);
       this.attached = false;
-      this.connected = undefined;
+      this.context = undefined;
       return errors;
     };
 
     client.on(Events.InteractionCreate, listener);
     try {
-      views.attach(client);
+      views.attach(client, context.api);
       for (const module of this.modules) {
         const log = createLog(logger(module.name ?? "harmonia"));
-        const cleanup = await module.setup?.({ client, api, log });
+        const cleanup = await module.setup?.({ client, ...context, log });
         if (cleanup) cleanups.push(cleanup);
       }
-      this.tasks.attach(client, api, running);
+      this.tasks.attach(client, context, running);
     } catch (cause) {
       const errors = await stop();
       if (!errors.length) throw cause;
@@ -261,6 +275,11 @@ export class Harmonia {
     ownership: ComponentOwnership,
   ): Promise<string> {
     return mintComponent(this.state, definition, stateInput, ownership);
+  }
+
+  private connected() {
+    if (!this.context) throw new Error("Attach Harmonia before using `bot` or `api`");
+    return this.context;
   }
 }
 

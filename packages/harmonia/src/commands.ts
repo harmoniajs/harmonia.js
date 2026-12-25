@@ -5,7 +5,7 @@ import type {
   UserContextMenuCommandInteraction,
 } from "discord.js";
 
-import type { ApiContext } from "./api.js";
+import type { BotContext } from "./bot.js";
 import type {
   CommandSettings,
   CommandTranslation,
@@ -37,7 +37,7 @@ export type SlashCommandContext<
   };
 
 /** What an autocomplete function receives. */
-export interface AutocompleteContext<Options extends OptionMap> extends ApiContext {
+export interface AutocompleteContext<Options extends OptionMap> extends BotContext {
   /** The Discord.js interaction. */
   interaction: AutocompleteInteraction;
   /** The options filled in so far. Users, roles, channels and attachments are IDs. */

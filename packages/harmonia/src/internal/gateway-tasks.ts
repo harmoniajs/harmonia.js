@@ -1,10 +1,8 @@
 import { Events, type Client } from "discord.js";
-import type { Api } from "../api.js";
+import type { BotContext } from "../bot.js";
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
-import type { TaskContext, TaskRuntime } from "../tasks.js";
-import { editMessage, sendMessage } from "./gateway-messages.js";
-import { wasThere } from "./rejection.js";
+import type { TaskRuntime } from "../tasks.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, type RegisteredTask } from "./saved-tasks.js";
 import { atomic, createTaskQueue, type TaskQueue } from "./task-queue.js";
@@ -42,13 +40,9 @@ export function createGatewayTasks(
 
   return {
     ...runtime,
-    attach(client: Client, api: Api, { add: track }: ReturnType<typeof createRunning>) {
+    attach(client: Client, context: BotContext, { add: track }: ReturnType<typeof createRunning>) {
       if (!tasks.size) return;
-      const messages: Pick<TaskContext<any>, "send" | "edit"> = {
-        send: (channelId, message) => sendMessage(client, channelId, message),
-        edit: (message, reply) => wasThere(editMessage(client, message, reply)),
-      };
-      const app = { tasks, store: atomic(store), logger, context: { client, api, ...messages } };
+      const app = { tasks, store: atomic(store), logger, context: { client, ...context } };
       const start = ({ application }: Client<true>) => {
         const run = (id: string, due: number) => runTask(id, app, due);
         queue = createTaskQueue({ store, logger, owner: application.id, run, track });

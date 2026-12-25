@@ -1,0 +1,91 @@
+---
+title: Send messages anywhere
+description: Post in channels, write DMs and start threads, from any handler or task.
+---
+
+A [reply](./responses.mdx) goes to where someone used your command. For every other message, handlers and [tasks](<../(application)/tasks.mdx>) get `bot`:
+
+```ts
+const announce = command({
+  name: "announce",
+  description: "Post in the news channel",
+  permissions: ["ManageMessages"],
+  options: { text: option.string("What's new?") },
+  async run({ bot, options }) {
+    await bot.send(newsChannel, options.text);
+    return "Posted.";
+  },
+});
+```
+
+The first argument is the channel's ID. The message can be text, options such as `{ content, embeds, components, files }`, or a [Components V2 message](<../(components)/ui.mdx#components-v2>).
+
+Text over 2,000 characters continues in more messages. Nobody gets pinged, unless you [allow it](./responses.mdx).
+
+## Direct messages
+
+Some people don't accept direct messages. Then `bot.dm()` returns `undefined`, so you can tell them:
+
+```ts
+const sent = await bot.dm(interaction.user.id, "Here's your receipt.");
+return sent ? "Check your DMs!" : "Your DMs are closed.";
+```
+
+## Edit or delete a message
+
+```ts
+const message = await bot.send(channelId, "Voting is open!");
+
+await bot.edit(message, "Voting is closed.");
+await bot.delete(message);
+```
+
+`bot.edit()` and `bot.delete()` return `false` if the message is already gone. An edit only changes what you pass, so add `components: []` to remove buttons.
+
+What `bot.send()` returns is `{ channelId, messageId }`. Save it in your database or as a [task's state](<../(application)/tasks.mdx#edit-a-message-later>), and you can still edit the message weeks later. Messages from Discord.js and [`api`](./discord-api.mdx) work too.
+
+Discord doesn't let bots do this with [private replies](./responses.mdx#private-replies).
+
+## Threads
+
+`bot.thread()` returns the new thread's ID:
+
+```ts
+const thread = await bot.thread(channelId, {
+  name: "Ticket 12",
+  private: true,
+});
+await api.threads.addMember(thread, interaction.user.id);
+await bot.send(thread, "Someone will be right with you.");
+```
+
+If it isn't private, the name is enough. Pass a message instead of the channel to start the thread under it:
+
+```ts
+const discuss = messageCommand({
+  name: "Discuss",
+  async run({ bot, target }) {
+    const thread = await bot.thread(target, "Discussion");
+    return `Continue in <#${thread}>.`;
+  },
+});
+```
+
+In a forum, this creates a post. That needs a message to start with:
+
+```ts
+await bot.thread(forumId, {
+  name: "Dark mode",
+  message: "What do you all think?",
+});
+```
+
+## Outside of handlers
+
+Your app has the same `bot`, for a webhook or a script:
+
+```ts
+await app.bot.send(channelId, "Version 2 is out!");
+```
+
+It's there once the app is attached. Over HTTP, `app.bot(env)` creates it, and it needs [your bot's token](./discord-api.mdx#over-http).

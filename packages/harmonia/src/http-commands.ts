@@ -5,13 +5,13 @@ import type {
   APIMessage,
   APIUser,
 } from "discord-api-types/v10";
-import type { ApiContext } from "./api.js";
 import type {
   CommandSettings,
   CommandTranslation,
   Translation,
   Translations,
 } from "./command-settings.js";
+import type { BotContext } from "./http-bot.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { Handler, HandlerContext, HttpEnv } from "./http-handlers.js";
 import type { HttpOptionMap } from "./http-options.js";
@@ -56,7 +56,7 @@ interface CommandConfig<Context, Guards>
 /** What an autocomplete function receives. */
 export interface AutocompleteContext<
   Options extends HttpOptionMap = HttpOptionMap,
-> extends ApiContext {
+> extends BotContext {
   /** The `env` passed to `fetch`. */
   env: HttpEnv;
   /** Discord's interaction payload. */

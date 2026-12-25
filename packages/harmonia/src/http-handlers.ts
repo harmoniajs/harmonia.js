@@ -5,8 +5,8 @@ import type {
   APIModalInteractionResponseCallbackData,
   APIModalSubmitInteraction,
 } from "discord-api-types/v10";
-import type { ApiContext } from "./api.js";
 import type { OptionalArguments } from "./component-settings.js";
+import type { BotContext } from "./http-bot.js";
 import type { HttpModule } from "./http.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { HttpComponent } from "./http-components.js";
@@ -57,7 +57,7 @@ interface Create<Kind> {
 }
 
 /** What every handler and guard receives. */
-export interface HandlerContext extends TaskActions, ApiContext {
+export interface HandlerContext extends TaskActions, BotContext {
   /** The `env` passed to `fetch`. */
   env: HttpEnv;
   /** Discord's interaction payload. */

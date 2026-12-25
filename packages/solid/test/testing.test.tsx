@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import * as http from "harmonia.js/http";
 import { testBot as httpBot } from "harmonia.js/http/testing";
 import { command, type Messages, type RefusalContext } from "harmonia.js";
-import { testBot } from "harmonia.js/testing";
+import { testBot, type TestRequest } from "harmonia.js/testing";
 import { createSignal } from "solid-js";
 import { Button, Option, Row, Select, Text, view } from "../src/index.js";
 import { counter } from "./fixtures.js";
@@ -70,6 +70,38 @@ describe("a test bot", () => {
       ephemeral: true,
     });
   });
+
+  test.each(["Gateway", "HTTP"])(
+    "can do anything in Discord from a click over %s",
+    async (runtime) => {
+      const run = () =>
+        view(() => (
+          <Row>
+            <Button
+              onClick={async ({ api, bot, userId }) => {
+                await api.guilds.addRoleToMember("1", userId, "2");
+                await bot.dm(userId, "Welcome to the club!");
+              }}
+            >
+              Join
+            </Button>
+          </Row>
+        ));
+      const paths: string[] = [];
+      const onRequest = ({ method, path }: TestRequest) => {
+        if (method === "PUT") paths.push(path);
+      };
+      const bot =
+        runtime === "HTTP"
+          ? httpBot({ commands: [http.command({ ...about, run })], resident: true, onRequest })
+          : testBot({ modules: [{ commands: [command({ ...about, run })] }], onRequest });
+      const reply = await bot.command("count");
+      await reply.click("Join");
+      await bot.stop();
+      expect(paths).toEqual([expect.stringMatching(/^\/guilds\/1\/members\/\d+\/roles\/2$/)]);
+      expect(bot.messages).toMatchObject([{ content: "Welcome to the club!" }]);
+    },
+  );
 
   test("shows what the app changes in a durable view", async () => {
     const definition = counter();

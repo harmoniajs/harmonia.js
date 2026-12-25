@@ -5,6 +5,8 @@ import {
   type ModalMessageModalSubmitInteraction,
   type RepliableInteraction,
 } from "discord.js";
+import type { Api } from "../api.js";
+import type { BotContext } from "../bot.js";
 import { readFields } from "../field-descriptor.js";
 import {
   ownerOf,
@@ -24,8 +26,9 @@ import type { LoggerFactory } from "../logger.js";
 import type { ResponseValue, WrappedResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
 import { modalPayload } from "./component-payloads.js";
+import { editMessage } from "./create-bot.js";
+import { readMessage } from "./gateway-bot.js";
 import { submittedModal } from "./gateway-components.js";
-import { editMessage } from "./gateway-messages.js";
 import {
   privately,
   reply,
@@ -44,19 +47,19 @@ export function createGatewayViews(
   logger: LoggerFactory,
 ) {
   const runtimes = new Map<Integration, IntegrationRuntime>();
-  let client: Client | undefined;
+  let attached: { client: Client; api: Api } | undefined;
 
   function runtime(integration: Integration) {
     const existing = runtimes.get(integration);
     if (existing) return existing;
-    const attached = client;
     if (!attached) throw new Error("Attach Harmonia before using views");
+    const { client, api } = attached;
     const log = logger(integration.name);
     const created = integration.create({
       state,
       views: [...definitions.values()].filter((view) => view.integration === integration),
       resident: true,
-      edit: (target, message) => editMessage(attached, target, message),
+      edit: async (target, message) => editMessage(api, target, await readMessage(client, message)),
       report: (cause) => log.error({ error: toError(cause) }, "view failed"),
     });
     runtimes.set(integration, created);
@@ -64,14 +67,14 @@ export function createGatewayViews(
   }
 
   return {
-    attach(next: Client) {
-      client = next;
+    attach(client: Client, api: Api) {
+      attached = { client, api };
       for (const { integration } of definitions.values()) runtime(integration);
     },
     async detach() {
       const running = [...runtimes.values()];
       runtimes.clear();
-      client = undefined;
+      attached = undefined;
       const results = await Promise.allSettled(running.map((runtime) => runtime.detach()));
       const errors = results.flatMap((result) =>
         result.status === "rejected" ? [result.reason] : [],
@@ -157,7 +160,7 @@ export function gatewayClick(
     | Extract<RepliableInteraction, MessageComponentInteraction>
     | ModalMessageModalSubmitInteraction,
   refusal: (reason: ViewRefusal) => Promise<ResponseValue | WrappedResponse>,
-): ViewClick {
+): Omit<ViewClick, keyof BotContext> {
   let deferral: Promise<Error | void> | undefined;
   const timer = setTimeout(
     () => {
