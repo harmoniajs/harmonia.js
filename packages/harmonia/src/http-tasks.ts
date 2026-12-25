@@ -1,7 +1,8 @@
-import type { ComponentState } from "./component-settings.js";
+import type { APIComponentInMessageActionRow } from "discord-api-types/v10";
+import type { ComponentState, DirectOwnership } from "./component-settings.js";
 import type { Duration } from "./duration.js";
 import type { BotContext } from "./http-bot.js";
-import type { HttpEnv } from "./http-handlers.js";
+import type { Create, HttpEnv } from "./http-handlers.js";
 import type { Log } from "./logger.js";
 import type { StandardSchemaV1 } from "./schema.js";
 import type { TaskOptions } from "./task-settings.js";
@@ -33,6 +34,11 @@ export interface TaskContext<Schema extends StandardSchemaV1 | undefined>
   extends TaskActions, BotContext {
   /** The `env` passed to `wake()`, or to `attach()` if the handler is `resident`. */
   env: HttpEnv;
+  /**
+   * Creates a button or select menu for a message. There's no user here, so say who can use it with
+   * `ownerId` or `shared: true`.
+   */
+  make: Create<APIComponentInMessageActionRow, DirectOwnership>;
   /** The data saved by `schedule()`, or `undefined` if there's no schema. */
   state: ComponentState<Schema>;
   /** Logs under the module's name, with the task's name and ID. */

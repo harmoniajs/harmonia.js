@@ -80,6 +80,23 @@ await bot.thread(forumId, {
 });
 ```
 
+## Buttons
+
+In a handler, [`make()`](<../(components)/components.mdx>) works like it does for a reply. A task has no user, so call `make()` on the button and say who can click it, with `ownerId` or `shared: true`:
+
+```ts
+const askForReview = task({
+  id: "ask-for-review",
+  state: z.object({ channel: z.string(), user: z.string() }),
+  async run({ bot, state }) {
+    const button = await rate.make({ label: "Rate us", ownerId: state.user });
+    await bot.send(state.channel, ui.message("How was it?", ui.row(button)));
+  },
+});
+```
+
+Over HTTP, tasks get `make()` too: `make(rate, { label: "Rate us", ownerId: state.user })`.
+
 ## Views
 
 `bot.mount()` sends a [Solid view](../ui/solid.mdx) that everyone can use:
@@ -107,4 +124,4 @@ Your app has the same `bot`, for a webhook or a script:
 await app.bot.send(channelId, "Version 2 is out!");
 ```
 
-It's there once the app is attached. Over HTTP, `app.bot(env)` creates it, and it needs [your bot's token](./discord-api.mdx#over-http).
+It's there once the app is attached. Over HTTP, `app.bot(env)` creates it, and it needs [your bot's token](./discord-api.mdx#over-http). `app.make(env, button, options)` creates a button for it.

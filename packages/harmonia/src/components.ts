@@ -29,6 +29,7 @@ import {
   type ComponentOwnership,
   type ComponentState,
   type ComponentStateInput,
+  type DirectOwnership,
   type ModalContent,
   type OptionalArguments,
 } from "./component-settings.js";
@@ -79,11 +80,6 @@ export type ComponentKind =
 
 export type ComponentStateInputValue<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? SchemaInput<Schema> : undefined;
-
-/** Who can use a component: one user, or everyone who sees it. */
-export type DirectOwnership =
-  | { ownerId: string; shared?: never }
-  | { ownerId?: never; shared: true };
 
 /** Who can submit a modal, and in which language they see it. */
 export type DirectModalOptions = DirectOwnership & {

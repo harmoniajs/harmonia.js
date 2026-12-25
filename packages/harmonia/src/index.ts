@@ -26,7 +26,11 @@ export { task } from "./tasks.js";
 export type { Api } from "./api.js";
 export type { AnyMessage, ThreadOptions } from "./bot-actions.js";
 export type { Bot, BotContext } from "./bot.js";
-export type { ButtonMakeOptions, ComponentLifetime } from "./component-settings.js";
+export type {
+  ButtonMakeOptions,
+  ComponentLifetime,
+  DirectOwnership,
+} from "./component-settings.js";
 export type {
   AnyComponentDefinition,
   BoundMake,
@@ -34,7 +38,6 @@ export type {
   ButtonDefinition,
   ChannelSelectDefinition,
   DirectModalOptions,
-  DirectOwnership,
   MentionableSelectDefinition,
   ModalDefinition,
   RoleSelectDefinition,
