@@ -96,6 +96,21 @@ describe.each(runtimes)("bot.mount() over $runtime", ({ createBot }) => {
     await bot.stop();
   });
 
+  test("sends a view as a DM, if the user accepts those", async () => {
+    const poll = createPoll();
+    const sent: unknown[] = [];
+    const { bot } = createBot(poll, async (bot) => {
+      for (const id of ["1234", "5678"]) sent.push(await bot.dm(id, poll({ voters: [] })));
+    });
+    await bot.command("start", {}, { as: { username: "alex", id: "5678", dms: false } });
+    await bot.runTasks();
+    expect(sent).toEqual([expect.objectContaining({ id: expect.any(String) }), undefined]);
+    expect(bot.messages).toHaveLength(1);
+    await bot.messages[0]!.click("Vote", { as: { username: "sam", id: "1234" } });
+    expect(bot.messages[0]!.content).toBe("Votes: 1");
+    await bot.stop();
+  });
+
   test("sends a view from other code", async () => {
     const poll = createPoll();
     const { bot, outside } = createBot(poll, async () => {});

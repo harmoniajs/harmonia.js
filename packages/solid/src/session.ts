@@ -6,7 +6,7 @@ import type {
   ViewMount,
   ViewTarget,
 } from "harmonia.js/integrations";
-import { accepts, disabled, isDeleted, type ControlTarget } from "./discord.js";
+import { accepts, disabled, isDeleted, isRejected, type ControlTarget } from "./discord.js";
 import { day, milliseconds, Queue } from "./lifecycle.js";
 import { createPersistence, StaleView, type Persistence } from "./persistence.js";
 import type { SavedView } from "./record.js";
@@ -168,7 +168,13 @@ export class Session {
     this.mounted = context;
     // Save before sending, so the first click finds the view however soon it comes.
     await this.save(this.current, this.idleAt);
-    this.target = await context.send(this.current.payload);
+    try {
+      this.target = await context.send(this.current.payload);
+    } catch (error) {
+      // Nobody can click a message that doesn't exist, so don't keep its state.
+      if (isRejected(error)) await this.persistence?.clear().catch(this.report);
+      throw error;
+    }
     // The message is out, and its controls work even if these fail.
     await this.save(this.current, this.idleAt).catch(this.report);
     await this.schedule().catch(this.report);

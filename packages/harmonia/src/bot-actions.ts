@@ -42,6 +42,21 @@ export interface BotActions<Message, Changes = Message> {
    * ```
    */
   send(channelId: string, message: Message): Promise<MessageTarget>;
+  // TypeScript explains mistakes with the last overload, so messages come after views.
+  /**
+   * Sends a view, such as Solid's `view()`, as a direct message.
+   *
+   * @param userId - The user's ID.
+   * @param view - The view.
+   * @returns The view's handle, or `undefined` if the user doesn't accept messages from the bot.
+   *
+   * @example
+   * ```tsx
+   * const sent = await bot.dm(userId, survey({ answers: [] }));
+   * if (!sent) return "Open your DMs, and I'll send you the survey.";
+   * ```
+   */
+  dm<View extends ViewResponse>(userId: string, view: View): Promise<ViewHandle<View> | undefined>;
   /**
    * Sends a direct message.
    *

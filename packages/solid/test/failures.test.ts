@@ -23,6 +23,19 @@ test("a view that was sent keeps working if saving its message fails", async () 
   expect(bot.json()).toContain("**Counter:** 2 / 4");
 });
 
+test.each([
+  { answer: "Discord refused it", error: { code: 50007 }, saved: false },
+  { answer: "its answer got lost", error: { code: "ECONNRESET" }, saved: true },
+])("a message that failed stays saved if $answer: $saved", async ({ error, saved }) => {
+  const definition = counter();
+  await using bot = discord([definition]);
+  const failed = Object.assign(new Error("Not sent"), error);
+  const mounting = bot.mount(definition(initial), false, () => Promise.reject(failed));
+  await expect(mounting).rejects.toBe(failed);
+  const [, id] = bot.id().split(":");
+  expect((await bot.store.get(storeKey(id!))) !== null).toBe(saved);
+});
+
 test("a view works without its alarm", async () => {
   const definition = durable({ ...counter(), idle: "10m" });
   await using bot = discord([definition], { resident: false });
