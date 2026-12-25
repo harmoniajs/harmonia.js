@@ -3,6 +3,7 @@ import type {
   MessageComponentInteraction,
   ModalMessageModalSubmitInteraction,
 } from "discord.js";
+import type { Bot } from "./bot.js";
 
 export {
   button,
@@ -22,7 +23,9 @@ export { option } from "./options.js";
 export { pages, type PagesContext } from "./pages.js";
 export { ephemeral } from "./responses.js";
 export { task } from "./tasks.js";
-export type { Api, ApiContext } from "./api.js";
+export type { Api } from "./api.js";
+export type { AnyMessage, ThreadOptions } from "./bot-actions.js";
+export type { Bot, BotContext } from "./bot.js";
 export type { ButtonMakeOptions, ComponentLifetime } from "./component-settings.js";
 export type {
   AnyComponentDefinition,
@@ -150,6 +153,7 @@ declare module "./integrations.js" {
     gateway: {
       interaction: MessageComponentInteraction;
       submission: ModalMessageModalSubmitInteraction;
+      bot: Bot;
       files: InteractionReplyOptions["files"];
     };
   }

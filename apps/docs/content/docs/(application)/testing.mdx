@@ -102,7 +102,7 @@ If your handler throws, the reply is what a user would see, such as "Something w
 
 ## Read other messages
 
-`bot.messages` has what your bot sent with a task's `send()`, `channel.send()` or `user.send()`, oldest first. You can click those like a reply:
+`bot.messages` has what your bot sent besides its replies, such as with [`bot.send()`](<../(interactions)/messages.mdx>) or `channel.send()`, oldest first. You can click those like a reply:
 
 ```ts
 await bot.command("ticket", { subject: "Can't log in" });
@@ -113,6 +113,13 @@ await ticket.click("Close", { as: mod });
 ```
 
 A click comes from the channel or thread that the message is in. On a direct message, it comes from the person who got it.
+
+To test what happens if someone doesn't accept direct messages, give them `dms: false`:
+
+```ts
+const reply = await bot.command("receipt", {}, { as: { username: "sam", dms: false } });
+expect(reply.content).toContain("Turn on DMs");
+```
 
 ## Run tasks
 

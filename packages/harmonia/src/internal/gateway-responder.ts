@@ -136,7 +136,7 @@ function isOnPrivateMessage(interaction: RepliableInteraction) {
 }
 
 /** The parts of a reply that an edit accepts. */
-export function edited(data: InteractionReplyOptions) {
+function edited(data: InteractionReplyOptions) {
   const { allowedMentions, files, components, poll } = data;
   const flags = data.flags && bits(data.flags) & editable;
   // Discord rejects an edit that switches a message to Components V2 without clearing these:

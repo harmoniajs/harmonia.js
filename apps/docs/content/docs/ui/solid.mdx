@@ -118,7 +118,15 @@ Only the person who opened it. Anyone else sees "This interaction belongs to som
 view(() => <Counter />, { shared: true });
 ```
 
-Click handlers get `{ interaction, userId, values }`, so you can check who it was. `interaction` is a Discord.js interaction, or Discord's payload over HTTP. Don't reply through `interaction`. Harmonia answers it for you.
+Click handlers get the `userId`, so you can check who it was. They also get [`bot`](<../(interactions)/messages.mdx>) and [`api`](<../(interactions)/discord-api.mdx>):
+
+```tsx
+<Button onClick={({ api, userId }) => api.guilds.addRoleToMember(guildId, userId, playerRole)}>
+  Count me in
+</Button>
+```
+
+Select menus have what was picked in `values`. There's an `interaction` too: Discord.js's, or Discord's payload over HTTP. Don't reply through it, because Harmonia answers it for you.
 
 A command's guards only run when the view opens, not on each click.
 

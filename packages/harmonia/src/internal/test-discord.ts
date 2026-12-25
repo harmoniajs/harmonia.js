@@ -85,6 +85,8 @@ export const unanswered = "Answer it with `onRequest` in testBot()";
  */
 export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions["onRequest"]) {
   const messages = new Map<string, PostedMessage>();
+  /** The IDs of the messages that the bot deleted. */
+  const deleted = new Set<string>();
   /** The messages that aren't replies. */
   const sent: PostedMessage[] = [];
   const exchanges = new Map<string, Exchange & { answered: PromiseWithResolvers<void> }>();
@@ -97,8 +99,13 @@ export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions
     return exchange;
   }
 
-  function post(channel_id: string, body: MessageBody = {}, files?: readonly File[]) {
-    const data = server.message({ author: server.bot, channel_id, flags: body.flags });
+  function post(
+    channel_id: string,
+    body: MessageBody = {},
+    files?: readonly File[],
+    id = snowflake(),
+  ) {
+    const data = server.message({ id, author: server.bot, channel_id, flags: body.flags });
     const message: PostedMessage = { data, files: new Map() };
     messages.set(data.id, message);
     return edit(message, body, files);
@@ -131,10 +138,13 @@ export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions
     return message;
   }
 
-  function remove(message: PostedMessage | undefined, { sent }: Exchange) {
+  function remove(message: PostedMessage | undefined) {
     if (!message) return found(message);
-    messages.delete(message.data.id);
-    if (sent.includes(message)) sent.splice(sent.indexOf(message), 1);
+    const { id } = message.data;
+    messages.delete(id);
+    deleted.add(id);
+    for (const list of [sent, ...Array.from(exchanges.values(), ({ sent }) => sent)])
+      if (list.includes(message)) list.splice(list.indexOf(message), 1);
     return new Response(null, { status: 204 });
   }
 
@@ -173,9 +183,9 @@ export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions
     const response = await respond(request);
     if (response) return response;
     const { method, path, body } = request;
-    const data = (await onRequest?.({ method, path, body })) ?? create(request);
+    const data = (await onRequest?.({ method, path, body })) ?? undefined;
     if (data !== undefined) return Response.json(data);
-    return onRequest && new Response(null, { status: 204 });
+    return visit(request) ?? (onRequest && new Response(null, { status: 204 }));
   }
 
   /** Answers a request about replies, direct messages or edits. */
@@ -197,13 +207,20 @@ export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions
       const message = messages.get(messageId ?? "");
       if (method === "GET") return found(message);
       if (method === "PATCH") return found(message && edit(message, body, files));
-      if (method === "DELETE" && exchange) return remove(message, exchange);
+      if (method === "DELETE" && exchange) return remove(message);
     }
     if (path === "/users/@me/channels")
       return Response.json(server.directMessages(body.recipient_id));
-    if (resource === "channels" && token === "messages" && method === "PATCH") {
-      const message = messages.get(rest[0] ?? "");
-      return found(message && !isPrivate(message.data) ? edit(message, body, files) : undefined);
+    const [messageId = "", ...others] = rest;
+    if (resource === "channels" && token === "messages" && !others.length) {
+      const message = messages.get(messageId);
+      // Discord only lets the bot reach private replies through their interaction.
+      const reachable = message && !isPrivate(message.data) ? message : undefined;
+      if (method === "PATCH") return found(reachable && edit(reachable, body, files));
+      // The rest are messages from users, so a test has to say what happens.
+      if (!message && !deleted.has(messageId)) return undefined;
+      if (method === "GET") return found(reachable);
+      if (method === "DELETE") return remove(reachable);
     }
     return undefined;
 
@@ -215,19 +232,29 @@ export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions
     }
   }
 
-  /** Sends a message to a channel or starts a thread, and returns what's new. */
-  function create({ method, path, body, files }: DiscordRequest) {
-    const pattern = /^\/channels\/(\d+)(?:\/messages\/(\d+))?\/(messages|threads)$/;
+  /** Finds a channel, sends a message there or starts a thread. */
+  function visit({ method, path, body, files }: DiscordRequest) {
+    const pattern = /^\/channels\/(\d+)(?:\/messages\/(\d+))?(?:\/(messages|threads))?$/;
     const [, channelId, messageId, kind] = pattern.exec(path) ?? [];
-    if (method !== "POST" || !channelId) return undefined;
-    if (kind === "threads") {
-      // A thread has the same ID as the message that it's under.
-      const id = messageId ?? snowflake();
-      return server.channel({ type: ChannelType.PublicThread, ...body, id, parent_id: channelId });
+    if (!channelId) return undefined;
+    if (method === "GET" && !messageId && !kind) return Response.json(server.find(channelId));
+    if (method !== "POST" || !kind) return undefined;
+    if (kind === "messages") {
+      if (!server.accepts(channelId))
+        return refuse(403, {
+          code: RESTJSONErrorCodes.CannotSendMessagesToThisUser,
+          message: "Cannot send messages to this user",
+        });
+      const message = post(channelId, body, files);
+      sent.push(message);
+      return Response.json(message.data);
     }
-    const message = post(channelId, body, files);
-    sent.push(message);
-    return message.data;
+    // A thread has the same ID as the message that it's under, or as the first one in a forum.
+    const id = messageId ?? snowflake();
+    const { message, ...settings } = body;
+    if (message) sent.push(post(id, message, files, id));
+    const type = ChannelType.PublicThread;
+    return Response.json(server.channel({ type, ...settings, id, parent_id: channelId }));
   }
 
   return { sent, open, answer, request };
@@ -235,6 +262,8 @@ export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions
 
 function found(message: PostedMessage | undefined) {
   if (message) return Response.json(message.data);
-  const code = RESTJSONErrorCodes.UnknownMessage;
-  return Response.json({ code, message: "Unknown Message" }, { status: 404 });
+  return refuse(404, { code: RESTJSONErrorCodes.UnknownMessage, message: "Unknown Message" });
 }
+
+const refuse = (status: number, reason: { code: RESTJSONErrorCodes; message: string }) =>
+  Response.json(reason, { status });

@@ -31,7 +31,7 @@ const runtimes = [
       const closePoll = gateway.task({
         id: "close-poll",
         state,
-        run: async ({ edit, state }) => void edits.push(await edit(state, reply)),
+        run: async ({ bot, state }) => void edits.push(await bot.edit(state, reply)),
       });
       const act = (context: object) =>
         run(context, (message) => closePoll.schedule({ in: "1h", state: message }));
@@ -51,7 +51,7 @@ const runtimes = [
       const closePoll = http.task({
         id: "close-poll",
         state,
-        run: async ({ edit, state }) => void edits.push(await edit(state, reply)),
+        run: async ({ bot, state }) => void edits.push(await bot.edit(state, reply)),
       });
       const act = (context: http.HandlerContext) =>
         run(context, (message) => context.schedule(closePoll, { in: "1h", state: message }));
@@ -199,27 +199,4 @@ describe.each(runtimes)("over $runtime", ({ createBot, ephemeral }) => {
     expect(edits).toEqual([]);
     expect(logged).toMatchObject([{ handler: "close-poll", error: expect.any(Error) }]);
   });
-});
-
-test("over HTTP, an edit needs the bot's token", async () => {
-  const { logged, logger } = errorLog();
-  const closePoll = http.task({
-    id: "close-poll",
-    run: ({ edit }) => edit({ channelId: "1", messageId: "2" }, "Closed."),
-  });
-  const poll = http.command({
-    name: "poll",
-    description: "Start a poll",
-    run: async ({ schedule }) => schedule(closePoll, { in: "1h" }),
-  });
-  const bot = httpBot({ commands: [poll], tasks: [closePoll], token: undefined, logger });
-  await bot.command("poll");
-  await bot.runTasks();
-  expect(logged).toMatchObject([
-    {
-      error: {
-        message: "Set `token` in createHandler to send or edit messages without an interaction",
-      },
-    },
-  ]);
 });

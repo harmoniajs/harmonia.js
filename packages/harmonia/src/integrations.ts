@@ -3,6 +3,7 @@ import type {
   ComponentType,
   MessageFlags,
 } from "discord-api-types/v10";
+import type { Api } from "./api.js";
 import type { ModalContent } from "./component-settings.js";
 import type { FieldDescriptor, InferFields } from "./field-descriptor.js";
 import type { HttpFile } from "./http-replies.js";
@@ -10,6 +11,7 @@ import { hasProperty } from "./internal/values.js";
 import type { StateStore } from "./store.js";
 
 export type { InferFields } from "./field-descriptor.js";
+export type { Api } from "./api.js";
 export type { StandardSchemaV1 } from "./schema.js";
 export type { StateStore } from "./store.js";
 
@@ -31,6 +33,9 @@ export type ClickInteraction = OfRuntimes<"interaction">;
 
 /** A submitted modal: the Discord.js interaction, or Discord's payload over HTTP. */
 export type SubmitInteraction = OfRuntimes<"submission">;
+
+/** Sends and changes messages anywhere in Discord. */
+export type ViewBot = OfRuntimes<"bot">;
 
 /** Holds a view's handle type. It doesn't exist at runtime. */
 export declare const viewHandle: unique symbol;
@@ -191,6 +196,10 @@ export interface ViewModal extends ModalContent {
 
 /** A click on one of a view's controls, or the submission of a modal that a button opened. */
 export interface ViewClick extends ViewTarget {
+  /** Sends and changes messages anywhere in Discord. */
+  bot: ViewBot;
+  /** Discord's API, with a method for every request. */
+  api: Api;
   /** The Discord.js interaction, or Discord's payload over HTTP. */
   interaction: ClickInteraction | SubmitInteraction;
   /** The control's custom ID. A modal has the one of its button. */

@@ -107,7 +107,9 @@ export function outgoing(reply: HttpReply): OutgoingMessage {
 /** Discord rejects an edit that switches a message to Components V2 without clearing these. */
 export function edited(data: MessageData): MessageData {
   const switches = ((data.flags ?? 0) & MessageFlags.IsComponentsV2) !== 0;
-  return switches ? Object.assign({ content: null, embeds: [] }, data) : data;
+  if (!switches) return data;
+  const { content = null, embeds = [] } = data;
+  return Object.assign({}, data, { content, embeds });
 }
 
 interface Encoded {

@@ -129,7 +129,7 @@ test("a view ends once its message is deleted", async () => {
   const { views } = bot.app;
   const change = () =>
     views.with({}, active, activeId, (view) => view.setState((draft) => void draft.count++));
-  await expect(change()).rejects.toThrow("message edit failed (404)");
+  await expect(change()).rejects.toThrow("/messages/message failed (404)");
   expect(await change()).toBe(false);
 
   await Bun.sleep(60);

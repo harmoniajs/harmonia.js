@@ -7,8 +7,10 @@ import {
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
+import type { Api } from "../api.js";
 import { readFields } from "../field-descriptor.js";
 import type { HttpConfig } from "../http.js";
+import type { BotContext } from "../http-bot.js";
 import { submittedModal } from "../http-components.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { EphemeralReply, HttpReply } from "../http-replies.js";
@@ -26,10 +28,11 @@ import {
 } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
-import { storeFor } from "./http-config.js";
 import { modalPayload } from "./component-payloads.js";
+import { editMessage } from "./create-bot.js";
 import { edited, outgoing } from "./discord-request.js";
-import { editMessage } from "./http-messages.js";
+import { createContext } from "./http-bot.js";
+import { storeFor } from "./http-config.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { toError } from "./values.js";
 
@@ -40,6 +43,7 @@ type Interaction =
 
 interface Scope {
   env: HttpEnv;
+  api: Api;
   state(): StateStore;
   /** Goes with every error in the log. */
   about: object;
@@ -58,7 +62,7 @@ export function createHttpViews(
   const integrations = new Set(views.map((view) => view.integration));
   const shared = new Map<Integration, IntegrationRuntime>();
 
-  function open({ env, state, about }: Scope) {
+  function open({ env, api, state, about }: Scope) {
     const runtimes = resident ? shared : new Map<Integration, IntegrationRuntime>();
     // A resident view outlives the request that loaded it.
     const source = resident ? undefined : about;
@@ -70,7 +74,7 @@ export function createHttpViews(
         state: state(),
         views: views.filter((view) => view.integration === integration),
         resident,
-        edit: (target, message) => editMessage(config, env, target, message),
+        edit: (target, message) => editMessage(api, target, outgoing(message)),
         schedule: schedule && (async (id, deadline) => schedule(id, deadline, env)),
         report: (cause) =>
           logger(integration.name).error({ error: toError(cause), ...source }, "view failed"),
@@ -91,8 +95,10 @@ export function createHttpViews(
     };
   }
 
-  const background = (env: HttpEnv, id: string) =>
-    open({ env, state: storeFor(config, env), about: { view: id } });
+  function background(env: HttpEnv, id: string) {
+    const { api } = createContext(config, env);
+    return open({ env, api, state: storeFor(config, env), about: { view: id } });
+  }
 
   return {
     open,
@@ -164,7 +170,7 @@ export function httpClick(
   userId: string,
   responder: Responder,
   refusal: (reason: ViewRefusal) => Promise<HttpReply | EphemeralReply>,
-): ViewClick {
+): Omit<ViewClick, keyof BotContext> {
   const { data } = interaction;
   const { custom_id: customId } = data;
   return {

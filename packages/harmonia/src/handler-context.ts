@@ -1,4 +1,4 @@
-import type { ApiContext } from "./api.js";
+import type { BotContext } from "./bot.js";
 import type { BoundMake, BoundOpen } from "./components.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
@@ -7,7 +7,7 @@ import type { ResponseValue, WrappedResponse } from "./responses.js";
 import type { SentMessage } from "./sent-message.js";
 
 /** What every handler and guard receives. */
-export interface HandlerContext<Interaction> extends ApiContext {
+export interface HandlerContext<Interaction> extends BotContext {
   /** The Discord.js interaction. */
   interaction: Interaction;
   /** The module that has the command or component. */

@@ -1,6 +1,6 @@
 import type { Client, Interaction } from "discord.js";
 
-import type { ApiContext } from "./api.js";
+import type { BotContext } from "./bot.js";
 import type { AnyCommandDefinition } from "./commands.js";
 import type { AnyComponentDefinition } from "./components.js";
 import type { AnyGuard } from "./guards.js";
@@ -10,7 +10,7 @@ import type { ComponentResponse } from "./responses.js";
 import type { AnyTaskDefinition } from "./tasks.js";
 
 /** What a module's `setup` receives. */
-export interface ModuleSetupContext extends ApiContext {
+export interface ModuleSetupContext extends BotContext {
   /** The Discord.js client passed to `app.attach()`. */
   client: Client;
   /** Logs under the module's name. */
@@ -21,7 +21,7 @@ export interface ModuleSetupContext extends ApiContext {
 export type ModuleCleanup = () => void | Promise<void>;
 
 /** What a module's or app's `onError` receives. */
-export interface InteractionErrorContext extends ApiContext {
+export interface InteractionErrorContext extends BotContext {
   /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
   error: Error;
   /** The Discord.js interaction. */

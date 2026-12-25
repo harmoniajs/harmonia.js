@@ -14,6 +14,7 @@ These are always there:
 | Name          | What it is                                                                                                 |
 | ------------- | ---------------------------------------------------------------------------------------------------------- |
 | `interaction` | The Discord.js interaction.                                                                                |
+| `bot`         | [Sends messages](./messages.mdx) anywhere, such as in another channel or a DM.                             |
 | `api`         | Does [anything else in Discord](./discord-api.mdx), such as giving a role.                                 |
 | `log`         | Writes to your [logs](<../(application)/application.mdx#logging>).                                         |
 | `module`      | The [module](<../(application)/modules.mdx>) it's in.                                                      |
@@ -24,14 +25,14 @@ These are always there:
 
 The rest depends on the handler:
 
-| Handler                      | Also gets                                                                                       |
-| ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| Slash command                | [`options`](<../(commands)/options.mdx>)                                                        |
-| User or message command      | `target`, the user or message that was picked                                                   |
-| Button, select menu or modal | `state`, its [saved data](<../(components)/component-state.mdx>)                                |
-| Select menu                  | `values`, what was picked                                                                       |
-| Modal                        | `fields`, what was typed                                                                        |
-| Autocomplete                 | `value`, what's typed so far, and `options`. From the table above, only `interaction` and `api` |
+| Handler                      | Also gets                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Slash command                | [`options`](<../(commands)/options.mdx>)                                                               |
+| User or message command      | `target`, the user or message that was picked                                                          |
+| Button, select menu or modal | `state`, its [saved data](<../(components)/component-state.mdx>)                                       |
+| Select menu                  | `values`, what was picked                                                                              |
+| Modal                        | `fields`, what was typed                                                                               |
+| Autocomplete                 | `value`, what's typed so far, and `options`. From the table above, only `interaction`, `bot` and `api` |
 
 Every handler except autocomplete also gets `guards`, the values from its own [guards](./guards.mdx).
 
@@ -39,6 +40,6 @@ Every handler except autocomplete also gets `guards`, the values from its own [g
 
 A command's or component's `onError` gets the same object as its `run`, plus `error`. `guards` isn't there, because a guard might be what failed.
 
-The `onError` of a module or app only gets `error`, `interaction`, `api`, `log` and `module`, and `env` over HTTP.
+The `onError` of a module or app only gets `error`, `interaction`, `bot`, `api`, `log` and `module`, and `env` over HTTP.
 
 `error` is always an `Error`. If something else was thrown, it's in `error.cause`.

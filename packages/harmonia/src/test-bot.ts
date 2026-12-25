@@ -50,6 +50,12 @@ export interface TestUser extends Partial<Omit<APIUser, "locale">> {
   readonly permissions?: readonly PermissionName[];
   /** Their roles in the server. */
   readonly roles?: readonly TestRole[];
+  /**
+   * Whether they accept direct messages from the bot.
+   *
+   * @defaultValue true
+   */
+  readonly dms?: boolean;
 }
 
 /** A request that the bot sent to Discord. */
@@ -66,7 +72,7 @@ export interface TestRequest {
 export interface TestBotOptions {
   /**
    * Answers the bot's requests that aren't replies, such as a ban. Return what Discord would, if the
-   * bot uses it. Without this, those requests fail, except for sending messages and starting threads.
+   * bot uses it. Without this, those requests fail, except for messages and threads.
    *
    * @example
    * ```ts

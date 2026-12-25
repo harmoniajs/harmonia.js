@@ -12,7 +12,7 @@ import { z } from "zod";
 const remind = task({
   id: "remind",
   state: z.object({ user: z.string(), text: z.string() }),
-  run: ({ client, state }) => client.users.send(state.user, state.text),
+  run: ({ bot, state }) => bot.dm(state.user, state.text),
 });
 
 const reminder = command({
@@ -29,7 +29,7 @@ const reminder = command({
 export default defineModule({ commands: [reminder], tasks: [remind] });
 ```
 
-`run` gets the Discord.js `client`, [`send()`](#send-a-message), [`edit()`](#edit-a-message), a [`log`](./application.mdx#logging) and the `state`, which works like a [button's](<../(components)/component-state.mdx>).
+`run` gets [`bot`](<../(interactions)/messages.mdx>), [`api`](<../(interactions)/discord-api.mdx>), the Discord.js `client`, a [`log`](./application.mdx#logging) and the `state`, which works like a [button's](<../(components)/component-state.mdx>).
 
 There's no `interaction`, because Discord only accepts replies to one for 15 minutes. Save the IDs you need instead, such as the user's or the channel's.
 
@@ -63,29 +63,15 @@ const reminder = await remind.schedule({ in: "1h", state });
 await make(undo, { label: "Cancel", state: { reminder } });
 ```
 
-## Send a message
+## Edit a message later
 
-`send()` takes a channel's ID and what to send there:
-
-```ts
-const announce = task({
-  id: "announce",
-  state: z.object({ channel: z.string(), title: z.string() }),
-  run: ({ send, state }) => send(state.channel, `${state.title} starts now!`),
-});
-```
-
-The message can be text or anything else that Discord.js can send, such as `{ content, embeds, files }`. Like a [reply](<../(interactions)/responses.mdx>), it doesn't ping anyone unless you set `allowedMentions`.
-
-## Edit a message
-
-`send()` returns the message's IDs, in a task as well as in a [handler](<../(interactions)/responses.mdx#reply-yourself>). Save them as a task's state, and it can edit the message later:
+[`bot.edit()`](<../(interactions)/messages.mdx#edit-or-delete-a-message>) only needs a message's IDs. `send()` returns those, so save them as the task's state:
 
 ```ts
 const closeVote = task({
   id: "close-vote",
   state: z.object({ channelId: z.string(), messageId: z.string() }),
-  run: ({ edit, state }) => edit(state, "Voting is closed."),
+  run: ({ bot, state }) => bot.edit(state, "Voting is closed."),
 });
 
 const vote = command({
@@ -99,8 +85,6 @@ const vote = command({
 });
 ```
 
-An edit only changes what you pass, so add `components: []` to remove buttons. If someone deleted the message, `edit()` returns `false`. Discord doesn't let tasks edit private replies.
-
 ## Repeat it
 
 A task can schedule itself again:
@@ -109,9 +93,9 @@ A task can schedule itself again:
 const dailyQuestion = task({
   id: "daily-question",
   state: z.object({ channel: z.string() }),
-  async run({ send, state }) {
+  async run({ bot, state }) {
     await dailyQuestion.schedule({ in: "1d", state });
-    await send(state.channel, pickQuestion());
+    await bot.send(state.channel, pickQuestion());
   },
 });
 ```
@@ -149,7 +133,7 @@ import { command, task } from "harmonia.js/http";
 const remind = task({
   id: "remind",
   state: z.object({ channel: z.string() }),
-  run: ({ send, state }) => send(state.channel, "Time to stretch!"),
+  run: ({ bot, state }) => bot.send(state.channel, "Time to stretch!"),
 });
 
 const stretch = command({
@@ -163,7 +147,7 @@ const stretch = command({
 });
 ```
 
-To send or edit messages, set your bot's `token` in `createHandler()`.
+`bot` and `api` need [your bot's token](<../(interactions)/discord-api.mdx#over-http>).
 
 On Workers, tasks need [an alarm](../stores/durable-objects.mdx#alarms) that wakes the bot up. On a server that keeps running, set `resident: true` and call `attach()` when it starts:
 

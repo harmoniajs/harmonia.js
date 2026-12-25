@@ -11,7 +11,7 @@ import {
   type ModalSubmitInteraction,
   type RepliableInteraction,
 } from "discord.js";
-import type { Api } from "../api.js";
+import type { BotContext } from "../bot.js";
 import type {
   AnyCommandDefinition,
   AutocompleteChoice,
@@ -74,8 +74,7 @@ export interface RegisteredComponent {
   readonly module: HarmoniaModule;
 }
 
-export interface GatewayApp {
-  readonly api: Api;
+export interface GatewayApp extends Readonly<BotContext> {
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly views: GatewayViews;
@@ -134,7 +133,8 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
     const runtime = app.views.runtimeFor(interaction.customId);
     if (runtime) {
       const click = gatewayClick(interaction, (reason) => refusal(app, interaction, reason));
-      return runtime.dispatch(click);
+      const { api, bot } = app;
+      return runtime.dispatch({ ...click, api, bot });
     }
   }
   if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
@@ -210,6 +210,7 @@ async function componentRoute(
 }
 
 async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
+  const { api, bot } = app;
   const found = app.commands.get("slash", interaction.commandName);
   if (!found) return;
   const route = findRoute(found.definition, interaction.options.data);
@@ -220,7 +221,8 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 
   try {
     const choices = await suggester({
-      api: app.api,
+      api,
+      bot,
       interaction,
       options: readPartialOptions(options, route.options),
       value: String(focused.value),
@@ -236,7 +238,7 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 
 /** Runs a handler and sends its reply, or the reply of the first `onError` that has one. */
 async function answer(app: GatewayApp, interaction: RepliableInteraction, route: Route) {
-  const { api } = app;
+  const { api, bot } = app;
   const { name, module, handler } = route;
   const log = createLog(app.logger(module?.name ?? name), {
     handler: name,
@@ -252,7 +254,15 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   try {
     cooldown = limit();
     // `module` is only missing for a component that couldn't be loaded, and then `read()` throws.
-    context = { ...actions(), ...(await route.read()), interaction, api, module: module!, log };
+    context = {
+      ...actions(),
+      ...(await route.read()),
+      interaction,
+      api,
+      bot,
+      module: module!,
+      log,
+    };
     response = await ready(await run(context));
   } catch (cause) {
     const error = toError(cause);
@@ -262,7 +272,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     });
     // Without a context, the handler's own `onError` would miss what its type promises.
     if (context && (await handles(handler.onError, { ...context, error }))) return;
-    const shared = { error, interaction, api, module, log };
+    const shared = { error, interaction, api, bot, module, log };
     if (await handles(module?.onError, shared)) return;
     if (await handles(app.onError, shared)) return;
     return apologize();
@@ -303,7 +313,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
       form: messages?.jump,
       createContext(shared) {
         const { make } = actions(shared ? { shared } : { ownerId: userId });
-        return { interaction, api, log, make };
+        return { interaction, api, bot, log, make };
       },
       defer: () => defer(interaction, { update: true }),
       watch(page) {
