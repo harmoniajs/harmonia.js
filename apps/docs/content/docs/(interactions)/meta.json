@@ -1,5 +1,5 @@
 {
   "title": "Handling interactions",
   "defaultOpen": false,
-  "pages": ["handlers", "guards", "cooldowns", "responses"]
+  "pages": ["handlers", "guards", "cooldowns", "responses", "discord-api"]
 }

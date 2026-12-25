@@ -127,10 +127,7 @@ const removeRole = task({
   id: "remove-role",
   state: z.object({ guild: z.string(), user: z.string(), role: z.string() }),
   retry: ["10s", "1m", "10m"],
-  async run({ client, state }) {
-    const guild = await client.guilds.fetch(state.guild);
-    await guild.members.removeRole({ user: state.user, role: state.role });
-  },
+  run: ({ api, state }) => api.guilds.removeRoleFromMember(state.guild, state.user, state.role),
 });
 ```
 

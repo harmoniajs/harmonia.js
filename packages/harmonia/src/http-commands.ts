@@ -5,6 +5,7 @@ import type {
   APIMessage,
   APIUser,
 } from "discord-api-types/v10";
+import type { ApiContext } from "./api.js";
 import type {
   CommandSettings,
   CommandTranslation,
@@ -53,7 +54,9 @@ interface CommandConfig<Context, Guards>
 }
 
 /** What an autocomplete function receives. */
-export interface AutocompleteContext<Options extends HttpOptionMap = HttpOptionMap> {
+export interface AutocompleteContext<
+  Options extends HttpOptionMap = HttpOptionMap,
+> extends ApiContext {
   /** The `env` passed to `fetch`. */
   env: HttpEnv;
   /** Discord's interaction payload. */

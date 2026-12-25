@@ -55,6 +55,8 @@ function fences(markdown: string) {
 function surroundings(code: string): [string, string] {
   // A lone property, such as `run`.
   if (/^(async )?(run|options)\b/.test(code)) return ["command({ ...example,", "});"];
+  // Everything has one of these.
+  if (/^(async )?onError\b/.test(code)) return ["defineModule({", "});"];
   // The body of a `run`.
   if (/^return\b/m.test(code)) return ["command({ ...example, run: async () => {", "} });"];
   return ["", ""];

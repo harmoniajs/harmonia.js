@@ -52,8 +52,34 @@ export interface TestUser extends Partial<Omit<APIUser, "locale">> {
   readonly roles?: readonly TestRole[];
 }
 
+/** A request that the bot sent to Discord. */
+export interface TestRequest {
+  /** The method, such as `PUT`. */
+  readonly method: string;
+  /** The path without `/api/v10`, such as `/guilds/1/bans/2`, and the query if there is one. */
+  readonly path: string;
+  /** What the bot sent, if it did. */
+  readonly body: any;
+}
+
 /** Options that {@link TestBot} has with either runtime. */
 export interface TestBotOptions {
+  /**
+   * Answers the bot's requests that aren't replies, such as a ban. Return what Discord would, if the
+   * bot uses it. Without this, those requests fail, except for sending messages and starting threads.
+   *
+   * @example
+   * ```ts
+   * const bans: string[] = [];
+   * const bot = testBot({
+   *   modules: [moderation],
+   *   onRequest({ method, path }) {
+   *     if (method === "PUT") bans.push(path);
+   *   },
+   * });
+   * ```
+   */
+  readonly onRequest?: (request: TestRequest) => unknown;
   /**
    * The language of the server, and of everyone without a `locale` of their own.
    *

@@ -22,6 +22,7 @@ export { option } from "./options.js";
 export { pages, type PagesContext } from "./pages.js";
 export { ephemeral } from "./responses.js";
 export { task } from "./tasks.js";
+export type { Api, ApiContext } from "./api.js";
 export type { ButtonMakeOptions, ComponentLifetime } from "./component-settings.js";
 export type {
   AnyComponentDefinition,
@@ -111,6 +112,7 @@ export type {
   PagesOptions,
   PagesResponse,
 } from "./page-settings.js";
+export type { Rest, RestFile, RestOptions } from "./rest.js";
 export type {
   CommandResponse,
   ComponentResponse,

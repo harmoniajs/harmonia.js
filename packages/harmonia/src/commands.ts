@@ -5,6 +5,7 @@ import type {
   UserContextMenuCommandInteraction,
 } from "discord.js";
 
+import type { ApiContext } from "./api.js";
 import type {
   CommandSettings,
   CommandTranslation,
@@ -36,14 +37,14 @@ export type SlashCommandContext<
   };
 
 /** What an autocomplete function receives. */
-export type AutocompleteContext<Options extends OptionMap> = {
+export interface AutocompleteContext<Options extends OptionMap> extends ApiContext {
   /** The Discord.js interaction. */
   interaction: AutocompleteInteraction;
   /** The options filled in so far. Users, roles, channels and attachments are IDs. */
   options: AutocompleteOptionValues<Options>;
   /** What the user has typed, as text even for numbers. */
   value: string;
-};
+}
 
 /** A suggestion shown while the user types. */
 export interface AutocompleteChoice<Value extends string | number = string | number> {

@@ -26,12 +26,13 @@ export function createHttpIdle(config: HttpConfig) {
       const response = await request(send, url, {}, { action: "message lookup" });
       const { components, flags = 0 } = (await response.json()) as APIMessage;
       if (!isShown(page, components)) return;
-      const body = encode({
+      const body = {
         components: [...page.components],
         flags: flags & MessageFlags.IsComponentsV2,
         allowed_mentions: { parse: [] },
-      });
-      await request(send, url, { method: "PATCH", ...body }, { action: "message edit" });
+      };
+      const init = { method: "PATCH", ...encode({ body }) };
+      await request(send, url, init, { action: "message edit" });
     } catch (error) {
       if (!isDeleted(error)) throw error;
     }

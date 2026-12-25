@@ -26,8 +26,8 @@ export async function sendMessage(
   const [content, ...rest] = splitContent(data.content);
   const post = (data: MessageData, files?: readonly Upload[]) => {
     // If Discord sent it but the answer got lost, trying again doesn't send it twice.
-    const once = { ...data, nonce: crypto.randomUUID().slice(-25), enforce_nonce: true };
-    const init = { method: "POST", ...encode(once, files) };
+    const body = { ...data, nonce: crypto.randomUUID().slice(-25), enforce_nonce: true };
+    const init = { method: "POST", ...encode({ body, files }) };
     return requestAsBot(config, env, `/channels/${channelId}/messages`, init, "message");
   };
 
@@ -46,7 +46,7 @@ export async function editMessage(
 ) {
   const { data, files } = outgoing(message);
   const path = `/channels/${channelId}/messages/${messageId}`;
-  const init = { method: "PATCH", ...encode(edited(data), files) };
+  const init = { method: "PATCH", ...encode({ body: edited(data), files }) };
   await requestAsBot(config, env, path, init, "message edit");
 }
 

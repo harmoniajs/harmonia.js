@@ -1,0 +1,95 @@
+---
+title: Discord's API
+description: Give roles, ban people, pin messages and do anything else that a bot can.
+---
+
+Every handler and [task](<../(application)/tasks.mdx>) gets `api`, which can do everything that Discord lets a bot do:
+
+```ts
+const pin = messageCommand({
+  name: "Pin",
+  permissions: ["PinMessages"],
+  async run({ api, target }) {
+    await api.channels.pinMessage(target.channelId, target.id);
+    return "Pinned.";
+  },
+});
+```
+
+Your editor lists the rest, sorted by what it's about:
+
+```ts
+await api.guilds.banUser(guildId, userId, { delete_message_seconds: 3600 });
+await api.guilds.editMember(guildId, userId, { nick: "Sam" });
+await api.channels.addMessageReaction(channelId, messageId, "🎉");
+const { username } = await api.users.get(userId);
+```
+
+Everything goes by ID, and you get [Discord's own data](https://discord.com/developers/docs/reference) back, with names in `snake_case`. If you use Discord.js, its objects work like they always do. `api` helps where you don't have them, like in a task.
+
+The last argument can have a `reason` for the server's audit log:
+
+```ts
+await api.guilds.addRoleToMember(guildId, userId, vipRole, {
+  reason: "Bought VIP",
+});
+```
+
+## If Discord says no
+
+The method throws an error with Discord's `code` in it. `RESTJSONErrorCodes` from `harmonia.js/enums` has [names for those](https://discord.com/developers/docs/topics/opcodes-and-status-codes#json):
+
+```ts
+onError({ error }) {
+  const code = "code" in error && error.code;
+  if (code === RESTJSONErrorCodes.MissingPermissions)
+    return "I'm not allowed to pin messages here.";
+},
+```
+
+Requests wait out rate limits by themselves. Over HTTP, one of more than five seconds is an error.
+
+## Outside of handlers
+
+Your app has the same `api`, for a webhook or a script:
+
+```ts
+await app.api.guilds.addRoleToMember(guildId, userId, vipRole);
+```
+
+It's there once the app is attached. Over HTTP, `app.api(env)` creates it.
+
+For something that you do in many places, write a function that takes `api`:
+
+```ts
+import type { Api } from "harmonia.js";
+
+export function timeout(api: Api, guildId: string, userId: string) {
+  const end = new Date(Date.now() + 10 * 60_000).toISOString();
+  return api.guilds.editMember(guildId, userId, {
+    communication_disabled_until: end,
+  });
+}
+```
+
+## Something that's missing
+
+Discord sometimes has a feature before `api` does. `api.rest` sends any request:
+
+```ts
+await api.rest.put(`/channels/${channelId}/voice-status`, {
+  body: { status: "Movie night" },
+});
+```
+
+## Over HTTP
+
+`api` needs your bot's token:
+
+```ts
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  token: (env) => env.DISCORD_TOKEN,
+  modules: [shop],
+});
+```

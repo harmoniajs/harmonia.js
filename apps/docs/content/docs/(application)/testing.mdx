@@ -159,7 +159,7 @@ import { testBot } from "harmonia.js/http/testing";
 const bot = testBot({ modules: [feedback], env: { DB: fakeDatabase } });
 ```
 
-Everything else is the same, except that there's no `onRequest` or `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+Everything else is the same, except that there's no `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 
 ## Stop the bot
 

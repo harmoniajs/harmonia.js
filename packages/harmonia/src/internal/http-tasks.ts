@@ -2,8 +2,10 @@ import type { HttpConfig } from "../http.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { TaskActions, TaskContext } from "../http-tasks.js";
 import type { LoggerFactory } from "../logger.js";
+import { createApi } from "./create-api.js";
 import { publicKeyFor, storeFor } from "./http-config.js";
 import { editMessage, sendMessage } from "./http-messages.js";
+import { createRest } from "./http-rest.js";
 import { wasThere } from "./rejection.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, taskKey, type RegisteredTask } from "./saved-tasks.js";
@@ -55,7 +57,8 @@ export function createHttpTasks(
       send: (channelId, message) => sendMessage(config, env, channelId, message),
       edit: (message, reply) => wasThere(editMessage(config, env, message, reply)),
     };
-    const context = { env, ...messages, ...actions(env, store) };
+    const api = createApi(createRest(config, env));
+    const context = { env, api, ...messages, ...actions(env, store) };
     return runTask(id, { tasks, store: atomic(store()), logger, context }, due);
   }
 
