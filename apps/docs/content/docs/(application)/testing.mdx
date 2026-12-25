@@ -102,7 +102,7 @@ If your handler throws, the reply is what a user would see, such as "Something w
 
 ## Read other messages
 
-`bot.messages` has what your bot sent with `channel.send()` or `user.send()`, oldest first. You can click those like a reply:
+`bot.messages` has what your bot sent with a task's `send()`, `channel.send()` or `user.send()`, oldest first. You can click those like a reply:
 
 ```ts
 await bot.command("ticket", { subject: "Can't log in" });
@@ -159,7 +159,7 @@ import { testBot } from "harmonia.js/http/testing";
 const bot = testBot({ modules: [feedback], env: { DB: fakeDatabase } });
 ```
 
-Everything else is the same, except that there's no `messages`, `onRequest` or `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+Everything else is the same, except that there's no `onRequest` or `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 
 ## Stop the bot
 

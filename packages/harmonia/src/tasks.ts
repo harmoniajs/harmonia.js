@@ -1,10 +1,10 @@
-import type { Client } from "discord.js";
+import type { Client, MessageCreateOptions } from "discord.js";
 import type { ComponentState } from "./component-settings.js";
 import type { Duration } from "./duration.js";
 import type { Log } from "./logger.js";
 import type { ResponseValue } from "./responses.js";
 import type { StandardSchemaV1 } from "./schema.js";
-import type { MessageTarget } from "./sent-message.js";
+import type { MessageTarget, SentMessage } from "./sent-message.js";
 import type { TaskOptions } from "./task-settings.js";
 
 /** What a task's `run` receives. */
@@ -16,8 +16,17 @@ export interface TaskContext<Schema extends StandardSchemaV1 | undefined> {
   /** Logs under the module's name, with the task's name and ID. */
   log: Log;
   /**
-   * Edits a message that the bot sent, such as one from a handler's `send()`. Discord doesn't allow
-   * this for private replies.
+   * Sends a message to a channel or thread. It works from every shard, unlike a channel from
+   * `client`. Nobody gets pinged unless you set `allowedMentions`.
+   *
+   * @param channelId - The channel's ID.
+   * @param message - What to send. Text over 2,000 characters continues in more messages.
+   * @returns Where the message is, so that `edit()` can change it later.
+   */
+  send: (channelId: string, message: string | MessageCreateOptions) => Promise<SentMessage>;
+  /**
+   * Edits a message that the bot sent, such as one from `send()`. Discord doesn't allow this for
+   * private replies.
    *
    * @param message - The channel's and the message's ID.
    * @param reply - What to change. The rest stays as it is.

@@ -216,6 +216,10 @@ test("over HTTP, an edit needs the bot's token", async () => {
   await bot.command("poll");
   await bot.runTasks();
   expect(logged).toMatchObject([
-    { error: { message: "Set `token` in createHandler to edit messages without an interaction" } },
+    {
+      error: {
+        message: "Set `token` in createHandler to send or edit messages without an interaction",
+      },
+    },
   ]);
 });
