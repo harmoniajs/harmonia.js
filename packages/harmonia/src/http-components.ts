@@ -39,6 +39,7 @@ import {
   stringSelectPayload,
 } from "./internal/component-payloads.js";
 import { parseSelectValues } from "./internal/component-state.js";
+import type { ModalTexts } from "./locale-texts.js";
 import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
 type Schema = StandardSchemaV1 | undefined;
@@ -103,7 +104,7 @@ export interface HttpComponent<Options extends object = never, Data = unknown>
   /** The kind of component. */
   readonly type: ComponentType | "modal" | "pages";
   /** @internal */
-  build(customId: string, options: Options): Data;
+  build(customId: string, options: Options, texts?: ModalTexts): Data;
   /** @internal */
   read(interaction: Submission, shared: boolean): object | Promise<object>;
 }
@@ -118,7 +119,7 @@ function define<
 >(
   config: ComponentConfig<State, Interaction, Extra, Guards>,
   type: HttpComponent["type"],
-  build: (customId: string, options: Options) => Data,
+  build: HttpComponent<Options, Data>["build"],
   read: (interaction: Submission) => Extra | Promise<Extra>,
 ): HttpComponent<Options, Data> {
   validateResponsePolicy(config);
@@ -340,7 +341,7 @@ export function modal<
   return define(
     config,
     "modal",
-    (customId) => modalPayload(customId, config),
+    (customId, _options, texts) => modalPayload(customId, config, texts),
     (interaction) => ({ fields: readFields(config.fields, submittedModal(interaction)) }),
   );
 }

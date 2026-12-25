@@ -168,7 +168,7 @@ function describe({ name, description, translations }: Described) {
 }
 
 /** Picks one part of every translation, leaving out the languages that don't have it. */
-function translate<Text, Part>(
+export function translate<Text, Part>(
   translations: Translations<Text> | undefined,
   read: (text: Text) => Part | undefined,
 ): Translations<Part> | undefined {

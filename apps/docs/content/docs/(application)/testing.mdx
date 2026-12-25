@@ -21,7 +21,7 @@ test("waves at people", async () => {
 });
 ```
 
-It works in any test runner. Components are saved in memory unless you pass a `state`, and you can pass the app's `guards`, `messages` and `onError` too.
+It works in any test runner. Components are saved in memory unless you pass a `state`, and you can pass the app's `guards`, `messages`, `i18n` and `onError` too.
 
 ## Use commands
 
@@ -75,6 +75,8 @@ await bot.command("close", {}, { channel: { name: "ticket", type: ChannelType.Pr
 Without `as`, commands come from a user called `user` who has no permissions, and clicks come from whoever used the command. Give a user `roles` if your handler checks those.
 
 Commands are used in a text channel called `general`, unless you set `dm` or a `channel`.
+
+Everyone uses Discord in English, unless you [set a `locale`](./translations.mdx#test-a-language).
 
 ## Read the reply
 

@@ -9,9 +9,10 @@ import {
 import { Harmonia, type HarmoniaConfig } from "./index.js";
 import { createTestDiscord, readRequest, type DiscordRequest } from "./internal/test-discord.js";
 import { createTestServer, isThread, type TestServer } from "./internal/test-server.js";
+import { onlyFor } from "./internal/translations.js";
 import type { StateStore } from "./store.js";
 import { createMemoryStore } from "./stores/memory.js";
-import { createTestBot, type TestBot, type TestReply } from "./test-bot.js";
+import { createTestBot, type TestBot, type TestBotOptions, type TestReply } from "./test-bot.js";
 
 export type {
   TestAttachment,
@@ -32,7 +33,7 @@ export type {
 export type TestRequest = Pick<DiscordRequest, "method" | "path" | "body">;
 
 /** Options for {@link testBot}. */
-export interface TestBotConfig extends Omit<HarmoniaConfig, "state"> {
+export interface TestBotConfig extends Omit<HarmoniaConfig, "state">, TestBotOptions {
   /**
    * Where components, views, cooldowns and tasks are saved.
    *
@@ -97,12 +98,18 @@ const shared = createMemoryStore();
  * });
  * ```
  */
-export function testBot({ state = shared, onRequest, ...config }: TestBotConfig): GatewayTestBot {
+export function testBot({
+  state = shared,
+  onRequest,
+  locale,
+  i18n,
+  ...config
+}: TestBotConfig): GatewayTestBot {
   for (const { components = [], tasks = [] } of config.modules)
     for (const definition of [...components, ...tasks]) definition.runtime = undefined;
 
-  const app = new Harmonia({ ...config, state });
-  const server = createTestServer();
+  const app = new Harmonia({ ...config, i18n: i18n && onlyFor(config.modules, i18n), state });
+  const server = createTestServer(locale);
   const discord = createTestDiscord(server);
   const gateway = createGateway(server);
   const client = new Client({

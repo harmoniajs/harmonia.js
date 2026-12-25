@@ -27,6 +27,7 @@ import {
   pages as httpPages,
   task as httpTask,
 } from "../src/http.js";
+import { defineI18n, defineLocale } from "../src/i18n.js";
 import { z } from "zod";
 
 const users = userSelect({
@@ -344,4 +345,75 @@ test("over HTTP, a task's own handlers can schedule it", () => {
   defineHttpModule({ tasks: [daily] });
   // @ts-expect-error a task for Discord.js needs its client
   defineHttpModule({ tasks: [task({ id: "client", run: ({ client }) => client.destroy() })] });
+});
+
+test("t() knows the keys and placeholders of TypeScript files", () => {
+  const en = defineLocale({
+    hello: "Hello, {name}!",
+    shop: { bought: { one: "{count} {item}", other: "{count} {item}s" }, soldOut: "Sold out." },
+    status: { open: "Open", other: "Unknown" },
+  });
+  const { t } = defineI18n({ fallback: "en-US", locales: { "en-US": en } });
+
+  const text: string = t("de", "hello", { name: "Anna" });
+  t(null, "shop.soldOut");
+  t(undefined, "shop.bought", { count: 1, item: text });
+  t("de", `status.${"open" as "open" | "other"}`);
+  // Nothing here runs. `tsc` checks it.
+  void (() => {
+    // @ts-expect-error a typo in the key
+    t("de", "helo");
+    // @ts-expect-error a group isn't a text
+    t("de", "shop");
+    // @ts-expect-error a missing value
+    t("de", "hello");
+    // @ts-expect-error a typo in a value's name
+    t("de", "hello", { nam: "Anna" });
+    // @ts-expect-error plural forms are picked by a number
+    t("de", "shop.bought", { count: "1", item: "apple" });
+    // @ts-expect-error a text without placeholders
+    t("de", "shop.soldOut", { count: 1 });
+  });
+});
+
+test("t() knows the keys of JSON files", () => {
+  // TypeScript only sees that the texts in a JSON file are strings.
+  const json = { hello: "Hello, {name}!", apples: { one: "An apple", other: "{count} apples" } };
+  const { t } = defineI18n({ fallback: "en-US", locales: { "en-US": json } });
+
+  t("de", "hello", { name: "Anna" });
+  t("de", "apples", { count: 2 });
+  void (() => {
+    // @ts-expect-error a typo in the key
+    t("de", "helo");
+    // @ts-expect-error a plural needs a count
+    t("de", "apples");
+  });
+});
+
+test("a translation has the same texts as the original", () => {
+  const en = defineLocale({ hello: "Hello, {name}!", shop: { left: "{count} left" } });
+  const shop = { left: "Noch {count}" } as const;
+
+  defineLocale(en, { hello: "Hallo, {name}!", shop });
+  // Languages can need plural forms where the original doesn't, and leave out a placeholder.
+  defineLocale(en, { hello: "Hallo!", shop: { left: { one: "Noch eins", other: "{count}" } } });
+  defineLocale(en, { hello: "Hallo!", shop, commands: { buy: { name: "kaufen" } } });
+  // @ts-expect-error a missing text
+  defineLocale(en, { shop });
+  // @ts-expect-error a text that the original doesn't have
+  defineLocale(en, { hello: "Hallo!", shop, helo: "Hallo!" });
+  // @ts-expect-error a typo in a placeholder
+  defineLocale(en, { hello: "Hallo, {nam}!", shop });
+  // @ts-expect-error a plural without a count
+  defineLocale(en, { hello: { one: "Hallo!", other: "Hallo, {name}!" }, shop });
+  // @ts-expect-error a typo in a command's settings
+  defineLocale(en, { hello: "Hallo!", shop, commands: { buy: { nam: "kaufen" } } });
+
+  void (() => {
+    // @ts-expect-error Discord calls it `de`
+    defineI18n({ fallback: "en-US", locales: { "en-US": en, "de-DE": en } });
+    // @ts-expect-error the fallback's file is missing
+    defineI18n({ fallback: "en-US", locales: { de: en } });
+  });
 });

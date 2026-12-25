@@ -25,6 +25,7 @@ export type {
   BoundOpen,
   ButtonDefinition,
   ChannelSelectDefinition,
+  DirectModalOptions,
   DirectOwnership,
   MentionableSelectDefinition,
   ModalDefinition,

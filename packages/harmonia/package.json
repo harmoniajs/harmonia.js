@@ -41,6 +41,10 @@
       "types": "./dist/types/ui.d.ts",
       "import": "./dist/esm/ui.js"
     },
+    "./i18n": {
+      "types": "./dist/types/i18n.d.ts",
+      "import": "./dist/esm/i18n.js"
+    },
     "./integrations": {
       "types": "./dist/types/integrations.d.ts",
       "import": "./dist/esm/integrations.js"

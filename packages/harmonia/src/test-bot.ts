@@ -2,7 +2,6 @@ import {
   ApplicationCommandOptionType,
   ApplicationCommandType,
   InteractionType,
-  Locale,
   type APIApplicationCommandOption,
   type APIApplicationCommandOptionChoice,
   type APIAttachment,
@@ -13,6 +12,7 @@ import {
   type APIModalInteractionResponseCallbackData,
   type APIRole,
   type APIUser,
+  type LocaleString,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
 import type { PermissionName } from "./command-settings.js";
@@ -35,7 +35,13 @@ import { snowflake, type TestServer } from "./internal/test-server.js";
  * A user, with whatever the test needs to know about them. The same `username` is always the same
  * user, and has the same ID.
  */
-export interface TestUser extends Partial<APIUser> {
+export interface TestUser extends Partial<Omit<APIUser, "locale">> {
+  /**
+   * The language they use Discord in.
+   *
+   * @defaultValue The `locale` of `testBot()`.
+   */
+  readonly locale?: LocaleString;
   /**
    * What they're allowed to do in the server.
    *
@@ -44,6 +50,16 @@ export interface TestUser extends Partial<APIUser> {
   readonly permissions?: readonly PermissionName[];
   /** Their roles in the server. */
   readonly roles?: readonly TestRole[];
+}
+
+/** Options that {@link TestBot} has with either runtime. */
+export interface TestBotOptions {
+  /**
+   * The language of the server, and of everyone without a `locale` of their own.
+   *
+   * @defaultValue "en-US"
+   */
+  readonly locale?: LocaleString;
 }
 
 /** A role. The same `name` is always the same role. */
@@ -276,7 +292,6 @@ export function createTestBot<
       app_permissions: server.botPermissions,
       attachment_size_limit: 10 * 1024 ** 2,
       entitlements: [],
-      locale: Locale.EnglishUS,
       message: source?.data,
       token: exchange.token,
       type,

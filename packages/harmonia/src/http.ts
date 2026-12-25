@@ -27,6 +27,8 @@ import { isIdleKey } from "./internal/idle-pages.js";
 import { createRunning } from "./internal/running.js";
 import { taskId, type RegisteredTask } from "./internal/saved-tasks.js";
 import { serializeCommand } from "./internal/serialize-command.js";
+import { checkTranslations, translateCommand } from "./internal/translations.js";
+import type { LocaleFiles } from "./locale-texts.js";
 import { createLoggerFactory, type Log, type LoggerFactory } from "./logger.js";
 import type { StateStore } from "./store.js";
 
@@ -221,6 +223,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   readonly logger?: LoggerFactory;
   /** Replaces Harmonia's own messages. */
   readonly messages?: Messages;
+  /** Translates the commands and modals. Create it with `defineI18n()` from `harmonia.js/i18n`. */
+  readonly i18n?: LocaleFiles;
   /** Handles errors that no command, component or module handled. */
   readonly onError?: HttpErrorHandler;
   /** Replaces the global `fetch` for calls to Discord. */
@@ -243,7 +247,7 @@ export interface HttpHandler {
    * @param ctx - The Worker's context. Leave it out on your own server.
    */
   fetch(request: Request, env?: HttpEnv, ctx?: HttpExecutionContext): Promise<Response>;
-  /** Converts the commands to Discord's format. `deployCommands()` calls this. */
+  /** Converts the commands and their translations to Discord's format, for `deployCommands()`. */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[];
   /** Reaches durable views outside an interaction, such as from a queue. */
   readonly views: {
@@ -320,6 +324,7 @@ function register(config: HttpConfig): HttpApp {
   const limited = [config, ...modules].some((source) => source.commands?.some(hasCooldown));
   if (!config.state && (components.size || views.size || tasks.size || limited || config.resident))
     throw new Error("Set `state` in createHandler to use components, views, cooldowns and tasks");
+  if (config.i18n) checkTranslations(config.i18n, [config, ...modules]);
   const logger = createLoggerFactory(config.logger);
   return {
     config,
@@ -378,7 +383,10 @@ export function createHandler(config: HttpConfig): HttpHandler {
       else running.add(task);
       return responder.response;
     },
-    commandData: () => app.commands.serialize((command) => serializeCommand(command, config)),
+    commandData: () =>
+      app.commands.serialize((command) =>
+        serializeCommand(translateCommand(command, config.i18n), config),
+      ),
     views: { with: views.with },
     async wake(env, id) {
       const task = taskId(id);

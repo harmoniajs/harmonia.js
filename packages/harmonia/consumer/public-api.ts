@@ -8,6 +8,7 @@ import {
 } from "harmonia.js";
 import { deployCommands, type DeploymentScope } from "harmonia.js/deployment";
 import { ChannelType } from "harmonia.js/enums";
+import { defineI18n, defineLocale, type I18n } from "harmonia.js/i18n";
 import { createFileStore } from "harmonia.js/stores/file";
 import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/stores/memcached";
 import { createMemoryStore } from "harmonia.js/stores/memory";
@@ -46,9 +47,15 @@ const ping = command({
   },
 });
 
+const en = defineLocale({ pong: "Pong, {name}!" });
+export const i18n = defineI18n({ fallback: "en-US", locales: { "en-US": en } });
+const translations: I18n<{ pong: "Pong, {name}!" }> = i18n;
+translations.t("de", "pong", { name: "Sam" });
+
 const app = new Harmonia({
   state: createMemoryStore(),
   modules: [defineModule({ commands: [ping], components: [action] })],
+  i18n,
 });
 
 declare const redis: RedisStoreClient;
@@ -62,7 +69,7 @@ const scope: DeploymentScope = "global";
 void deployCommands({ app, applicationId: "application", token: "token", scope });
 
 const mod: TestUser = { username: "alex", permissions: ["BanMembers"] };
-const bot = testBot({ modules: app.modules, onRequest: ({ body }) => body });
+const bot = testBot({ modules: app.modules, locale: "de", onRequest: ({ body }) => body });
 const reply = await bot.command("ping", { text: "Hi", channel: { name: "general" } }, { as: mod });
 const answer: string = (await reply.click("Hi", { as: { id: "1" } })).content;
 await reply.select("Pick", [mod, { name: "Mods" }]);

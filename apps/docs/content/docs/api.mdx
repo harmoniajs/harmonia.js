@@ -49,6 +49,7 @@ The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harm
 | `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components, views, cooldowns and tasks.                                |
 | `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.                                              |
 | `messages`            | Replaces [Harmonia's own messages](<./(application)/application.mdx#messages>).                                                                                |
+| `i18n`                | Translates commands and modals. See [Translations](<./(application)/translations.mdx>).                                                                        |
 | `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).                                                |
 | `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>).                                            |
 | `token`               | The bot token, for [updating views from other code](./ui/durable.mdx#on-workers) and [editing messages in tasks](<./(application)/tasks.mdx#edit-a-message>).  |
@@ -59,6 +60,13 @@ The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harm
 ## `harmonia.js/ui`
 
 [Helpers](<./(components)/ui.mdx>) that build Discord's message objects: `embed()`, `row()`, `link()`, `message()`, `container()`, `text()`, `section()`, `divider()`, `gallery()`, `media()`, `thumbnail()` and `file()`.
+
+## `harmonia.js/i18n`
+
+| Export                                                               | What it does                                                      |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`defineI18n()`](<./(application)/translations.mdx>)                 | Puts your locale files together and gives you `t()`.              |
+| [`defineLocale()`](<./(application)/translations.mdx#find-mistakes>) | Defines a locale file in TypeScript, so mistakes are type errors. |
 
 ## `harmonia.js/enums`
 

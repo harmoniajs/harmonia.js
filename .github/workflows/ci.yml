@@ -83,6 +83,7 @@ jobs:
             import("harmonia.js/enums"),
             import("harmonia.js/http"),
             import("harmonia.js/http/testing"),
+            import("harmonia.js/i18n"),
             import("harmonia.js/integrations"),
             import("harmonia.js/testing"),
             import("harmonia.js/ui"),
