@@ -217,7 +217,7 @@ export class Session {
     this.target ??= { channelId, messageId };
     const elsewhere = messageId !== this.target.messageId || channelId !== this.target.channelId;
     if (elsewhere || Date.now() >= expiresAt) return click.refuse("expired");
-    if (owner !== null && click.userId !== owner) return click.refuse("owned");
+    if (owner !== null && click.userId !== owner) return click.refuse("notYours");
     if (this.isIdle()) return this.finish(this.onIdle, click);
     const action = this.current.actions.get(control);
     if (!action || !accepts(action, click)) {

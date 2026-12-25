@@ -5,5 +5,5 @@
   },
   "reminder": "Don't forget your apples!",
   "expired": "Too late, sorry!",
-  "owned": "Hey, that's not your button."
+  "notYours": "Hey, that's not your button."
 }

@@ -50,12 +50,12 @@ export interface Refusal {
 }
 
 export const expired: Refusal = { refusal: "expired" };
-const owned: Refusal = { refusal: "owned" };
+const notYours: Refusal = { refusal: "notYours" };
 
 /** What the user reads, unless the app has its own `messages`. */
 export const refusals: Readonly<Record<ViewRefusal, string>> = {
   expired: "This interaction is no longer available.",
-  owned: "This interaction belongs to someone else.",
+  notYours: "This interaction belongs to someone else.",
   changed: "This message changed. Try again.",
 };
 
@@ -79,7 +79,7 @@ export async function loadComponent<Entry extends Registered>(
     const instance = parseInstance(saved);
     entry = components.get(instance.definitionId);
     if (!entry) return expired;
-    if (!instance.shared && instance.ownerId !== userId) return owned;
+    if (!instance.shared && instance.ownerId !== userId) return notYours;
     const { definition } = entry;
     return {
       ...entry,
