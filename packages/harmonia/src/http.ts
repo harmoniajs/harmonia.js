@@ -194,7 +194,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   readonly modules?: readonly HttpModule[];
   /**
    * Where components, views, cooldowns and tasks are saved, or a function that creates the store
-   * from `env`. Required if you use any of them. Durable views need a store with `compareAndSet()`.
+   * from `env`. Required if you use any of them. Durable views and tasks need a store with
+   * `compareAndSet()`.
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
@@ -211,8 +212,9 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   readonly resident?: boolean;
   /**
    * Called when a task is scheduled, and when a view or a list with `idle` is sent or used. Arrange
-   * for `wake(env, id)` to run at `deadline`, in Unix milliseconds. Without this, tasks can't be
-   * scheduled, idle views end on their next click, and lists don't grey out their buttons.
+   * for `wake(env, id)` to run at `deadline`, in Unix milliseconds, and again if it fails or the
+   * process dies. Without this, tasks can't be scheduled, idle views end on their next click, and
+   * lists don't grey out their buttons.
    */
   readonly schedule?: (id: string, deadline: number, env: HttpEnv) => void | Promise<void>;
   /**

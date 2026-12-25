@@ -7,7 +7,7 @@ import * as http from "../src/http.js";
 import { testBot as httpBot } from "../src/http/testing.js";
 import * as gateway from "../src/index.js";
 import type { TaskConfig, TaskOptions } from "../src/index.js";
-import type { StateStore } from "../src/store.js";
+import type { AtomicStateStore, StateStore } from "../src/store.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 import { testBot } from "../src/testing.js";
 import { errorLog } from "./error-log.js";
@@ -36,6 +36,26 @@ async function settled() {
 }
 
 afterEach(() => void jest.useRealTimers());
+
+/** Lets a test cut a bot off from its store, as if its process crashed. */
+function freezable(store: AtomicStateStore) {
+  let online = Promise.resolve();
+  const state = { ...store };
+  for (const method of ["get", "set", "take", "compareAndSet"] as const) {
+    const call: (...args: any[]) => Promise<any> = store[method];
+    state[method] = async (...args: any[]) => {
+      await online;
+      return call(...args);
+    };
+  }
+  /** Returns a function that undoes it. */
+  function freeze() {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    online = promise;
+    return resolve;
+  }
+  return { state, freeze };
+}
 
 interface Actions {
   schedule(options: Reminder): Promise<string>;
@@ -175,6 +195,31 @@ describe.each(runtimes)("over $runtime", ({ createBot }) => {
     expect((await bot.command("do")).content).toBe("true");
     for (let turn = 0; turn < 3; turn++) await bot.runTasks();
     expect(runs).toEqual(["works", "cancelled", "works"]);
+  });
+
+  test("can't cancel a task that's running, but it doesn't try again", async () => {
+    let id = "";
+    let runs = 0;
+    const { promise: working, reject: fail } = Promise.withResolvers<void>();
+    const { bot } = createBot(
+      () => {
+        runs++;
+        return working;
+      },
+      async ({ schedule, cancel }) => {
+        if (id) return String(await cancel(id));
+        return (id = await schedule({ in: "2h", state: { text: "" } }));
+      },
+      ["10s"],
+    );
+    await bot.command("do");
+    const running = bot.runTasks();
+    await settled();
+    expect((await bot.command("do")).content).toBe("false");
+    fail(new Error("Discord is down"));
+    await running;
+    await bot.runTasks();
+    expect(runs).toBe(1);
   });
 
   test("doesn't save a task that couldn't run", async () => {
@@ -425,6 +470,142 @@ describe("on Discord.js", () => {
     expect(tries).toEqual(["12:05:00", "12:05:10"]);
   });
 
+  /** A bot with a task that runs until its `work` ends. */
+  async function workingBot(store: AtomicStateStore, retry?: readonly Duration[]) {
+    const tries: { at: string; work: PromiseWithResolvers<void> }[] = [];
+    const { state, freeze } = freezable(store);
+    const save = gateway.task({
+      id: "save",
+      retry,
+      run() {
+        const work = Promise.withResolvers<void>();
+        tries.push({ at: new Date().toISOString().slice(11, 19), work });
+        return work.promise;
+      },
+    });
+    const { warned, logger } = errorLog();
+    const modules = [{ tasks: [save] }];
+    await new gateway.Harmonia({ modules, state, logger }).attach(createClient("1"));
+    await settled();
+    // Starts what it missed.
+    jest.advanceTimersByTime(0);
+    await settled();
+    return { save, tries, warned, freeze };
+  }
+
+  test("a crash counts as a failed try", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const bots: Awaited<ReturnType<typeof workingBot>>[] = [];
+    async function start() {
+      const bot = await workingBot(store, ["10s", "5m"]);
+      bots.push(bot);
+      return bot;
+    }
+    const { save, freeze } = await start();
+    const taskId = await save.schedule({ in: "1m" });
+    await later("1m");
+    freeze();
+
+    const second = await start();
+    await later("10m");
+    second.freeze();
+    const third = await start();
+    await later("10m");
+    third.freeze();
+    const fourth = await start();
+    await later("1h");
+    expect(bots.map(({ tries }) => tries.map(({ at }) => at))).toEqual([
+      ["12:01:00"],
+      // It takes a minute without a sign of life.
+      ["12:02:00"],
+      ["12:16:00"],
+      [],
+    ]);
+    expect(second.warned).toEqual([{ handler: "save", taskId }]);
+    expect(fourth.warned).toEqual([]);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+  });
+
+  test("tries again as usual after a crash", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const before = await workingBot(store, ["10s", "5m"]);
+    const id = await before.save.schedule({ in: "1m" });
+    await later("1m");
+    before.freeze();
+    const { save, tries, warned } = await workingBot(store, ["10s", "5m"]);
+    await later("1m");
+    tries[0]!.work.reject(new Error("Discord is down"));
+    await settled();
+    await later("5m");
+    expect(tries.map(({ at }) => at)).toEqual(["12:02:00", "12:07:00"]);
+    expect(warned).toHaveLength(1);
+    tries[1]!.work.resolve();
+    await settled();
+    expect(await save.cancel(id)).toBe(false);
+  });
+
+  test("a task without `retry` never runs twice", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const { save, tries, freeze } = await workingBot(store);
+    await save.schedule({ in: "1m" });
+    await later("1m");
+    expect(tries).toHaveLength(1);
+    freeze();
+    const after = await workingBot(store);
+    await later("1h");
+    expect(after.tries).toEqual([]);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+  });
+
+  test("a task can take long if several processes share a store", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    let renewals = 0;
+    const flaky: AtomicStateStore = {
+      ...store,
+      async compareAndSet(key, ...args) {
+        if (key.startsWith("harmonia:task:") && ++renewals === 5) throw new Error("No connection");
+        return store.compareAndSet(key, ...args);
+      },
+    };
+    const bots = [await workingBot(flaky, ["10s"]), await workingBot(flaky, ["10s"])];
+    const id = await bots[0]!.save.schedule({ in: "1m" });
+    await later("1h");
+    expect(renewals).toBeGreaterThan(5);
+    const tries = bots.flatMap((bot) => bot.tries);
+    expect(tries).toHaveLength(1);
+    tries[0]!.work.resolve();
+    await settled();
+    expect(await store.get(`harmonia:task:${id}`)).toBeNull();
+    await later("5m");
+    expect(bots.flatMap((bot) => bot.tries)).toHaveLength(1);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+  });
+
+  test("a process that was frozen leaves the new try alone", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const frozen = await workingBot(store, ["10s", "10s"]);
+    const other = await workingBot(store, ["10s", "10s"]);
+    await frozen.save.schedule({ in: "2m" });
+    await later("2m");
+    expect([frozen, other].map(({ tries }) => tries.length)).toEqual([1, 0]);
+    const thaw = frozen.freeze();
+    await later("1m");
+    expect(other.tries).toHaveLength(1);
+
+    thaw();
+    frozen.tries[0]!.work.reject(new Error("Discord is down"));
+    await later("1m");
+    other.tries[0]!.work.resolve();
+    await later("1h");
+    expect([frozen, other].map(({ tries }) => tries.length)).toEqual([1, 1]);
+    expect(await store.get("harmonia:tasks:1")).toBeNull();
+  });
+
   test("gives up a task that doesn't fit after a week", async () => {
     stopClock();
     const store = createMemoryStore();
@@ -589,6 +770,47 @@ describe("on a host that forgets everything after a request", () => {
     expect(undone.scheduled).toEqual([]);
   });
 
+  test("a crash counts as a failed try", async () => {
+    stopClock();
+    const store = createMemoryStore();
+    const env = {} as http.HttpEnv;
+    let tries = 0;
+    const scheduled: { id: string; deadline: number }[] = [];
+    function savingBot(state: StateStore) {
+      const save = http.task({
+        id: "save",
+        retry: ["10s"],
+        run: () => (++tries === 1 ? new Promise(() => {}) : undefined),
+      });
+      const command = http.command({
+        name: "save",
+        description: "Save later",
+        run: ({ schedule }) => schedule(save, { in: "1h" }),
+      });
+      const schedule = (id: string, deadline: number) => void scheduled.push({ id, deadline });
+      return httpDiscord({ commands: [command], tasks: [save], state, schedule });
+    }
+    const { state, freeze } = freezable(store);
+    const before = savingBot(state);
+    await before.command("save");
+    const { id } = scheduled.pop()!;
+    void before.app.wake(env, id);
+    await settled();
+    freeze();
+
+    // Durable Objects call an alarm again if it was interrupted.
+    const { app, warned } = savingBot(store);
+    await app.wake(env, id);
+    expect(tries).toBe(1);
+    expect(scheduled).toEqual([{ id, deadline: Date.parse("2026-01-01T12:01:00Z") }]);
+    await later("1m");
+    await app.wake(env, id);
+    expect(tries).toBe(2);
+    expect(warned).toEqual([{ handler: "save", taskId: id.replace("harmonia:task:", "") }]);
+    expect(await store.get(id)).toBeNull();
+    expect(scheduled).toHaveLength(1);
+  });
+
   test("a resident handler runs tasks by itself", async () => {
     stopClock();
     const config = { state: createMemoryStore(), schedule: undefined, resident: true };
@@ -626,6 +848,12 @@ describe("on a host that forgets everything after a request", () => {
     const other = httpDiscord({ commands: [command] });
     await other.command("remind");
     expect(other.logged[0]?.error.message).toBe("Register remind in `tasks` before using it");
+
+    const { compareAndSet: _, ...store } = createMemoryStore();
+    const basic = reminderBot({ state: store });
+    await basic.bot.command("remind");
+    expect(basic.bot.logged[0]?.error.message).toBe("Tasks need a store with `compareAndSet()`");
+    expect(basic.scheduled).toEqual([]);
 
     expect(() => httpDiscord({ tasks: [remind] })).toThrow("Set `state` in createHandler");
     const twice = { tasks: [remind, remind], state: createMemoryStore() };

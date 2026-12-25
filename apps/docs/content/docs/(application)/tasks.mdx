@@ -123,6 +123,10 @@ const removeRole = task({
 
 That's three more tries: after 10 seconds, after another minute, and after another 10 minutes. `cancel()` stops those too.
 
+If the bot crashes in the middle of `run`, that counts as a failed try. The next one can come up to a minute later than usual, because Harmonia has to be sure that no other process is still working on it.
+
+With `retry`, `run` can do the same thing twice. That's fine for taking a role away, but a message might get sent again.
+
 If you rename a task or change its schema, the ones that are already waiting might not fit anymore. That's logged too. Harmonia tries them again every hour for a week, so they still run if you undo the change.
 
 ## Over HTTP

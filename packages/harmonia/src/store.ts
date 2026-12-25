@@ -32,9 +32,8 @@ export interface StateStore {
    */
   take(key: string): Promise<string | null>;
   /**
-   * Saves a value only if nobody changed it first, in one atomic step. Tasks need this on the
-   * Gateway, and durable views over HTTP. Without it, two uses in the same instant can both get past
-   * a cooldown.
+   * Saves a value only if nobody changed it first, in one atomic step. Tasks need this, and durable
+   * views over HTTP. Without it, two uses in the same instant can both get past a cooldown.
    *
    * @param key - The key to write.
    * @param expected - The current value, or `null` if the key should be missing or expired.

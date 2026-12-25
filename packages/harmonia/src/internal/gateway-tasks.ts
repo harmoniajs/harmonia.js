@@ -45,7 +45,7 @@ export function createGatewayTasks(
       if (!tasks.size) return;
       const edit: TaskContext<any>["edit"] = (message, reply) =>
         wasThere(editMessage(client, message, reply));
-      const app = { tasks, store, logger, context: { client, edit } };
+      const app = { tasks, store: atomic(store), logger, context: { client, edit } };
       const start = ({ application }: Client<true>) => {
         const run = (id: string, due: number) => runTask(id, app, due);
         queue = createTaskQueue({ store, logger, owner: application.id, run, track });
