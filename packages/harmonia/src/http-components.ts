@@ -346,7 +346,7 @@ export function modal<
   );
 }
 
-function submittedModal({ data }: Submission): SubmittedModal<HttpOptionValues> {
+export function submittedModal({ data }: Submission): SubmittedModal<HttpOptionValues> {
   if (!("components" in data)) throw new Error("Expected a modal submission");
   const { users, roles, channels, attachments } = data.resolved ?? {};
   const components = data.components.flatMap((component) =>

@@ -2,8 +2,10 @@ import {
   MessageFlags,
   type Client,
   type MessageComponentInteraction,
+  type ModalMessageModalSubmitInteraction,
   type RepliableInteraction,
 } from "discord.js";
+import { readFields } from "../field-descriptor.js";
 import {
   ownerOf,
   type Integration,
@@ -21,6 +23,8 @@ import {
 import type { LoggerFactory } from "../logger.js";
 import type { ResponseValue, WrappedResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
+import { modalPayload } from "./component-payloads.js";
+import { submittedModal } from "./gateway-components.js";
 import {
   editMessage,
   privately,
@@ -149,7 +153,9 @@ async function send(
  * @param refusal - Creates what the user sees if they can't use the view.
  */
 export function gatewayClick(
-  interaction: Extract<RepliableInteraction, MessageComponentInteraction>,
+  interaction:
+    | Extract<RepliableInteraction, MessageComponentInteraction>
+    | ModalMessageModalSubmitInteraction,
   refusal: (reason: ViewRefusal) => Promise<ResponseValue | WrappedResponse>,
 ): ViewClick {
   let deferral: Promise<Error | void> | undefined;
@@ -172,14 +178,23 @@ export function gatewayClick(
     await acknowledged();
     await reply(interaction, message, privately);
   }
+  const { customId } = interaction;
   return {
     interaction,
-    customId: interaction.customId,
-    componentType: interaction.componentType,
+    customId,
+    componentType: interaction.isMessageComponent() ? interaction.componentType : undefined,
     userId: interaction.user.id,
     channelId: interaction.channelId,
     messageId: interaction.message.id,
     values: interaction.isAnySelectMenu() ? interaction.values : [],
+    read: interaction.isModalSubmit()
+      ? (fields) => readFields(fields, submittedModal(interaction))
+      : undefined,
+    async open(modal) {
+      if (!("showModal" in interaction)) throw new Error("A modal can't open another one");
+      if (await acknowledged()) throw new Error("The view took too long to open a modal");
+      await interaction.showModal(modalPayload(customId, modal));
+    },
     async update(message) {
       if (await acknowledged()) await interaction.editReply(message);
       else await interaction.update(message);

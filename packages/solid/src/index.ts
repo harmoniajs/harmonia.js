@@ -17,7 +17,7 @@ import type {
 
 export { useView, type ViewControls } from "./context.js";
 export { render, type MessagePayload } from "./serialize.js";
-export type { ActionEvent, ActionHandler } from "./node.js";
+export type { ActionEvent, ActionHandler, ButtonModal, SubmitEvent } from "./node.js";
 export type { Duration } from "./lifecycle.js";
 export type {
   DurableHandle,

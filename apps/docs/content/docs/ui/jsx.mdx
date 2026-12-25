@@ -40,13 +40,13 @@ Text can go straight into a message or `Container`. Use `Text` to keep two block
 
 ## Controls
 
-| Component                                             | What it is                                   | Props                                                                 |
-| ----------------------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
-| `<Button>`                                            | A button that runs `onClick` or opens `href` | `onClick` or `href`, `id`, `style`, `emoji`, `disabled`               |
-| `<Select>`                                            | A menu of `<Option>`s                        | `onChange`, `id`, `placeholder`, `minValues`, `maxValues`, `disabled` |
-| `<Option>`                                            | An item in a `<Select>`                      | `value`, `description`, `emoji`, `default`                            |
-| `<UserSelect>`, `<RoleSelect>`, `<MentionableSelect>` | A menu that Discord fills in                 | Same as `<Select>`                                                    |
-| `<ChannelSelect>`                                     | A menu of channels                           | Same as `<Select>`, and `channelTypes`                                |
+| Component                                             | What it is                                                                             | Props                                                                 |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `<Button>`                                            | A button that runs `onClick`, or opens a [`modal`](./solid.mdx#ask-for-text) or `href` | `onClick`, `modal` or `href`, `id`, `style`, `emoji`, `disabled`      |
+| `<Select>`                                            | A menu of `<Option>`s                                                                  | `onChange`, `id`, `placeholder`, `minValues`, `maxValues`, `disabled` |
+| `<Option>`                                            | An item in a `<Select>`                                                                | `value`, `description`, `emoji`, `default`                            |
+| `<UserSelect>`, `<RoleSelect>`, `<MentionableSelect>` | A menu that Discord fills in                                                           | Same as `<Select>`                                                    |
+| `<ChannelSelect>`                                     | A menu of channels                                                                     | Same as `<Select>`, and `channelTypes`                                |
 
 `onChange` gets the picked values in `values`. In the menus that Discord fills in, they're IDs.
 

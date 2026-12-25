@@ -1,5 +1,5 @@
 import type { Element } from "solid-js";
-import type { AllowedMentions, ViewMessage } from "harmonia.js/integrations";
+import type { AllowedMentions, ViewFields, ViewMessage } from "harmonia.js/integrations";
 import {
   ButtonStyle,
   ComponentType,
@@ -34,6 +34,7 @@ import {
   url,
   visible,
   type ActionHandler,
+  type ButtonModal,
   Node,
   type Scope,
 } from "./node.js";
@@ -278,10 +279,8 @@ interface ControlProps {
   id?: string;
 }
 
-interface ActionButtonProps extends ButtonBase, ControlProps {
+interface ColoredButtonProps extends ButtonBase, ControlProps {
   href?: never;
-  /** Handles a click. */
-  onClick: ActionHandler;
   /**
    * The button's color.
    *
@@ -290,16 +289,36 @@ interface ActionButtonProps extends ButtonBase, ControlProps {
   style?: "primary" | "secondary" | "success" | "danger";
 }
 
+interface ActionButtonProps extends ColoredButtonProps {
+  /** Handles a click. */
+  onClick: ActionHandler;
+  modal?: never;
+}
+
+interface ModalButtonProps<Fields extends ViewFields> extends ColoredButtonProps {
+  /** The modal to open. */
+  modal: ButtonModal<Fields>;
+  onClick?: never;
+}
+
 interface LinkButtonProps extends ButtonBase {
   /** The page to open. */
   href: string;
   id?: never;
   onClick?: never;
+  modal?: never;
   style?: never;
 }
 
-/** Props for {@link Button}: `onClick` or `href`. */
-export type ButtonProps = ActionButtonProps | LinkButtonProps;
+/**
+ * Props for {@link Button}: `onClick`, `modal` or `href`.
+ *
+ * @typeParam Fields - The modal's fields.
+ */
+export type ButtonProps<Fields extends ViewFields = ViewFields> =
+  | ActionButtonProps
+  | ModalButtonProps<Fields>
+  | LinkButtonProps;
 
 function toEmoji(emoji: string | APIMessageComponentEmoji | undefined) {
   // eslint-disable-next-line anti-slop/no-runtime-typeof
@@ -307,15 +326,24 @@ function toEmoji(emoji: string | APIMessageComponentEmoji | undefined) {
 }
 
 /**
- * A button that runs `onClick` or opens `href`. Its children are the label.
+ * A button that runs `onClick`, or opens a `modal` or `href`. Its children are the label.
  *
  * @example
  * ```tsx
  * <Button onClick={() => setCount((n) => n + 1)}>Add one</Button>
+ * <Button
+ *   modal={{
+ *     title: "Rename",
+ *     fields: { name: field.text("New name") },
+ *     onSubmit: ({ fields }) => setName(fields.name),
+ *   }}
+ * >
+ *   Rename
+ * </Button>
  * <Button href="https://example.com/docs">Docs</Button>
  * ```
  */
-export function Button(props: ButtonProps): Element {
+export function Button<Fields extends ViewFields>(props: ButtonProps<Fields>): Element {
   const styles = {
     primary: ButtonStyle.Primary,
     secondary: ButtonStyle.Secondary,
@@ -339,6 +367,8 @@ export function Button(props: ButtonProps): Element {
           id: props.id,
           componentType: ComponentType.Button,
           handler: props.onClick,
+          // Read once it opens, so that what it starts with can change without editing the message.
+          modal: props.onClick ? undefined : () => props.modal,
           disabled: props.disabled ?? false,
         }),
       };

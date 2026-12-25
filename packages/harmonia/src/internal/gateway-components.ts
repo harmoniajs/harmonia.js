@@ -61,7 +61,9 @@ export function readerFor(
   return undefined;
 }
 
-function submittedModal({ fields }: ModalSubmitInteraction): SubmittedModal<GatewayFieldValues> {
+export function submittedModal({
+  fields,
+}: ModalSubmitInteraction): SubmittedModal<GatewayFieldValues> {
   const { members, users, roles, channels, attachments } = fields.resolved ?? {};
   return {
     component: (id) => fields.fields.get(id),

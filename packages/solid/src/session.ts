@@ -2,6 +2,7 @@ import { flush, type Element } from "solid-js";
 import type {
   IntegrationContext,
   ViewClick,
+  ViewModal,
   ViewMount,
   ViewTarget,
 } from "harmonia.js/integrations";
@@ -228,8 +229,22 @@ export class Session {
     // Without an ID, the click came from the newest message, so every update has arrived.
     const mayBeOverwritten = action.id !== undefined && Date.now() - this.changedAt < answerTime;
     const { interaction, userId, values } = click;
-    await this.change(() => action.handler({ interaction, userId, values }), click);
+    if (action.modal) {
+      const { onSubmit, ...modal } = action.modal();
+      if (!click.read) return this.open(modal, click);
+      const fields = click.read(modal.fields);
+      await this.change(() => onSubmit({ interaction, userId, fields }), click);
+    } else await this.change(() => action.handler?.({ interaction, userId, values }), click);
     return mayBeOverwritten;
+  }
+
+  /** Opens a modal. The message stays as it is, but this counts as using the view. */
+  private async open(modal: ViewModal, click: ViewClick) {
+    await click.open(modal);
+    if (!this.idle) return;
+    this.idleAt = this.nextIdle();
+    await this.save(this.current, this.idleAt).catch(this.report);
+    await this.schedule().catch(this.report);
   }
 
   private async change(operation?: () => void, click?: ViewClick) {

@@ -24,8 +24,10 @@ export function parseCustomId(value: string): ControlTarget | undefined {
 }
 
 /** Whether Discord would let a user submit this. A modified client can send anything. */
-export function accepts(action: Action, { componentType, values }: ViewClick): boolean {
-  if (action.disabled || componentType !== action.componentType) return false;
+export function accepts(action: Action, { componentType, values, read }: ViewClick): boolean {
+  if (action.disabled) return false;
+  if (read) return action.modal !== undefined;
+  if (componentType !== action.componentType) return false;
   if (componentType === ComponentType.Button) return true;
   if (values.length < (action.minValues ?? 1) || values.length > (action.maxValues ?? 1))
     return false;
