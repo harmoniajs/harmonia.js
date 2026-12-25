@@ -1,3 +1,15 @@
+## 0.2.0 (2026-12-25)
+
+### Breaking Changes
+
+- add scheduled tasks ([#108](https://github.com/harmoniajs/harmonia.js/pull/108)) ([`e5337a7`](https://github.com/harmoniajs/harmonia.js/commit/e5337a7181a0520de32421e0ba64f07e7525ae14))
+- remove version from durable views ([#115](https://github.com/harmoniajs/harmonia.js/pull/115)) ([`d0cd054`](https://github.com/harmoniajs/harmonia.js/commit/d0cd054e75613cd67d51dfabb0d32b2ad2667e6f))
+- rename the owned message to notYours ([#119](https://github.com/harmoniajs/harmonia.js/pull/119)) ([`086f94b`](https://github.com/harmoniajs/harmonia.js/commit/086f94beb0fbbc36fd1ab7eb05702e77a657770f))
+
+### Features
+
+- open modals from Solid buttons ([#122](https://github.com/harmoniajs/harmonia.js/pull/122)) ([`a076908`](https://github.com/harmoniajs/harmonia.js/commit/a076908629aacf24fddb52f221da8ba98671a37a))
+
 ## 0.1.4 (2026-12-24)
 
 ### Features

@@ -1,3 +1,25 @@
+## 0.2.0 (2026-12-25)
+
+### Breaking Changes
+
+- add scheduled tasks ([#108](https://github.com/harmoniajs/harmonia.js/pull/108)) ([`e5337a7`](https://github.com/harmoniajs/harmonia.js/commit/e5337a7181a0520de32421e0ba64f07e7525ae14))
+- rename the owned message to notYours ([#119](https://github.com/harmoniajs/harmonia.js/pull/119)) ([`086f94b`](https://github.com/harmoniajs/harmonia.js/commit/086f94beb0fbbc36fd1ab7eb05702e77a657770f))
+
+### Features
+
+- delete a public deferral before a private reply ([#109](https://github.com/harmoniajs/harmonia.js/pull/109)) ([`6bc8fd8`](https://github.com/harmoniajs/harmonia.js/commit/6bc8fd861893cbc071182402e44f422fcb0e949b))
+- add send() to handlers and edit() to tasks ([#110](https://github.com/harmoniajs/harmonia.js/pull/110)) ([`9259fab`](https://github.com/harmoniajs/harmonia.js/commit/9259fab9ce4ab2007d25d0f7613b8f602119d19d))
+- translate replies, commands and modals ([#118](https://github.com/harmoniajs/harmonia.js/pull/118)) ([`98052ab`](https://github.com/harmoniajs/harmonia.js/commit/98052aba514d727034ad300ed65be7a088b672db))
+- run a task again after a crash ([#121](https://github.com/harmoniajs/harmonia.js/pull/121)) ([`dda56a0`](https://github.com/harmoniajs/harmonia.js/commit/dda56a0a615876181363653cbd227aa3c5d85d20))
+- open modals from Solid buttons ([#122](https://github.com/harmoniajs/harmonia.js/pull/122)) ([`a076908`](https://github.com/harmoniajs/harmonia.js/commit/a076908629aacf24fddb52f221da8ba98671a37a))
+- send messages from tasks ([#123](https://github.com/harmoniajs/harmonia.js/pull/123)) ([`b812041`](https://github.com/harmoniajs/harmonia.js/commit/b812041b19332741c57a3aa7b63c23cca4e02f40))
+
+### Fixes
+
+- don't look up a view's message after sending it ([#111](https://github.com/harmoniajs/harmonia.js/pull/111)) ([`95dbdfb`](https://github.com/harmoniajs/harmonia.js/commit/95dbdfbd8feb77d7667617a386bb5f7382e6a407))
+- keep error messages in Cloudflare's logs ([#113](https://github.com/harmoniajs/harmonia.js/pull/113)) ([`23ca3aa`](https://github.com/harmoniajs/harmonia.js/commit/23ca3aa50ec5b1b8f63a3a58c0b004f646c2e4b0))
+- point type errors at the actual mistake ([#125](https://github.com/harmoniajs/harmonia.js/pull/125)) ([`d6e2c34`](https://github.com/harmoniajs/harmonia.js/commit/d6e2c341bd58ed7928b17dd7159c0f4c7b886427))
+
 ## 0.1.4 (2026-12-24)
 
 ### Features
