@@ -1,3 +1,17 @@
+## 0.3.0 (2026-12-25)
+
+### Breaking Changes
+
+- send messages anywhere with `bot` ([#129](https://github.com/harmoniajs/harmonia.js/pull/129)) ([`404b411`](https://github.com/harmoniajs/harmonia.js/commit/404b411d0a766e7d892e76bdd2cac86da6fa938d))
+- create components by calling them ([#135](https://github.com/harmoniajs/harmonia.js/pull/135)) ([`4f7c067`](https://github.com/harmoniajs/harmonia.js/commit/4f7c0670a5273852d5bd4699a951b8e23ca4fb68))
+
+### Features
+
+- send views anywhere with `bot.mount()` ([#130](https://github.com/harmoniajs/harmonia.js/pull/130)) ([`ce410a1`](https://github.com/harmoniajs/harmonia.js/commit/ce410a15ea29f3facce4a6462ce32d0f65de238f))
+- pass `env` to Solid's click handlers ([#133](https://github.com/harmoniajs/harmonia.js/pull/133)) ([`2cf1a8d`](https://github.com/harmoniajs/harmonia.js/commit/2cf1a8d6238548518df9cc00233724fdbbfc7e44))
+- send views with `bot.dm()` ([#134](https://github.com/harmoniajs/harmonia.js/pull/134)) ([`b245025`](https://github.com/harmoniajs/harmonia.js/commit/b245025cd6bfcd9e9447285d7bf0d2773d6ab5c2))
+- open a modal before a command or button runs ([#136](https://github.com/harmoniajs/harmonia.js/pull/136)) ([`f5a4b92`](https://github.com/harmoniajs/harmonia.js/commit/f5a4b9211eed845537b7258268b170a35daf456b))
+
 ## 0.2.0 (2026-12-25)
 
 ### Breaking Changes
