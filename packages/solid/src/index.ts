@@ -98,7 +98,7 @@ export function view(render: () => Element, options: ViewOptions = {}): ViewResp
  * @typeParam State - The saved state, inferred from the schema.
  * @param options - The view's ID, state schema and component.
  * @returns The definition. Call it with the first state to create a view.
- * @throws TypeError or RangeError if the ID, `version`, `lifetime` or `idle` is invalid.
+ * @throws TypeError or RangeError if the ID, `lifetime` or `idle` is invalid.
  *
  * @example
  * ```tsx
@@ -117,9 +117,6 @@ export function view(render: () => Element, options: ViewOptions = {}): ViewResp
  */
 export function durable<State extends object>(options: DurableOptions<State>): DurableView<State> {
   if (!/^[\w:-]{1,100}$/.test(options.id)) throw new TypeError("Invalid durable view ID");
-  const version = options.version ?? 1;
-  if (!Number.isSafeInteger(version) || version < 1)
-    throw new RangeError("View versions must be positive integers");
   if (options.idle !== undefined) milliseconds(options.idle);
   if (options.lifetime != null) milliseconds(options.lifetime);
   const response = (initial: State, sharing: ViewMountOptions = {}) =>
@@ -127,6 +124,6 @@ export function durable<State extends object>(options: DurableOptions<State>): D
       definition,
       initial,
     });
-  const definition: DurableView<State> = Object.assign(response, options, { integration, version });
+  const definition: DurableView<State> = Object.assign(response, options, { integration });
   return definition;
 }

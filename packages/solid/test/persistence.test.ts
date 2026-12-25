@@ -4,7 +4,6 @@ import { z } from "zod";
 
 const record = {
   definition: "counter",
-  version: 1,
   state: { count: 3 },
   owner: "owner",
   target: { channelId: "channel", messageId: "message" },
@@ -23,7 +22,6 @@ test("reads saved records and treats malformed ones as missing", () => {
     null,
     [],
     true,
-    { ...record, version: 0 },
     { ...record, state: [] },
     { ...record, target: { channelId: "channel", messageId: null } },
     { ...record, owner: undefined },

@@ -139,10 +139,6 @@ Every request has to reach the same process. Before it exits, call `app.detach()
 
 ## Change the schema
 
-Old messages still have the old state. Raise `version` when the new code can't use it, and those messages stop working instead of breaking:
+Messages you've already sent still have the old state. If it no longer fits, users see "This interaction is no longer available." The error is [logged](<../(application)/application.mdx#logging>), and the state is kept, so the view works again if you undo the change.
 
-```ts
-durable({ id: "counter", version: 2, state, render });
-```
-
-It starts at 1.
+If the old state fits but means something else now, give the view a new `id`. That stops the old messages.
