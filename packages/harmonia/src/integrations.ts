@@ -59,15 +59,26 @@ export interface ViewDefinition<Handle extends ViewInstance = ViewInstance> {
   readonly [viewHandle]?: Handle;
 }
 
-/** Options for one view. */
-export interface ViewMountOptions {
-  /**
-   * Lets anyone use the view's controls, not only the user who opened it.
-   *
-   * @defaultValue false
-   */
-  shared?: boolean;
-}
+/** Who can use a view: one user, or everyone who sees it. */
+export type ViewMountOptions =
+  | {
+      /**
+       * The only user who can use the view's controls.
+       *
+       * @defaultValue The user who opened it. If the bot sent it, everyone can use it.
+       */
+      ownerId?: string;
+      shared?: false;
+    }
+  | {
+      ownerId?: never;
+      /**
+       * Lets everyone use the view's controls.
+       *
+       * @defaultValue false
+       */
+      shared?: boolean;
+    };
 
 const responseMarker = Symbol.for("harmonia.view");
 
@@ -170,7 +181,7 @@ export interface ViewMessage {
 
 /** What opens a view: an interaction, or `bot.mount()`. */
 export interface ViewMount {
-  /** The user who opened the view, or `null` if the bot did. Then, everyone can use it. */
+  /** The user who opened the view, or `null` if the bot did. */
   userId: string | null;
   /** When the interaction was created, in Unix milliseconds. */
   createdAt: number;

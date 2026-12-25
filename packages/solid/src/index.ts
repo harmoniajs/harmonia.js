@@ -23,6 +23,7 @@ export type {
   DurableHandle,
   DurableOptions,
   DurableView,
+  IdleOptions,
   ViewHandle,
   ViewOptions,
 } from "./view.js";
@@ -119,8 +120,8 @@ export function durable<State extends object>(options: DurableOptions<State>): D
   if (!/^[\w:-]{1,100}$/.test(options.id)) throw new TypeError("Invalid durable view ID");
   if (options.idle !== undefined) milliseconds(options.idle);
   if (options.lifetime != null) milliseconds(options.lifetime);
-  const response = (initial: State, sharing: ViewMountOptions = {}) =>
-    createViewResponse<DurableRequest<State>, DurableHandle<State>>(integration, sharing, {
+  const response = (initial: State, access: ViewMountOptions = {}) =>
+    createViewResponse<DurableRequest<State>, DurableHandle<State>>(integration, access, {
       definition,
       initial,
     });

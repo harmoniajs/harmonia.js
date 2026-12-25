@@ -91,6 +91,12 @@ const weeklyPoll = task({
 });
 ```
 
+If it's for one person, add their ID:
+
+```ts
+await bot.mount(channelId, ticket({ open: true }, { ownerId: userId }));
+```
+
 It returns the view's handle, which you can [update later](../ui/durable.mdx#update-it-from-other-code).
 
 ## Outside of handlers

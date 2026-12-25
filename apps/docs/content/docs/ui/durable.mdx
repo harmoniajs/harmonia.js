@@ -37,7 +37,7 @@ export default defineModule({ name: "counter", commands: [count], views: [counte
 
 `state` takes a schema from any [Standard Schema](https://standardschema.dev) library. It has to return the same JSON object it was given, so leave out defaults and transforms.
 
-Call it with `{ shared: true }` to let everyone click: `counter({ count: 0 }, { shared: true })`. If they might click at the same time, [give the buttons an `id`](./solid.mdx#when-many-people-click).
+Call it with `{ shared: true }` to let everyone click: `counter({ count: 0 }, { shared: true })`. If they might click at the same time, [give the buttons an `id`](./solid.mdx#when-many-people-click). With `{ ownerId }`, only that user can click.
 
 ## How long it lasts
 

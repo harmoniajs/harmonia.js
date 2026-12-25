@@ -118,6 +118,12 @@ Only the person who opened it. Anyone else sees "This interaction belongs to som
 view(() => <Counter />, { shared: true });
 ```
 
+Or pick someone else, such as the person who was challenged to a game:
+
+```tsx
+view(() => <Challenge />, { ownerId: options.opponent.id });
+```
+
 Click handlers get the `userId`, so you can check who it was. They also get [`bot`](<../(interactions)/messages.mdx>) and [`api`](<../(interactions)/discord-api.mdx>):
 
 ```tsx

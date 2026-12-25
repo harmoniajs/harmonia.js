@@ -92,7 +92,7 @@ export interface BotActions<Message, Changes = Message> {
    */
   thread(place: string | AnyMessage, options: string | ThreadOptions<Message>): Promise<string>;
   /**
-   * Sends a view, such as Solid's `view()`. Everyone can use it.
+   * Sends a view, such as Solid's `view()`. Everyone can use it, unless it has an `ownerId`.
    *
    * @param channelId - The channel's ID.
    * @param view - The view.

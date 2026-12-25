@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import * as http from "harmonia.js/http";
 import { testBot as httpBot } from "harmonia.js/http/testing";
-import { command, task, type Bot } from "harmonia.js";
+import { command, option, task, type Bot } from "harmonia.js";
 import { testBot } from "harmonia.js/testing";
 import { createSignal } from "solid-js";
 import { z } from "zod";
@@ -78,6 +78,24 @@ describe.each(runtimes)("bot.mount() over $runtime", ({ createBot }) => {
     await bot.stop();
   });
 
+  test("sends a view for one person", async () => {
+    const poll = createPoll();
+    const { bot } = createBot(poll, (bot) =>
+      bot.mount("7", poll({ voters: [] }, { ownerId: "1234" })),
+    );
+    await bot.command("start");
+    await bot.runTasks();
+    const [message] = bot.messages;
+    const refused = await message!.click("Vote", { as: { username: "alex" } });
+    expect(refused).toMatchObject({
+      content: "This interaction belongs to someone else.",
+      ephemeral: true,
+    });
+    await message!.click("Vote", { as: { username: "sam", id: "1234" } });
+    expect(message!.content).toBe("Votes: 1");
+    await bot.stop();
+  });
+
   test("sends a view from other code", async () => {
     const poll = createPoll();
     const { bot, outside } = createBot(poll, async () => {});
@@ -98,6 +116,33 @@ describe.each(runtimes)("bot.mount() over $runtime", ({ createBot }) => {
     await expect(mounting).rejects.toThrow(`"general" isn't a channel ID`);
     await bot.stop();
   });
+});
+
+test("a command can reply with a view for someone else", async () => {
+  function Challenge() {
+    const [accepted, setAccepted] = createSignal(false);
+    return (
+      <>
+        <Text>{accepted() ? "Let's go!" : "Are you in?"}</Text>
+        <Row>
+          <Button onClick={() => setAccepted(true)}>Accept</Button>
+        </Row>
+      </>
+    );
+  }
+  const challenge = command({
+    ...about,
+    options: { opponent: option.user("Who?") },
+    run: ({ options }) => view(() => <Challenge />, { ownerId: options.opponent.id }),
+  });
+  const bot = testBot({ modules: [{ commands: [challenge] }] });
+  const opponent = { username: "alex", id: "1234" };
+  const reply = await bot.command("start", { opponent });
+  const refused = await reply.click("Accept");
+  expect(refused.content).toBe("This interaction belongs to someone else.");
+  await reply.click("Accept", { as: opponent });
+  expect(reply.content).toBe("Let's go!");
+  await bot.stop();
 });
 
 test("a live view that the bot sent updates by itself", async () => {
@@ -128,6 +173,8 @@ test("TypeScript knows that `bot.mount()` isn't a reply", () => {
   command({
     ...about,
     async run({ bot }) {
+      // @ts-expect-error a view is for one person or for everyone
+      view(() => <Text>Hello!</Text>, { ownerId: "1234", shared: true });
       // @ts-expect-error `bot.mount()` sends views
       await bot.send("7", hello());
       return "Done.";

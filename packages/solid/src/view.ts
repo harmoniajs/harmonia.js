@@ -7,7 +7,7 @@ import type {
 import type { Element, Store, StoreSetter } from "solid-js";
 import type { Duration } from "./lifecycle.js";
 
-export interface LiveRequest extends ViewOptions {
+export interface LiveRequest extends IdleOptions {
   render: () => Element;
 }
 
@@ -18,13 +18,16 @@ export interface DurableRequest<State extends object> {
 
 export type Request = { live: LiveRequest } | DurableRequest<object>;
 
-/** Options for `view()`. */
-export interface ViewOptions extends ViewMountOptions {
+/** When a view ends because nobody uses it. */
+export interface IdleOptions {
   /** Ends the view after this long without a click, such as `"10m"`. */
   idle?: Duration;
   /** Replaces the message when the view goes idle. By default, only its controls are disabled. */
   onIdle?: () => Element;
 }
+
+/** Options for `view()`. */
+export type ViewOptions = ViewMountOptions & IdleOptions;
 
 /** A view that was sent. */
 export interface ViewHandle {
@@ -60,7 +63,7 @@ export interface DurableHandle<State extends object> extends ViewHandle {
  *
  * @typeParam State - The saved state.
  */
-export interface DurableOptions<State extends object> extends Omit<ViewOptions, "shared"> {
+export interface DurableOptions<State extends object> extends IdleOptions {
   /** A unique ID, saved with every view. Renaming it breaks messages already sent. */
   readonly id: string;
   /**
