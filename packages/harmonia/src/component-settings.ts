@@ -18,6 +18,11 @@ export type ComponentState<Schema extends StandardSchemaV1 | undefined> =
 export type ComponentStateInput<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? { state: SchemaInput<Schema> } : { state?: never };
 
+/** Who can use a component: one user, or everyone who sees it. */
+export type DirectOwnership =
+  | { ownerId: string; shared?: never }
+  | { ownerId?: never; shared: true };
+
 export interface ComponentOwnership {
   ownerId?: string;
   shared: boolean;

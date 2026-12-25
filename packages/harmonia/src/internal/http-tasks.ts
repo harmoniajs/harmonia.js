@@ -3,6 +3,8 @@ import type { HttpEnv } from "../http-handlers.js";
 import type { TaskActions } from "../http-tasks.js";
 import type { LoggerFactory } from "../logger.js";
 import { publicKeyFor, storeFor } from "./http-config.js";
+import type { RegisteredComponent } from "./http-dispatch.js";
+import { createMake } from "./http-make.js";
 import type { HttpViews } from "./http-views.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, taskKey, type RegisteredTask } from "./saved-tasks.js";
@@ -10,13 +12,16 @@ import { atomic, createTaskQueue, type TaskQueue } from "./task-queue.js";
 
 export type HttpTasks = ReturnType<typeof createHttpTasks>;
 
+interface TasksOptions {
+  config: HttpConfig;
+  components: ReadonlyMap<string, RegisteredComponent>;
+  tasks: ReadonlyMap<string, RegisteredTask>;
+  views: HttpViews;
+  logger: LoggerFactory;
+}
+
 /** Runs tasks when `wake()` is called, or by itself if the handler is resident. */
-export function createHttpTasks(
-  config: HttpConfig,
-  tasks: ReadonlyMap<string, RegisteredTask>,
-  views: HttpViews,
-  logger: LoggerFactory,
-) {
+export function createHttpTasks({ config, components, tasks, views, logger }: TasksOptions) {
   let queue: TaskQueue | undefined;
 
   /** Finds what calls back when a task is due. */
@@ -53,7 +58,8 @@ export function createHttpTasks(
     const store = storeFor(config, env);
     const scope = views.open({ env, state: store, about: { taskId: id } });
     const { api, bot } = scope;
-    const context = { env, api, bot, ...actions(env, store) };
+    const make = createMake({ components, state: store });
+    const context = { env, api, bot, make, ...actions(env, store) };
     try {
       return await runTask(id, { tasks, store: atomic(store()), logger, context }, due);
     } finally {

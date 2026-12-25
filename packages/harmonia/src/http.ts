@@ -1,6 +1,7 @@
 import {
   InteractionResponseType,
   InteractionType,
+  type APIComponentInMessageActionRow,
   type APIInteraction,
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
@@ -8,6 +9,7 @@ import {
 } from "discord-api-types/v10";
 import type { Api } from "./api.js";
 import type { Availability } from "./command-settings.js";
+import type { DirectOwnership } from "./component-settings.js";
 import type { Bot, BotContext } from "./http-bot.js";
 import type { HttpCommand } from "./http-commands.js";
 import type { HttpComponent } from "./http-components.js";
@@ -21,8 +23,9 @@ import { CommandRegistry } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
-import { publicKeyFor } from "./internal/http-config.js";
+import { publicKeyFor, storeFor } from "./internal/http-config.js";
 import { createHttpIdle } from "./internal/http-idle.js";
+import { createMake } from "./internal/http-make.js";
 import { createHttpApi } from "./internal/http-rest.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpTasks } from "./internal/http-tasks.js";
@@ -76,6 +79,7 @@ export {
   type ComponentContext,
   type HttpComponent,
 } from "./http-components.js";
+export type { DirectOwnership } from "./component-settings.js";
 export { field, type HttpFieldMap } from "./http-fields.js";
 export { pages, type PagesContext } from "./http-pages.js";
 export {
@@ -286,6 +290,26 @@ export interface HttpHandler {
    * ```
    */
   bot(env?: HttpEnv): Bot;
+  /**
+   * Creates a button or select menu for a message that `bot()` sends.
+   *
+   * @param env - The `env` that `state` reads from.
+   * @param component - The definition, registered in `components`.
+   * @param options - How it looks, its state if it has a schema, and who can use it: `ownerId` for
+   * one user, or `shared: true` for everyone.
+   * @returns The component.
+   *
+   * @example
+   * ```ts
+   * const button = await app.make(env, merge, { label: "Merge", shared: true });
+   * await app.bot(env).send(channelId, { components: [ui.row(button)] });
+   * ```
+   */
+  make<Options extends object, Data extends APIComponentInMessageActionRow>(
+    env: HttpEnv,
+    component: HttpComponent<Options, Data>,
+    options: NoInfer<Options> & DirectOwnership,
+  ): Promise<Data>;
   /** Reaches durable views outside an interaction, such as from a queue. */
   readonly views: {
     /**
@@ -373,7 +397,7 @@ function register(config: HttpConfig): HttpApp {
     components,
     views,
     idle: createHttpIdle(config),
-    tasks: createHttpTasks(config, tasks, views, logger),
+    tasks: createHttpTasks({ config, components, tasks, views, logger }),
     logger,
   };
 }
@@ -430,6 +454,8 @@ export function createHandler(config: HttpConfig): HttpHandler {
       ),
     api: (env = {} as HttpEnv) => createHttpApi(config, env),
     bot: (env = {} as HttpEnv) => views.bot(env),
+    make: (env, component, options) =>
+      createMake({ components: app.components, state: storeFor(config, env) })(component, options),
     views: { with: views.with },
     async wake(env, id) {
       const task = taskId(id);

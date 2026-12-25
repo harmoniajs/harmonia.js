@@ -43,16 +43,17 @@ export type HttpEnv = Register extends { env: infer Env } ? Env : Cloudflare.Env
 /** Who can use a component. By default, the user whose interaction created it. */
 export type HttpOwner = { ownerId?: string; shared?: never } | { ownerId?: never; shared: true };
 
-interface Create<Kind> {
+/** Creates a component. Without a user to assume, `Owner` makes the options say who can use it. */
+export interface Create<Kind, Owner = HttpOwner> {
   /**
    * @param component - The definition, registered in `components`.
-   * @param options - How it looks, its state if it has a schema, and `ownerId` or `shared: true` to
-   * let someone else use it.
+   * @param options - How it looks, its state if it has a schema, and who can use it: `ownerId` for
+   * one user, or `shared: true` for everyone.
    * @returns The component.
    */
   <Options extends object, Data extends Kind>(
     component: HttpComponent<Options, Data>,
-    ...options: OptionalArguments<NoInfer<Options> & HttpOwner>
+    ...options: OptionalArguments<NoInfer<Options> & Owner>
   ): Promise<Data>;
 }
 

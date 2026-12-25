@@ -16,7 +16,7 @@ import type { AutocompleteChoices, HttpCommand, SlashCommand } from "../http-com
 import { isDenied, runGuards } from "../guard-checks.js";
 import type { GuardCheck } from "../http-guards.js";
 import type { HttpComponent } from "../http-components.js";
-import type { HandlerContext, HttpEnv, HttpOwner } from "../http-handlers.js";
+import type { HandlerContext, HttpEnv } from "../http-handlers.js";
 import type { Cooldown } from "../http-messages.js";
 import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
 import {
@@ -33,23 +33,16 @@ import { isPagesResponse, type PagesResponse } from "../page-settings.js";
 import { isSentMessage, sentMessage } from "../sent-message.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
-import {
-  componentKey,
-  expired,
-  loadComponent,
-  mintComponent,
-  refusals,
-  type Refusal,
-} from "./component-state.js";
+import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
 import type { HttpIdle } from "./http-idle.js";
+import { createMake } from "./http-make.js";
 import type { HttpTasks } from "./http-tasks.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
-import { findModal } from "./translations.js";
 import { toError } from "./values.js";
 
 /** Where a command or component is registered. */
@@ -113,12 +106,6 @@ interface Route extends Partial<Registration> {
   read(): object | Promise<object>;
   /** Uses up a component that works once. Returns whether it was still there. */
   claim?(): Promise<boolean>;
-}
-
-interface CreateOptions {
-  ownerId?: string;
-  shared?: boolean;
-  state?: unknown;
 }
 
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
@@ -404,22 +391,13 @@ export async function dispatch(
 
     /** @param everyone - Whether components are shared, unless their options say who owns them. */
     function actions(everyone = false) {
-      async function create<Options extends object, Data>(
-        definition: HttpComponent<Options, Data>,
-        ...[options]: [options?: Options & HttpOwner]
-      ) {
-        if (components.get(definition.id)?.definition !== definition)
-          throw new Error(`Register ${definition.id} in \`components\` before using it`);
-        const {
-          state: input,
-          ownerId,
-          shared = everyone && !ownerId,
-        }: CreateOptions = options ?? {};
-        const owner = { shared, ownerId: shared ? undefined : (ownerId ?? userId) };
-        const customId = await mintComponent(state(), definition, input, owner);
-        const texts = findModal(config.i18n, definition.id, interaction.locale);
-        return definition.build(customId, options ?? ({} as Options), texts);
-      }
+      const make = createMake({
+        components,
+        state,
+        owner: { shared: everyone, ownerId: userId },
+        i18n: config.i18n,
+        locale: interaction.locale,
+      });
       const mountHere = <View extends ViewResponse>(view: View) => mount(view, policy);
       const sendHere: HandlerContext["send"] = async (reply) =>
         sentMessage(await responder.sendReply(reply, policy));
@@ -427,8 +405,8 @@ export async function dispatch(
         env,
         api,
         bot,
-        make: create,
-        open: create,
+        make,
+        open: make,
         mount: mountHere,
         send: sendHere,
         ...tasks.actions(env, state),
