@@ -5,11 +5,13 @@ import type {
 } from "discord-api-types/v10";
 import type { BotContext } from "./http-bot.js";
 import type { HttpModule } from "./http.js";
+import type { HttpFieldMap } from "./http-fields.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
 import type { Cooldown } from "./http-messages.js";
 import type { EphemeralReply, HttpReply, HttpResult } from "./http-replies.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
+import type { FailedFormContext, FormContext, ModalForm } from "./modal-form.js";
 import type { SentMessage } from "./sent-message.js";
 
 /**
@@ -60,12 +62,15 @@ export interface HandlerContext extends BotContext {
 /**
  * Settings that commands, buttons, select menus and modals share.
  *
+ * @typeParam Context - What the guards receive.
+ * @typeParam Fields - The fields of the handler's `modal`, if it has one.
  * @typeParam Result - What `run` returns. A component can return nothing, which leaves its message
  * as it is.
  */
 export interface Handler<
   Context,
   Guards = readonly GuardCheck<Context>[],
+  Fields extends HttpFieldMap | undefined = undefined,
   Result = HttpResult | void,
 > {
   /**
@@ -91,7 +96,9 @@ export interface Handler<
    */
   readonly cooldown?: Cooldown;
   /** Handles the interaction and returns the reply. */
-  run(context: Context & GuardedContext<Guards>): Result | Promise<Result>;
+  run(
+    context: Answered<Context, Fields> & GuardedContext<Guards> & FormContext<Fields>,
+  ): Result | Promise<Result>;
   /**
    * Returns the reply when a guard or `run` throws.
    *
@@ -99,5 +106,24 @@ export interface Handler<
    * `error.cause`.
    * @returns The reply. If it returns nothing, the module's `onError` runs.
    */
-  onError?(context: Context & { error: Error }): HttpResult | void | Promise<HttpResult | void>;
+  onError?(
+    context: (Context | Answered<Context, Fields>) & FailedFormContext<Fields> & { error: Error },
+  ): HttpResult | void | Promise<HttpResult | void>;
+}
+
+/** What `run` receives. With a `modal`, `interaction` is the submission. */
+type Answered<Context, Fields extends HttpFieldMap | undefined> = Fields extends HttpFieldMap
+  ? Omit<Context, "interaction"> & {
+      /** Discord's interaction payload. */
+      interaction: APIModalSubmitInteraction;
+    }
+  : Context;
+
+/** A handler that can have a `modal`. */
+export interface WithModal<Fields extends HttpFieldMap | undefined> {
+  /**
+   * Opens before `run`, which gets its `fields`. Create it with `modal()`, without an `id` or `run`.
+   * Guards run before it opens, and again when it's submitted.
+   */
+  readonly modal?: ModalForm<Fields>;
 }

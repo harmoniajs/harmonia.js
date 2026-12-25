@@ -6,6 +6,7 @@ import {
 import type { AnyComponentDefinition } from "../components.js";
 import { readFields, type SubmittedModal } from "../field-descriptor.js";
 import type { GatewayFieldValues } from "../fields.js";
+import type { ModalForm } from "../modal-form.js";
 import { parseSelectValues } from "./component-state.js";
 import { pageField, readPageId } from "./pages.js";
 
@@ -24,14 +25,15 @@ export function readerFor(
 ): Read | undefined {
   const { componentKind: kind } = definition;
   if (kind === "button" && interaction.isButton()) return () => ({});
+  if (kind === "button" && definition.modal && interaction.isModalSubmit())
+    return fieldsReader(definition.modal, interaction);
   if (kind === "pages" && (interaction.isButton() || interaction.isModalSubmit())) {
     const typed = interaction.isModalSubmit()
       ? interaction.fields.getTextInputValue(pageField)
       : undefined;
     return () => ({ ...readPageId(interaction.customId), shared, typed });
   }
-  if (kind === "modal" && interaction.isModalSubmit())
-    return () => ({ fields: readFields(definition.fields, submittedModal(interaction)) });
+  if (kind === "modal" && interaction.isModalSubmit()) return fieldsReader(definition, interaction);
   if (kind === "string-select" && interaction.isStringSelectMenu())
     return async () => ({ values: await parseSelectValues(definition.value, interaction.values) });
   if (kind === "user-select" && interaction.isUserSelectMenu())
@@ -60,6 +62,11 @@ export function readerFor(
     };
   return undefined;
 }
+
+/** Creates a function that reads what the user entered in a modal. */
+export const fieldsReader =
+  ({ fields }: Pick<ModalForm, "fields">, interaction: ModalSubmitInteraction) =>
+  () => ({ fields: readFields(fields, submittedModal(interaction)) });
 
 export function submittedModal({
   fields,

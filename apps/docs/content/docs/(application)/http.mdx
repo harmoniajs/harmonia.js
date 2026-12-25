@@ -103,25 +103,27 @@ import * as ui from "harmonia.js/ui";
 import { z } from "zod";
 
 const form = modal({
-  id: "feedback-form",
   title: "Share feedback",
-  state: z.object({ topic: z.string() }),
   fields: { details: field.paragraph("What happened?") },
-  run: ({ state, fields }) => ephemeral(`Got it. ${state.topic}: ${fields.details}`),
 });
 
 const write = button({
   id: "write-feedback",
-  run: () => form({ state: { topic: "Docs" } }),
+  state: z.object({ topic: z.string() }),
+  modal: form,
+  run: ({ state, fields }) => ephemeral(`Got it. ${state.topic}: ${fields.details}`),
 });
 
 const feedback = command({
   name: "feedback",
   description: "Send feedback about the docs",
-  run: () => ({ components: [ui.row(write({ label: "Write feedback" }))] }),
+  run() {
+    const button = write({ label: "Write feedback", state: { topic: "Docs" } });
+    return { components: [ui.row(button)] };
+  },
 });
 
-export default defineModule({ commands: [feedback], components: [write, form] });
+export default defineModule({ commands: [feedback], components: [write] });
 ```
 
 A Worker forgets everything between requests, so components and cooldowns need a store:

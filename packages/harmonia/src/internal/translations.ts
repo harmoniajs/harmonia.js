@@ -1,5 +1,5 @@
-import type { ModalContent } from "../component-settings.js";
 import type { CommandTranslation, Translations } from "../command-settings.js";
+import type { ModalContent } from "../component-settings.js";
 import type { FieldDescriptor } from "../field-descriptor.js";
 import type { AppTexts, CommandTexts, LocaleFiles, ModalTexts } from "../locale-texts.js";
 import type { OptionDescriptor } from "../option-descriptor.js";
@@ -14,18 +14,26 @@ interface Command {
   readonly options?: Readonly<Record<string, OptionDescriptor<any, any>>>;
   readonly commands?: readonly Command[];
   readonly groups?: readonly Command[];
+  readonly modal?: Form;
   readonly translations?: Translations<CommandTranslation>;
 }
 
-interface Modal extends ModalContent {
-  readonly id: string;
+interface Form extends ModalContent {
   readonly fields: Readonly<Record<string, FieldDescriptor<any, any>>>;
 }
+
+interface Component {
+  readonly id: string;
+  /** Only a button can have one. */
+  readonly modal?: Form;
+}
+
+type Modal = Component & Form;
 
 /** What has texts to translate in a module of either runtime. */
 interface Module {
   readonly commands?: readonly Command[];
-  readonly components?: readonly { readonly id: string }[];
+  readonly components?: readonly Component[];
 }
 
 /** An app's texts as they are in the code, in the format of a locale file. */
@@ -36,18 +44,20 @@ function appTexts(modules: readonly Module[]): Required<AppTexts> {
     // A slash command can have the same name as one in the Apps menu.
     commands[name] = { ...own(commands, name), ...commandTexts(command) };
   }
-  const modals = modules.flatMap(({ components = [] }) => components).filter(isModal);
-  return {
-    commands,
-    modals: Object.fromEntries(modals.map((modal) => [modal.id, modalTexts(modal)])),
-  };
+  const modals: Record<string, ModalTexts> = {};
+  for (const component of modules.flatMap(({ components = [] }) => components)) {
+    const modal = isModal(component) ? component : component.modal;
+    if (modal) modals[component.id] = modalTexts(modal);
+  }
+  return { commands, modals };
 }
 
 export const isModal = (component: object): component is Modal => "fields" in component;
 
 function commandTexts(command: Command): CommandTexts {
   const { name, description, options = {}, commands = [], groups = [] } = command;
-  if (description === undefined) return { name };
+  const modal = command.modal && { modal: modalTexts(command.modal) };
+  if (description === undefined) return { name, ...modal };
   const children = [...commands, ...groups];
   return {
     name,
@@ -58,10 +68,11 @@ function commandTexts(command: Command): CommandTexts {
       return { name, description, choices: Object.fromEntries(names) };
     }),
     commands: Object.fromEntries(children.map((child) => [child.name, commandTexts(child)])),
+    ...modal,
   };
 }
 
-function modalTexts({ title, content, fields }: Modal): ModalTexts {
+function modalTexts({ title, content, fields }: Form): ModalTexts {
   return { title, content, fields: mapValues(fields, ({ data }) => fieldTexts(data)) };
 }
 
@@ -146,16 +157,41 @@ function addTranslations<Definition extends Command>(
   };
 }
 
-/** Finds a modal's texts in someone's language, if it's translated. */
-export function findModal(
+/**
+ * Finds a modal's texts in someone's language, if it's translated.
+ *
+ * @param read - Finds them in one of the files.
+ */
+function findModal(
   files: LocaleFiles | undefined,
-  id: string,
   locale: string | null | undefined,
-): ModalTexts | undefined {
+  read: (file: AppTexts) => ModalTexts | undefined,
+) {
   if (!files) return undefined;
-  const found = filesFor(files, locale).map(([, { modals }]) => own(modals, id));
+  const found = filesFor(files, locale).map(([, file]) => read(file));
   return found.find((texts) => texts !== undefined);
 }
+
+/** Finds the texts of a component that's a modal or has one. */
+export const findComponentModal = (
+  files: LocaleFiles | undefined,
+  locale: string | null | undefined,
+  id: string,
+) => findModal(files, locale, ({ modals }) => own(modals, id));
+
+/** Finds the texts of a command's modal. A subcommand has several names. */
+export const findCommandModal = (
+  files: LocaleFiles | undefined,
+  locale: string | null | undefined,
+  names: readonly string[],
+) =>
+  findModal(files, locale, (file) => {
+    const command = names.reduce<CommandTexts | undefined>(
+      (texts, name) => own(texts?.commands, name),
+      file,
+    );
+    return command?.modal;
+  });
 
 function mapValues<Value, Result>(
   values: { readonly [name: string]: Value },

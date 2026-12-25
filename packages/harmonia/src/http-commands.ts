@@ -12,8 +12,9 @@ import type {
   Translations,
 } from "./command-settings.js";
 import type { BotContext } from "./http-bot.js";
+import type { HttpFieldMap } from "./http-fields.js";
 import type { GuardCheck } from "./http-guards.js";
-import type { Handler, HandlerContext, HttpEnv } from "./http-handlers.js";
+import type { Handler, HandlerContext, HttpEnv, WithModal } from "./http-handlers.js";
 import type { HttpOptionMap } from "./http-options.js";
 import type { HttpResult } from "./http-replies.js";
 import type {
@@ -47,8 +48,8 @@ export interface SlashContext<Options = Record<string, unknown>> extends Command
   options: Options;
 }
 
-interface CommandConfig<Context, Guards>
-  extends CommandSettings, Handler<Context, Guards, HttpResult> {
+interface CommandConfig<Context, Guards, Fields extends HttpFieldMap | undefined>
+  extends CommandSettings, Handler<Context, Guards, Fields, HttpResult>, WithModal<Fields> {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
 }
@@ -79,10 +80,11 @@ type AutocompleteHandlers<Options extends HttpOptionMap> = {
     | Promise<AutocompleteChoices<AutocompleteValue<Options[Key]>>>;
 };
 
-interface SlashCommandConfig<Options extends HttpOptionMap, Guards> extends CommandConfig<
-  SlashContext<OptionValues<Options>>,
-  Guards
-> {
+interface SlashCommandConfig<
+  Options extends HttpOptionMap,
+  Guards,
+  Fields extends HttpFieldMap | undefined,
+> extends CommandConfig<SlashContext<OptionValues<Options>>, Guards, Fields> {
   /** The description shown in Discord, up to 100 characters. */
   readonly description: string;
   /** The command's options. Each key names the value in `run`'s `options`. */
@@ -106,6 +108,7 @@ interface SlashRootSettings extends CommandSettings {
   readonly commands?: readonly SlashCommand[];
   /** Groups of subcommands, such as `/config roles add`. Create them with `command.group()`. */
   readonly groups?: readonly CommandGroup[];
+  readonly modal?: never;
   readonly run?: never;
 }
 
@@ -113,7 +116,7 @@ interface SlashRootSettings extends CommandSettings {
 type SlashRootConfig = SlashRootSettings &
   ({ readonly commands: readonly SlashCommand[] } | { readonly groups: readonly CommandGroup[] });
 
-type CommandDefinition<Context> = CommandConfig<Context, readonly GuardCheck<Context>[]>;
+type CommandDefinition<Context> = CommandConfig<Context, readonly GuardCheck<Context>[], any>;
 
 /** A message command. Create one with {@link messageCommand}. */
 export interface MessageCommand extends CommandDefinition<MessageContext> {
@@ -171,10 +174,11 @@ export type HttpCommand = MessageCommand | UserCommand | SlashCommand;
  * });
  * ```
  */
-export function messageCommand<const Guards extends readonly GuardCheck<MessageContext>[]>(
-  config: CommandConfig<MessageContext, Guards>,
-): MessageCommand {
-  return { ...config, commandKind: "message" };
+export function messageCommand<
+  const Guards extends readonly GuardCheck<MessageContext>[],
+  const Fields extends HttpFieldMap | undefined = undefined,
+>(config: CommandConfig<MessageContext, Guards, Fields>): MessageCommand {
+  return { ...config, commandKind: "message" } as MessageCommand;
 }
 
 /**
@@ -183,10 +187,11 @@ export function messageCommand<const Guards extends readonly GuardCheck<MessageC
  * @param config - The command's name and handler. The handler's `target` is the user.
  * @returns The command, for `commands`.
  */
-export function userCommand<const Guards extends readonly GuardCheck<UserContext>[]>(
-  config: CommandConfig<UserContext, Guards>,
-): UserCommand {
-  return { ...config, commandKind: "user" };
+export function userCommand<
+  const Guards extends readonly GuardCheck<UserContext>[],
+  const Fields extends HttpFieldMap | undefined = undefined,
+>(config: CommandConfig<UserContext, Guards, Fields>): UserCommand {
+  return { ...config, commandKind: "user" } as UserCommand;
 }
 
 /** The type of {@link command}. */
@@ -213,8 +218,9 @@ export interface CommandFactory {
     const Options extends HttpOptionMap = Record<never, never>,
     const Guards extends readonly GuardCheck<SlashContext<OptionValues<Options>>>[] =
       readonly GuardCheck<SlashContext<OptionValues<Options>>>[],
+    const Fields extends HttpFieldMap | undefined = undefined,
   >(
-    config: SlashCommandConfig<Options, Guards> | SlashRootConfig,
+    config: SlashCommandConfig<Options, Guards, Fields> | SlashRootConfig,
   ): SlashCommand;
   /**
    * Groups subcommands under a shared name, such as `roles` in `/config roles add`.

@@ -3,16 +3,8 @@ import { command, defineModule, field, modal } from "harmonia.js";
 import { For } from "solid-js";
 import { z } from "zod";
 
-// 1. /poll opens a form.
-const poll = command({
-  name: "poll",
-  description: "Ask everyone a question",
-  run: () => form(),
-});
-
-// 2. The form posts the poll, for everyone to vote on.
+// 1. /poll opens this form.
 const form = modal({
-  id: "new-poll",
   title: "New poll",
   fields: {
     question: field.text("Question", { maxLength: 200 }),
@@ -21,6 +13,13 @@ const form = modal({
     third: field.text("Third choice", { maxLength: 80 }).optional(),
     fourth: field.text("Fourth choice", { maxLength: 80 }).optional(),
   },
+});
+
+// 2. Then it posts the poll, for everyone to vote on.
+const poll = command({
+  name: "poll",
+  description: "Ask everyone a question",
+  modal: form,
   run({ fields }) {
     const { question, first, second, third, fourth } = fields;
     const choices = [first, second, third, fourth].filter((choice) => choice !== undefined);
@@ -84,6 +83,5 @@ function Choice(props: { label: string; index: number; votes: number[] }) {
 export default defineModule({
   name: "poll",
   commands: [poll],
-  components: [form],
   views: [results],
 });

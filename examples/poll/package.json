@@ -8,9 +8,9 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@harmonia.js/solid": "^0.1.2",
+    "@harmonia.js/solid": "latest",
     "discord.js": "^14.26.0",
-    "harmonia.js": "^0.1.2",
+    "harmonia.js": "latest",
     "solid-js": "^2.0.6",
     "zod": "^4.6.7"
   },

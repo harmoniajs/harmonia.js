@@ -7,7 +7,7 @@ import type { LocaleFiles, ModalTexts } from "../locale-texts.js";
 import type { StandardSchemaV1 } from "../schema.js";
 import type { StateStore } from "../store.js";
 import { componentId, createComponent, newToken } from "./component-state.js";
-import { findModal, isModal } from "./translations.js";
+import { findComponentModal, isModal } from "./translations.js";
 import { isObject } from "./values.js";
 
 const details = Symbol("harmonia.draft");
@@ -103,7 +103,7 @@ export function finishDraft(
 
   const token = newToken();
   const customId = componentId(token);
-  const texts = isForm ? findModal(i18n, id, locale) : undefined;
+  const texts = isForm ? findComponentModal(i18n, locale, id) : undefined;
   return {
     component: {
       ...component,

@@ -1,6 +1,7 @@
 import {
   Events,
   type Client,
+  type CommandInteraction,
   type Interaction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord.js";
@@ -11,6 +12,7 @@ import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
 import { finishDraft, type DraftContext } from "./internal/drafts.js";
+import { createForms } from "./internal/forms.js";
 import { createContext } from "./internal/gateway-bot.js";
 import {
   dispatch,
@@ -209,6 +211,7 @@ export class Harmonia {
       commands,
       components,
       drafts,
+      forms: createForms<CommandInteraction>(),
       views,
       timers,
       state,

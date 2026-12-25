@@ -103,7 +103,7 @@ A language without plurals, such as Japanese, can have one text instead.
 
 ## Commands and modals
 
-The original text stays in your code. A file only has the translations, with commands by name and modals by ID:
+The original text stays in your code. A file only has the translations, with commands by name and modals by ID. A command's `modal` goes inside the command, and a button's has the ID of the button:
 
 ```json title="locales/de.json"
 {
@@ -112,13 +112,16 @@ The original text stays in your code. A file only has the translations, with com
       "name": "kaufen",
       "description": "Äpfel kaufen",
       "options": { "amount": { "name": "anzahl", "description": "Wie viele" } }
+    },
+    "feedback": {
+      "modal": {
+        "title": "Feedback geben",
+        "fields": { "details": "Was ist passiert?" }
+      }
     }
   },
   "modals": {
-    "feedback": {
-      "title": "Feedback geben",
-      "fields": { "details": "Was ist passiert?" }
-    }
+    "refund": { "title": "Geld zurück" }
   }
 }
 ```
@@ -135,7 +138,7 @@ export const app = new Harmonia({
 });
 ```
 
-[Publish your commands](<../(commands)/deployment.mdx>) again, and Discord shows them in everyone's language. A modal that you return from a handler opens in the user's language too.
+[Publish your commands](<../(commands)/deployment.mdx>) again, and Discord shows them in everyone's language. Modals open in the user's language too.
 
 `run` gets the same `options` and `fields` in every language. People see the original of whatever you leave out.
 

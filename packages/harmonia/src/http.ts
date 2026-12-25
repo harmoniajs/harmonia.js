@@ -99,6 +99,7 @@ export type {
   RefusalContext,
   RefusalReply,
 } from "./http-messages.js";
+export type { ModalForm } from "./modal-form.js";
 export {
   ephemeral,
   type EphemeralReply,
@@ -361,12 +362,14 @@ function register(config: HttpConfig): HttpApp {
       tasks.set(definition.id, { definition, module });
     }
   }
-  const limited = [config, ...modules].some((source) => source.commands?.some(hasCooldown));
+  const saves = [config, ...modules].some((source) => source.commands?.some(needsState));
   if (
     !config.state &&
-    (components.size || definitions.size || tasks.size || limited || config.resident)
+    (components.size || definitions.size || tasks.size || saves || config.resident)
   )
-    throw new Error("Set `state` in createHandler to use components, views, cooldowns and tasks");
+    throw new Error(
+      "Set `state` in createHandler to use components, modals, views, cooldowns and tasks",
+    );
   if (config.i18n) checkTranslations(config.i18n, [config, ...modules]);
   const logger = createLoggerFactory(config.logger);
   const views = createHttpViews(config, definitions, components, logger);
@@ -381,12 +384,12 @@ function register(config: HttpConfig): HttpApp {
   };
 }
 
-/** Whether a command or one of its subcommands has a cooldown. */
-function hasCooldown(command: HttpCommand): boolean {
-  if (command.cooldown !== undefined) return true;
+/** Whether a command or one of its subcommands has a cooldown or a modal. */
+function needsState(command: HttpCommand): boolean {
+  if (command.cooldown !== undefined || command.modal) return true;
   if (command.commandKind !== "slash") return false;
   const { commands = [], groups = [] } = command;
-  return [...commands, ...groups.flatMap((group) => group.commands)].some(hasCooldown);
+  return [...commands, ...groups.flatMap((group) => group.commands)].some(needsState);
 }
 
 /**

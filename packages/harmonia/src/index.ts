@@ -86,6 +86,7 @@ export type {
   RefusalContext,
   RefusalReply,
 } from "./messages.js";
+export type { ModalForm } from "./modal-form.js";
 export type {
   HarmoniaModule,
   InteractionErrorContext,
