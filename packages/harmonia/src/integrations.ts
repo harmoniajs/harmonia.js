@@ -3,10 +3,13 @@ import type {
   ComponentType,
   MessageFlags,
 } from "discord-api-types/v10";
+import type { ModalContent } from "./component-settings.js";
+import type { FieldDescriptor, InferFields } from "./field-descriptor.js";
 import type { HttpFile } from "./http-replies.js";
 import { hasProperty } from "./internal/values.js";
 import type { StateStore } from "./store.js";
 
+export type { InferFields } from "./field-descriptor.js";
 export type { StandardSchemaV1 } from "./schema.js";
 export type { StateStore } from "./store.js";
 
@@ -15,6 +18,19 @@ export type { StateStore } from "./store.js";
  * Gateway, and importing `harmonia.js/http` adds HTTP, which doesn't need discord.js.
  */
 export interface Runtimes {}
+
+/** Picks a type from the runtimes that an app uses. */
+type OfRuntimes<Key extends string> = Runtimes[keyof Runtimes] extends {
+  [Name in Key]: infer Value;
+}
+  ? Value
+  : never;
+
+/** A click: the Discord.js interaction, or Discord's payload over HTTP. */
+export type ClickInteraction = OfRuntimes<"interaction">;
+
+/** A submitted modal: the Discord.js interaction, or Discord's payload over HTTP. */
+export type SubmitInteraction = OfRuntimes<"submission">;
 
 /** Holds a view's handle type. It doesn't exist at runtime. */
 export declare const viewHandle: unique symbol;
@@ -164,20 +180,31 @@ export interface ViewMount {
 /** Why someone can't use a view: it ended, it's someone else's, or it changed as they clicked. */
 export type ViewRefusal = "expired" | "notYours" | "changed";
 
-/** A click on one of a view's controls. */
+/** A modal's fields by key. Create them with `field`. */
+export type ViewFields = Readonly<Record<string, FieldDescriptor<any, any>>>;
+
+/** A modal that a button of a view opens. */
+export interface ViewModal extends ModalContent {
+  /** What to ask for, by the key that the handler receives. */
+  readonly fields: ViewFields;
+}
+
+/** A click on one of a view's controls, or the submission of a modal that a button opened. */
 export interface ViewClick extends ViewTarget {
   /** The Discord.js interaction, or Discord's payload over HTTP. */
-  interaction: Runtimes[keyof Runtimes] extends { interaction: infer Interaction }
-    ? Interaction
-    : never;
-  /** The control's custom ID. */
+  interaction: ClickInteraction | SubmitInteraction;
+  /** The control's custom ID. A modal has the one of its button. */
   customId: string;
-  /** The kind of control. */
-  componentType: ComponentType;
+  /** The kind of control. Missing for a modal. */
+  componentType?: ComponentType;
   /** The user who clicked. */
   userId: string;
-  /** What the user picked in a select menu. Empty for buttons. */
+  /** What the user picked in a select menu. Empty for buttons and modals. */
   values: readonly string[];
+  /** Reads the fields of a modal. Missing for anything else. */
+  read?<Fields extends ViewFields>(fields: Fields): InferFields<Fields>;
+  /** Opens a modal instead of updating the message. Only works as the first response. */
+  open(modal: ViewModal): Promise<void>;
   /** Edits the view's message. */
   update(message: ViewMessage): Promise<void>;
   /**
@@ -211,7 +238,7 @@ export interface IntegrationContext {
 export interface IntegrationRuntime {
   /** Sends a view. */
   mount(view: ViewResponse, context: ViewMount): Promise<ViewInstance>;
-  /** Handles a click. */
+  /** Handles a click or a submitted modal. */
   dispatch(click: ViewClick): Promise<void>;
   /** Finds a saved view. Resolves to `undefined` if it has ended or expired. */
   get(definition: ViewDefinition, id: string): Promise<ViewInstance | undefined>;

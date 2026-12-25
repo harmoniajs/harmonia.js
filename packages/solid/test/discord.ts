@@ -4,6 +4,7 @@ import type {
   ViewDefinition,
   ViewHandle,
   ViewMessage,
+  ViewModal,
   ViewResponse,
 } from "harmonia.js/integrations";
 import { createMemoryStore } from "harmonia.js/stores/memory";
@@ -13,6 +14,7 @@ import { integration } from "../src/integration.js";
 export function discord(views: ViewDefinition[] = [], { resident = true } = {}) {
   const store = createMemoryStore();
   const sent: ViewMessage[] = [];
+  const opened: ViewModal[] = [];
   const errors: unknown[] = [];
   const scheduled: number[] = [];
   const failure = { store: false, schedule: false, edit: false, deleted: false };
@@ -73,14 +75,26 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
   function click(customId = id(), componentType: ComponentType = 2, values: string[] = []) {
     if (!json().includes(`"${customId}"`))
       throw new Error("Discord refuses clicks on controls that the message no longer has");
+    return send(customId, { componentType, values });
+  }
+
+  /** Submits the modal of a button, which the message might not have anymore. */
+  const submit = (customId: string, fields: object) =>
+    send(customId, { read: () => fields as any });
+
+  function send(
+    customId: string,
+    { values = [], ...kind }: Partial<Pick<ViewClick, "componentType" | "values" | "read">>,
+  ) {
     const replies: string[] = [];
     const event: ViewClick = {
       ...target,
       interaction: {} as ViewClick["interaction"],
       customId,
-      componentType,
+      ...kind,
       userId: "owner",
       values,
+      open: async (modal) => void opened.push(modal),
       update: edit,
       refuse: async (reason) => void replies.push(reason),
       tell: async (content) => void replies.push(content),
@@ -91,11 +105,13 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
   return {
     store,
     sent,
+    opened,
     failure,
     errors,
     scheduled,
     mount,
     click,
+    submit,
     id,
     json,
     last,

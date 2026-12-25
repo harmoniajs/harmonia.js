@@ -1,4 +1,8 @@
-import type { InteractionReplyOptions, MessageComponentInteraction } from "discord.js";
+import type {
+  InteractionReplyOptions,
+  MessageComponentInteraction,
+  ModalMessageModalSubmitInteraction,
+} from "discord.js";
 
 export {
   button,
@@ -143,6 +147,7 @@ declare module "./integrations.js" {
   interface Runtimes {
     gateway: {
       interaction: MessageComponentInteraction;
+      submission: ModalMessageModalSubmitInteraction;
       files: InteractionReplyOptions["files"];
     };
   }

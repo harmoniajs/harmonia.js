@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { ComponentType } from "discord-api-types/v10";
+import {
+  ComponentType,
+  InteractionResponseType,
+  InteractionType,
+  type APIMessage,
+  type APIMessageComponentInteraction,
+} from "discord-api-types/v10";
 import { z } from "zod";
 import {
   allow,
@@ -21,6 +27,8 @@ import {
   type HttpResult,
   type SlashContext,
 } from "../src/http.js";
+import { createResponder } from "../src/internal/http-responder.js";
+import { httpClick } from "../src/internal/http-views.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 import * as ui from "../src/ui.js";
 import { httpDiscord, publicKey } from "./http-discord.js";
@@ -574,4 +582,28 @@ test("types state, values, fields and optional arguments", () => {
     await make(plain, { shared: true, ownerId: "1" });
     return "ok";
   });
+});
+
+test("a view can't open a modal after its click was deferred", async () => {
+  const message = { id: "message", channel_id: "channel" } as APIMessage;
+  const interaction = {
+    id: "123",
+    application_id: "456",
+    token: "token",
+    type: InteractionType.MessageComponent,
+    data: { custom_id: "test:1", component_type: ComponentType.Button },
+    message,
+  } as APIMessageComponentInteraction;
+  const modal = { title: "Rename", fields: { name: field.text("New name") } };
+  const responders = [createResponder(interaction, fetch), createResponder(interaction, fetch)];
+  const [quick, slow] = responders.map((responder) =>
+    httpClick(interaction, message, "user", responder, async (reason) => reason),
+  );
+  await quick!.open(modal);
+  expect(await (await responders[0]!.response).json()).toMatchObject({
+    type: InteractionResponseType.Modal,
+    data: { custom_id: "test:1", title: "Rename" },
+  });
+  responders[1]!.defer({ update: true });
+  await expect(slow!.open(modal)).rejects.toThrow("took too long to open a modal");
 });

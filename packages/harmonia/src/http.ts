@@ -3,6 +3,7 @@ import {
   InteractionType,
   type APIInteraction,
   type APIMessageComponentInteraction,
+  type APIModalSubmitInteraction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
 import type { Availability } from "./command-settings.js";
@@ -129,7 +130,7 @@ export type { TaskOptions, TaskTime } from "./task-settings.js";
 
 declare module "./integrations.js" {
   interface Runtimes {
-    http: { interaction: APIMessageComponentInteraction };
+    http: { interaction: APIMessageComponentInteraction; submission: APIModalSubmitInteraction };
   }
 }
 

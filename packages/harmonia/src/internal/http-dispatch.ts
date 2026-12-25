@@ -170,12 +170,11 @@ export async function dispatch(
       if (found) return answer(interaction, found);
       return responder.reply(ephemeral("This command or its target is unavailable."));
     }
-    const runtime =
-      interaction.type === InteractionType.MessageComponent &&
-      scope.find(interaction.data.custom_id);
+    const { message } = interaction;
+    const runtime = message && scope.find(interaction.data.custom_id);
     if (runtime && userId) {
       const timer = setTimeout(() => responder.defer({ update: true }), 2000);
-      const click = httpClick(interaction, userId, responder, (reason) =>
+      const click = httpClick(interaction, message, userId, responder, (reason) =>
         refusal(interaction, reason),
       );
       return runtime.dispatch(click).finally(() => clearTimeout(timer));

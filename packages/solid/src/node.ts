@@ -8,7 +8,14 @@ import {
   type APISelectMenuOption,
   type APITextDisplayComponent,
 } from "discord-api-types/v10";
-import type { ViewClick, ViewMessage } from "harmonia.js/integrations";
+import type {
+  ClickInteraction,
+  InferFields,
+  SubmitInteraction,
+  ViewFields,
+  ViewMessage,
+  ViewModal,
+} from "harmonia.js/integrations";
 import { children, type Element } from "solid-js";
 
 export type Wire =
@@ -19,7 +26,7 @@ export type Wire =
 /** What `onClick` and `onChange` receive. */
 export interface ActionEvent {
   /** The Discord.js interaction, or Discord's payload over HTTP. Harmonia answers it for you. */
-  readonly interaction: ViewClick["interaction"];
+  readonly interaction: ClickInteraction;
   /** The user who clicked. */
   readonly userId: string;
   /** What the user picked in a select menu. Empty for buttons. */
@@ -29,10 +36,39 @@ export interface ActionEvent {
 /** Handles a click or selection. The message updates after it returns. */
 export type ActionHandler = (event: ActionEvent) => void;
 
+/**
+ * What `onSubmit` receives.
+ *
+ * @typeParam Fields - The modal's fields.
+ */
+export interface SubmitEvent<Fields extends ViewFields = ViewFields> {
+  /** The Discord.js interaction, or Discord's payload over HTTP. Harmonia answers it for you. */
+  readonly interaction: SubmitInteraction;
+  /** The user who submitted the modal. */
+  readonly userId: string;
+  /** What the user entered, by the key in `fields`. */
+  readonly fields: InferFields<Fields>;
+}
+
+/**
+ * A modal that a button opens.
+ *
+ * @typeParam Fields - The modal's fields.
+ */
+export interface ButtonModal<Fields extends ViewFields = ViewFields> extends ViewModal {
+  /** What to ask for, by key. Create them with `field` from `harmonia.js` or `harmonia.js/http`. */
+  readonly fields: Fields;
+  /** Handles the submitted modal. The message updates after it returns. */
+  readonly onSubmit: (event: SubmitEvent<Fields>) => void;
+}
+
+/** A control, once its types no longer matter. */
 export interface Action {
   readonly id?: string;
   readonly componentType: ComponentType;
-  readonly handler: ActionHandler;
+  /** Missing for a button that opens a modal. */
+  readonly handler?: (event: any) => void;
+  readonly modal?: () => ViewModal & { onSubmit(event: any): void };
   readonly disabled: boolean;
   readonly values?: readonly string[];
   readonly minValues?: number;

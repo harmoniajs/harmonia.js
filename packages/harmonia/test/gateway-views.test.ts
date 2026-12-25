@@ -4,6 +4,7 @@ import type {
   ChatInputCommandInteraction,
   InteractionReplyOptions,
 } from "discord.js";
+import { field } from "../src/index.js";
 import type { ViewMessage } from "../src/integrations.js";
 import { gatewayClick, gatewayMount } from "../src/internal/gateway-views.js";
 
@@ -38,11 +39,13 @@ function button(age = 0) {
     replied: false,
     ephemeral: null,
     isMessageComponent: () => true,
+    isModalSubmit: () => false,
     isAnySelectMenu: () => false,
     deferUpdate: record("deferUpdate"),
     editReply: record("editReply"),
     followUp: record("followUp"),
     reply: record("reply"),
+    showModal: record("showModal"),
     update: record("update"),
   });
   return { calls, interaction };
@@ -86,4 +89,19 @@ test("a slow click is deferred before Discord gives up, then edited", async () =
   await click.refuse("changed");
   expect(calls.map(({ method }) => method)).toEqual(["deferUpdate", "editReply", "followUp"]);
   expect(calls[2]?.payload).toMatchObject({ content: "It changed", flags: 64 });
+});
+
+test("a modal has the custom ID of its button, and has to open in time", async () => {
+  const modal = { title: "Rename", fields: { name: field.text("New name") } };
+  const { calls, interaction } = button();
+  await gatewayClick(interaction, refusal).open(modal);
+  expect(calls).toMatchObject([
+    { method: "showModal", payload: { custom_id: "test:1", title: "Rename" } },
+  ]);
+
+  const late = button(2500);
+  const click = gatewayClick(late.interaction, refusal);
+  await Bun.sleep(10);
+  await expect(click.open(modal)).rejects.toThrow("took too long to open a modal");
+  expect(late.calls.map(({ method }) => method)).toEqual(["deferUpdate"]);
 });

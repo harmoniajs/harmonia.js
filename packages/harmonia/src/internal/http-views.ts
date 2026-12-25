@@ -1,11 +1,15 @@
 import {
+  InteractionResponseType,
+  InteractionType,
   MessageFlags,
   type APIApplicationCommandInteraction,
   type APIMessage,
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
+import { readFields } from "../field-descriptor.js";
 import type { HttpConfig } from "../http.js";
+import { submittedModal } from "../http-components.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { EphemeralReply, HttpReply } from "../http-replies.js";
 import {
@@ -24,6 +28,7 @@ import type { LoggerFactory } from "../logger.js";
 import type { MessageTarget } from "../sent-message.js";
 import type { StateStore } from "../store.js";
 import { storeFor } from "./http-config.js";
+import { modalPayload } from "./component-payloads.js";
 import { edited, encode, outgoing, request } from "./discord-request.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { isPrimitive, toError } from "./values.js";
@@ -169,21 +174,37 @@ export function httpMount(
   };
 }
 
-/** @param refusal - Creates what the user sees if they can't use the view. */
+/**
+ * @param message - The view's message.
+ * @param refusal - Creates what the user sees if they can't use the view.
+ */
 export function httpClick(
-  interaction: APIMessageComponentInteraction,
+  interaction: APIMessageComponentInteraction | APIModalSubmitInteraction,
+  message: APIMessage,
   userId: string,
   responder: Responder,
   refusal: (reason: ViewRefusal) => Promise<HttpReply | EphemeralReply>,
 ): ViewClick {
-  const { data, message } = interaction;
+  const { data } = interaction;
+  const { custom_id: customId } = data;
   return {
     ...targetOf(message),
     interaction,
-    customId: data.custom_id,
-    componentType: data.component_type,
+    customId,
+    componentType: "component_type" in data ? data.component_type : undefined,
     userId,
     values: "values" in data ? data.values : [],
+    read:
+      interaction.type === InteractionType.ModalSubmit
+        ? (fields) => readFields(fields, submittedModal(interaction))
+        : undefined,
+    async open(modal) {
+      if (responder.deferral) throw new Error("The view took too long to open a modal");
+      responder.respond({
+        type: InteractionResponseType.Modal,
+        data: modalPayload(customId, modal),
+      });
+    },
     update: (next) => responder.reply(next, { update: true }),
     edit: editWith(responder),
     refuse: async (reason) => responder.reply(await refusal(reason), privately),

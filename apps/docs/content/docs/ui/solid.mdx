@@ -78,6 +78,38 @@ export default defineConfig({ plugins: [solid(), cloudflare()] });
 
 `wrangler dev` can't compile the JSX by itself, so use Vite to run the Worker. Workers also need [durable views](./durable.mdx#on-workers).
 
+## Ask for text
+
+A button can open a [modal](<../(components)/modals.mdx>). `onSubmit` gets what the user entered, and can change the message like a click can:
+
+```tsx
+import { Button, Text } from "@harmonia.js/solid";
+import { field } from "harmonia.js";
+import { createSignal } from "solid-js";
+
+function Notes() {
+  const [notes, setNotes] = createSignal<string[]>([]);
+  return (
+    <>
+      <Text>{notes().join("\n") || "No notes yet"}</Text>
+      <Button
+        modal={{
+          title: "Add a note",
+          fields: { text: field.paragraph("Note") },
+          onSubmit: ({ fields }) => setNotes((notes) => [...notes, fields.text]),
+        }}
+      >
+        Add a note
+      </Button>
+    </>
+  );
+}
+```
+
+It takes the same `title`, `content` and [`fields`](<../(components)/modals.mdx#fields>) as other modals, but there's nothing to register. Over HTTP, import `field` from `harmonia.js/http`.
+
+If the message can change while someone is typing, give the button an [`id`](#when-many-people-click). Otherwise, what they typed is refused.
+
 ## Who can use it
 
 Only the person who opened it. Anyone else sees "This interaction belongs to someone else." To let everyone click:

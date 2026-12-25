@@ -7,6 +7,7 @@ import {
   type CommandInteraction,
   type Interaction,
   type MessageComponentInteraction,
+  type ModalMessageModalSubmitInteraction,
   type ModalSubmitInteraction,
   type RepliableInteraction,
 } from "discord.js";
@@ -127,7 +128,7 @@ const unreadable = (cause: unknown): Route => ({
 /** Runs the handler that an interaction is for, if it's one of the app's. */
 export async function dispatch(app: GatewayApp, interaction: Interaction): Promise<void> {
   if (interaction.isAutocomplete()) return suggest(app, interaction);
-  if (interaction.isMessageComponent()) {
+  if (interaction.isMessageComponent() || isFromMessage(interaction)) {
     const runtime = app.views.runtimeFor(interaction.customId);
     if (runtime) {
       const click = gatewayClick(interaction, (reason) => refusal(app, interaction, reason));
@@ -145,6 +146,13 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
     const route = commandRoute(app, interaction);
     if (route) await answer(app, interaction, route);
   }
+}
+
+/** Whether a button of a message opened the modal. */
+function isFromMessage(
+  interaction: Interaction,
+): interaction is ModalMessageModalSubmitInteraction {
+  return interaction.isModalSubmit() && interaction.isFromMessage();
 }
 
 /** What someone sees if they can't use a component or view. */
