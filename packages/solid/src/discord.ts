@@ -35,6 +35,11 @@ export function accepts(action: Action, { componentType, values, read }: ViewCli
   return !action.values || values.every((value) => action.values?.includes(value));
 }
 
+/** Whether Discord refused a request. After any other error, it might still have worked. */
+export function isRejected(error: unknown): boolean {
+  return Number(Object(error).code) > 0;
+}
+
 /** Whether an edit failed because the message or its channel was deleted. */
 export function isDeleted(error: unknown): boolean {
   const { code } = Object(error);

@@ -5,7 +5,13 @@ import {
 } from "discord-api-types/v10";
 import type { Api } from "../api.js";
 import type { AnyMessage, BotActions } from "../bot-actions.js";
-import type { ViewHandle, ViewMessage, ViewMount, ViewResponse } from "../integrations.js";
+import {
+  isViewResponse,
+  type ViewHandle,
+  type ViewMessage,
+  type ViewMount,
+  type ViewResponse,
+} from "../integrations.js";
 import type { RestFile } from "../rest.js";
 import type { MessageTarget } from "../sent-message.js";
 import { edited, type Upload } from "./discord-request.js";
@@ -37,7 +43,8 @@ export function createBot<Message, Changes>({
   mount,
 }: BotRuntime<Message | Changes>): BotActions<Message, Changes> {
   /** Sends a message in as many parts as it needs. */
-  async function post(channelId: string, [first, ...rest]: [Body, ...Body[]]) {
+  async function post(channelId: string, message: Message | ViewMessage) {
+    const [first, ...rest] = split(await read(message));
     const { id } = await api.channels.createMessage(channelId, once(first));
     await fill(channelId, rest);
     return { channelId, messageId: id };
@@ -49,22 +56,38 @@ export function createBot<Message, Changes>({
     return channelId;
   }
 
+  /** Sends a view that no user opened. */
+  function show<View extends ViewResponse>(channelId: string, view: View) {
+    return mount(view, {
+      userId: null,
+      createdAt: Date.now(),
+      ephemeral: false,
+      send: (message) => post(channelId, message),
+    });
+  }
+
+  function dm<View extends ViewResponse>(
+    userId: string,
+    view: View,
+  ): Promise<ViewHandle<View> | undefined>;
+  function dm(userId: string, message: Message): Promise<MessageTarget | undefined>;
+  async function dm(userId: string, message: Message | ViewResponse) {
+    checkId(userId, "a user");
+    try {
+      const { id } = await api.users.createDM(userId);
+      return await (isViewResponse(message) ? show(id, message) : post(id, message));
+    } catch (error) {
+      if (isClosed(error)) return undefined;
+      throw error;
+    }
+  }
+
   return {
     async send(channelId, message) {
       checkId(channelId, "a channel");
-      return post(channelId, split(await read(message)));
+      return post(channelId, message);
     },
-    async dm(userId, message) {
-      checkId(userId, "a user");
-      const parts = split(await read(message));
-      try {
-        const { id } = await api.users.createDM(userId);
-        return await post(id, parts);
-      } catch (error) {
-        if (isClosed(error)) return undefined;
-        throw error;
-      }
-    },
+    dm,
     async edit(message, changes) {
       const target = locate(message);
       return wasThere(editMessage(api, target, await read(changes)));
@@ -107,12 +130,7 @@ export function createBot<Message, Changes>({
     },
     async mount(channelId, view) {
       checkId(channelId, "a channel");
-      return mount(view, {
-        userId: null,
-        createdAt: Date.now(),
-        ephemeral: false,
-        send: async (message) => post(channelId, split(await read(message))),
-      });
+      return show(channelId, view);
     },
   };
 }
