@@ -49,7 +49,7 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   /** Sends the first response as its own request, because Discord answers that with the message. */
   async function callback(body: APIInteractionResponse) {
     const url = `${api}/interactions/${id}/${token}/callback?with_response=true`;
-    const init = { method: "POST", ...encode(body) };
+    const init = { method: "POST", ...encode({ body }) };
     const answer = await request(send, url, init, { action: "reply", retries });
     resolve(new Response(null, { status: 202 }));
     return answer;
@@ -60,7 +60,7 @@ export function createResponder(interaction: APIInteraction, send: Send) {
     request(send, webhook + path, init, { action, pending: true, retries });
 
   function edit(data: MessageData, files?: readonly Upload[]) {
-    const init = { method: "PATCH", ...encode(data, files) };
+    const init = { method: "PATCH", ...encode({ body: data, files }) };
     return call("reply edit", "/messages/@original", init);
   }
 
@@ -70,8 +70,8 @@ export function createResponder(interaction: APIInteraction, send: Send) {
   }
 
   function followUp(data: MessageData, hidden: boolean, files?: readonly Upload[]) {
-    const flags = withVisibility(data.flags, hidden);
-    return call("follow-up", "", { method: "POST", ...encode({ ...data, flags }, files) });
+    const body = { ...data, flags: withVisibility(data.flags, hidden) };
+    return call("follow-up", "", { method: "POST", ...encode({ body, files }) });
   }
 
   function defer({ update, ephemeral }: ReplyPolicy) {

@@ -42,8 +42,10 @@ import {
   refusals,
   type Refusal,
 } from "./component-state.js";
+import { createApi } from "./create-api.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { storeFor } from "./http-config.js";
+import { createRest } from "./http-rest.js";
 import type { HttpIdle } from "./http-idle.js";
 import type { HttpTasks } from "./http-tasks.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
@@ -148,6 +150,7 @@ export async function dispatch(
   const { id: interactionId } = interaction;
   const userId = interaction.member?.user.id ?? interaction.user?.id;
   const state = storeFor(config, env);
+  const api = createApi(createRest(config, env));
   const scope = views.open({ env, state, about: { interactionId } });
   const log = logger("harmonia");
 
@@ -261,6 +264,7 @@ export async function dispatch(
       if (found && suggester)
         choices = await suggester({
           env,
+          api,
           interaction,
           value: String(focused.value),
           options: readPartialOptions(options, found.options),
@@ -303,7 +307,7 @@ export async function dispatch(
       });
       // Without a context, the handler's own `onError` would miss what its type promises.
       if (context && (await handles(handler.onError, { ...context, error }))) return;
-      const shared = { error, env, interaction, module, log };
+      const shared = { error, env, api, interaction, module, log };
       if (await handles(module?.onError, shared)) return;
       if (await handles(config.onError, shared)) return;
       return apologize();
@@ -341,7 +345,7 @@ export async function dispatch(
         form: config.messages?.jump,
         createContext(shared) {
           const { make } = actions(shared);
-          return { env, interaction, log, make };
+          return { env, api, interaction, log, make };
         },
         defer: () => responder.defer({ update: true }),
         watch(page) {
@@ -424,6 +428,7 @@ export async function dispatch(
         sentMessage(await responder.sendReply(reply, policy));
       return {
         env,
+        api,
         make: create,
         open: create,
         mount: mountHere,

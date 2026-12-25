@@ -6,6 +6,7 @@ import {
   type APIModalSubmitInteraction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord-api-types/v10";
+import type { Api, ApiContext } from "./api.js";
 import type { Availability } from "./command-settings.js";
 import type { HttpCommand } from "./http-commands.js";
 import type { HttpComponent } from "./http-components.js";
@@ -16,11 +17,13 @@ import type { HttpResult } from "./http-replies.js";
 import type { AnyHttpTask } from "./http-tasks.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
+import { createApi } from "./internal/create-api.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
 import { publicKeyFor } from "./internal/http-config.js";
 import { createHttpIdle } from "./internal/http-idle.js";
+import { createRest } from "./internal/http-rest.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpTasks } from "./internal/http-tasks.js";
 import { createHttpViews } from "./internal/http-views.js";
@@ -124,6 +127,8 @@ export type {
   PagesOptions,
   PagesResponse,
 } from "./page-settings.js";
+export type { Api, ApiContext } from "./api.js";
+export type { Rest, RestFile, RestOptions } from "./rest.js";
 export type { MessageTarget, SentMessage } from "./sent-message.js";
 export type { AtomicStateStore, StateStore } from "./store.js";
 export type { TaskOptions, TaskTime } from "./task-settings.js";
@@ -135,7 +140,7 @@ declare module "./integrations.js" {
 }
 
 /** What a module's or app's `onError` receives. */
-export interface HttpErrorContext {
+export interface HttpErrorContext extends ApiContext {
   /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
   error: Error;
   /** The `env` passed to `fetch`. */
@@ -200,8 +205,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
-   * The bot token, or a function that reads it from `env`. Only needed to send messages, or to edit
-   * views and messages, outside an interaction.
+   * The bot token, or a function that reads it from `env`. Only needed for `api`, and to send or
+   * edit messages and views outside an interaction.
    */
   readonly token?: string | ((env: HttpEnv) => string);
   /**
@@ -252,6 +257,17 @@ export interface HttpHandler {
   fetch(request: Request, env?: HttpEnv, ctx?: HttpExecutionContext): Promise<Response>;
   /** Converts the commands and their translations to Discord's format, for `deployCommands()`. */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[];
+  /**
+   * Creates the `api` that handlers receive, for other code.
+   *
+   * @param env - The `env` that `token` reads from.
+   *
+   * @example
+   * ```ts
+   * await app.api(env).guilds.addRoleToMember(guildId, userId, roleId);
+   * ```
+   */
+  api(env?: HttpEnv): Api;
   /** Reaches durable views outside an interaction, such as from a queue. */
   readonly views: {
     /**
@@ -390,6 +406,7 @@ export function createHandler(config: HttpConfig): HttpHandler {
       app.commands.serialize((command) =>
         serializeCommand(translateCommand(command, config.i18n), config),
       ),
+    api: (env = {} as HttpEnv) => createApi(createRest(config, env)),
     views: { with: views.with },
     async wake(env, id) {
       const task = taskId(id);

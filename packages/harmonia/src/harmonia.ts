@@ -4,6 +4,7 @@ import {
   type Interaction,
   type RESTPostAPIApplicationCommandsJSONBody,
 } from "discord.js";
+import type { Api } from "./api.js";
 import type { ComponentOwnership } from "./component-settings.js";
 import {
   bindComponent,
@@ -14,6 +15,7 @@ import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
 import { mintComponent } from "./internal/component-state.js";
+import { createApi } from "./internal/create-api.js";
 import {
   dispatch,
   type RegisteredCommand,
@@ -83,6 +85,7 @@ export class Harmonia {
   private readonly mounted: GatewayViews;
   private readonly tasks: ReturnType<typeof createGatewayTasks>;
   private attached = false;
+  private connected?: Api;
 
   /** Finds durable views from outside their handlers. */
   readonly views = {
@@ -136,6 +139,21 @@ export class Harmonia {
   }
 
   /**
+   * The `api` that handlers receive, for other code.
+   *
+   * @throws Error if the app isn't attached.
+   *
+   * @example
+   * ```ts
+   * await app.api.guilds.addRoleToMember(guildId, userId, roleId);
+   * ```
+   */
+  get api(): Api {
+    if (!this.connected) throw new Error("Attach Harmonia before using `api`");
+    return this.connected;
+  }
+
+  /**
    * Converts the commands and their translations to Discord's format, for a custom deployment
    * script.
    *
@@ -163,7 +181,20 @@ export class Harmonia {
 
     const { commands, components, mounted: views, state, logger, guards, messages, onError } = this;
     const timers = createIdleTimers();
-    const app = { commands, components, views, timers, state, logger, guards, messages, onError };
+    const api = createApi(client.rest);
+    this.connected = api;
+    const app = {
+      api,
+      commands,
+      components,
+      views,
+      timers,
+      state,
+      logger,
+      guards,
+      messages,
+      onError,
+    };
     const running = createRunning(logger);
     const listener = (interaction: Interaction) => {
       const task = dispatch(app, interaction).catch((cause: unknown) => {
@@ -182,6 +213,7 @@ export class Harmonia {
       timers.stop();
       const errors = await runCleanups([() => wait(views.detach()), ...cleanups]);
       this.attached = false;
+      this.connected = undefined;
       return errors;
     };
 
@@ -190,10 +222,10 @@ export class Harmonia {
       views.attach(client);
       for (const module of this.modules) {
         const log = createLog(logger(module.name ?? "harmonia"));
-        const cleanup = await module.setup?.({ client, log });
+        const cleanup = await module.setup?.({ client, api, log });
         if (cleanup) cleanups.push(cleanup);
       }
-      this.tasks.attach(client, running);
+      this.tasks.attach(client, api, running);
     } catch (cause) {
       const errors = await stop();
       if (!errors.length) throw cause;

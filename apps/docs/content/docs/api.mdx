@@ -7,55 +7,55 @@ Hover over anything in your editor for its parameters, defaults and an example. 
 
 ## `harmonia.js`
 
-| Export                                                                              | What it does                                                |
-| ----------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| [`Harmonia`](<./(application)/application.mdx>)                                     | The app. Has `attach()`, `commandData()` and `views.get()`. |
-| [`defineModule()`](<./(application)/modules.mdx>)                                   | Groups commands, components, tasks and listeners.           |
-| [`command()`](<./(commands)/commands.mdx>)                                          | Defines a slash command or subcommand.                      |
-| [`command.group()`](<./(commands)/commands.mdx#subcommands>)                        | Groups subcommands.                                         |
-| [`userCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                   | Defines a command in a user's Apps menu.                    |
-| [`messageCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                | Defines a command in a message's Apps menu.                 |
-| [`option`](<./(commands)/options.mdx>)                                              | Defines slash command options.                              |
-| [`button()`](<./(components)/components.mdx>)                                       | Defines a button.                                           |
-| [`stringSelect()`](<./(components)/select-menus.mdx>)                               | Defines a menu of your own items.                           |
-| [`userSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)        | Defines a menu of users.                                    |
-| [`roleSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)        | Defines a menu of roles.                                    |
-| [`channelSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)     | Defines a menu of channels.                                 |
-| [`mentionableSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>) | Defines a menu of users and roles.                          |
-| [`modal()`](<./(components)/modals.mdx>)                                            | Defines a modal.                                            |
-| [`pages()`](<./(components)/pagination.mdx>)                                        | Defines a list with buttons to turn the page.               |
-| [`task()`](<./(application)/tasks.mdx>)                                             | Defines something to do later.                              |
-| [`field`](<./(components)/modals.mdx#fields>)                                       | Defines a modal's fields.                                   |
-| [`guard()`](<./(interactions)/guards.mdx>)                                          | Defines a check that runs before handlers.                  |
-| [`allow()`, `deny()`](<./(interactions)/guards.mdx>)                                | A guard's results. Guards also receive them.                |
-| [`ephemeral()`](<./(interactions)/responses.mdx#private-replies>)                   | Makes a reply private.                                      |
+| Export                                                                              | What it does                                                       |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| [`Harmonia`](<./(application)/application.mdx>)                                     | The app. Has `attach()`, `api`, `commandData()` and `views.get()`. |
+| [`defineModule()`](<./(application)/modules.mdx>)                                   | Groups commands, components, tasks and listeners.                  |
+| [`command()`](<./(commands)/commands.mdx>)                                          | Defines a slash command or subcommand.                             |
+| [`command.group()`](<./(commands)/commands.mdx#subcommands>)                        | Groups subcommands.                                                |
+| [`userCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                   | Defines a command in a user's Apps menu.                           |
+| [`messageCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                | Defines a command in a message's Apps menu.                        |
+| [`option`](<./(commands)/options.mdx>)                                              | Defines slash command options.                                     |
+| [`button()`](<./(components)/components.mdx>)                                       | Defines a button.                                                  |
+| [`stringSelect()`](<./(components)/select-menus.mdx>)                               | Defines a menu of your own items.                                  |
+| [`userSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)        | Defines a menu of users.                                           |
+| [`roleSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)        | Defines a menu of roles.                                           |
+| [`channelSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>)     | Defines a menu of channels.                                        |
+| [`mentionableSelect()`](<./(components)/select-menus.mdx#users-roles-and-channels>) | Defines a menu of users and roles.                                 |
+| [`modal()`](<./(components)/modals.mdx>)                                            | Defines a modal.                                                   |
+| [`pages()`](<./(components)/pagination.mdx>)                                        | Defines a list with buttons to turn the page.                      |
+| [`task()`](<./(application)/tasks.mdx>)                                             | Defines something to do later.                                     |
+| [`field`](<./(components)/modals.mdx#fields>)                                       | Defines a modal's fields.                                          |
+| [`guard()`](<./(interactions)/guards.mdx>)                                          | Defines a check that runs before handlers.                         |
+| [`allow()`, `deny()`](<./(interactions)/guards.mdx>)                                | A guard's results. Guards also receive them.                       |
+| [`ephemeral()`](<./(interactions)/responses.mdx#private-replies>)                   | Makes a reply private.                                             |
 
 ## `harmonia.js/http`
 
 The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harmonia` and `Guard`, plus:
 
-| Export                                                             | What it does                                                                                                     |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
-| [`createHandler()`](<./(application)/http.mdx>)                    | Answers Discord's requests. Has `fetch()`, `commandData()`, `views.with()`, `wake()`, `attach()` and `detach()`. |
-| [`guard.message()`](<./(application)/http.mdx#guards>) and friends | Defines a check for one kind of handler.                                                                         |
-| [`Register`](<./(application)/http.mdx#type-env>)                  | Sets the type of `env`.                                                                                          |
+| Export                                                             | What it does                                                                                                              |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+| [`createHandler()`](<./(application)/http.mdx>)                    | Answers Discord's requests. Has `fetch()`, `api()`, `commandData()`, `views.with()`, `wake()`, `attach()` and `detach()`. |
+| [`guard.message()`](<./(application)/http.mdx#guards>) and friends | Defines a check for one kind of handler.                                                                                  |
+| [`Register`](<./(application)/http.mdx#type-env>)                  | Sets the type of `env`.                                                                                                   |
 
 `createHandler()` takes:
 
-| Setting               | What it does                                                                                                                                                   |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                                                                                        |
-| `modules`             | Modules to register. `commands`, `components`, `views`, `tasks` and `guards` can also go here directly.                                                        |
-| `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components, views, cooldowns and tasks.                                |
-| `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.                                              |
-| `messages`            | Replaces [Harmonia's own messages](<./(application)/application.mdx#messages>).                                                                                |
-| `i18n`                | Translates commands and modals. See [Translations](<./(application)/translations.mdx>).                                                                        |
-| `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).                                                |
-| `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>).                                            |
-| `token`               | The bot token, for [updating views from other code](./ui/durable.mdx#on-workers) and [editing messages in tasks](<./(application)/tasks.mdx#edit-a-message>).  |
-| `schedule`            | Sets [an alarm](./stores/durable-objects.mdx#alarms) for tasks, and to end idle views and lists on time.                                                       |
-| `resident`            | Allows [live views](./ui/durable.mdx#live-views-over-http) and [tasks](<./(application)/tasks.mdx#over-http>) without an alarm on a server that keeps running. |
-| `fetch`               | Replaces the global `fetch`.                                                                                                                                   |
+| Setting               | What it does                                                                                                                                                                                               |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                                                                                                                                    |
+| `modules`             | Modules to register. `commands`, `components`, `views`, `tasks` and `guards` can also go here directly.                                                                                                    |
+| `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components, views, cooldowns and tasks.                                                                            |
+| `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.                                                                                          |
+| `messages`            | Replaces [Harmonia's own messages](<./(application)/application.mdx#messages>).                                                                                                                            |
+| `i18n`                | Translates commands and modals. See [Translations](<./(application)/translations.mdx>).                                                                                                                    |
+| `onError`             | Handles errors that no command, component or module did. See [Errors](<./(interactions)/responses.mdx#errors>).                                                                                            |
+| `logger`              | Replaces the default logger, which prints to the console. See [Logging](<./(application)/application.mdx#logging>).                                                                                        |
+| `token`               | The bot token, for [`api`](<./(interactions)/discord-api.mdx>), [updating views from other code](./ui/durable.mdx#on-workers) and [editing messages in tasks](<./(application)/tasks.mdx#edit-a-message>). |
+| `schedule`            | Sets [an alarm](./stores/durable-objects.mdx#alarms) for tasks, and to end idle views and lists on time.                                                                                                   |
+| `resident`            | Allows [live views](./ui/durable.mdx#live-views-over-http) and [tasks](<./(application)/tasks.mdx#over-http>) without an alarm on a server that keeps running.                                             |
+| `fetch`               | Replaces the global `fetch`.                                                                                                                                                                               |
 
 ## `harmonia.js/ui`
 

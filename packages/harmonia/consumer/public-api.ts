@@ -40,7 +40,9 @@ const ping = command({
     text: option.string("Text"),
     channel: option.channel("Channel", { channelTypes: [ChannelType.GuildText] }),
   },
-  async run({ make, options }) {
+  async run({ api, make, options }) {
+    const { id } = await api.channels.createMessage(options.channel.id, { content: "Hi!" });
+    await api.rest.put(`/messages/${id}/pong`, { reason: options.text });
     if (options.channel.type !== ChannelType.GuildText) return "Pick a text channel.";
     await make(action, { label: options.text, state: options.text });
     return options.text;

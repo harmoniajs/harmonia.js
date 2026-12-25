@@ -7,7 +7,12 @@ import {
   type ClientOptions,
 } from "discord.js";
 import { Harmonia, type HarmoniaConfig } from "./index.js";
-import { createTestDiscord, readRequest, type DiscordRequest } from "./internal/test-discord.js";
+import {
+  createTestDiscord,
+  readRequest,
+  unanswered,
+  type DiscordRequest,
+} from "./internal/test-discord.js";
 import { createTestServer, isThread, type TestServer } from "./internal/test-server.js";
 import { onlyFor } from "./internal/translations.js";
 import type { StateStore } from "./store.js";
@@ -22,15 +27,13 @@ export type {
   TestFields,
   TestMessage,
   TestReply,
+  TestRequest,
   TestRole,
   TestSender,
   TestUser,
   TestValue,
   TestValues,
 } from "./test-bot.js";
-
-/** A request that the bot sent to Discord. */
-export type TestRequest = Pick<DiscordRequest, "method" | "path" | "body">;
 
 /** Options for {@link testBot}. */
 export interface TestBotConfig extends Omit<HarmoniaConfig, "state">, TestBotOptions {
@@ -40,22 +43,6 @@ export interface TestBotConfig extends Omit<HarmoniaConfig, "state">, TestBotOpt
    * @defaultValue In memory.
    */
   readonly state?: StateStore;
-  /**
-   * Answers the bot's requests that aren't replies, such as a ban. Return what Discord would, if the
-   * bot uses it. Without this, those requests fail, except for sending messages and starting threads.
-   *
-   * @example
-   * ```ts
-   * const bans: string[] = [];
-   * const bot = testBot({
-   *   modules: [moderation],
-   *   onRequest({ method, path }) {
-   *     if (method === "PUT") bans.push(path);
-   *   },
-   * });
-   * ```
-   */
-  readonly onRequest?: (request: TestRequest) => unknown;
 }
 
 /** A {@link TestBot} that runs on Discord.js. */
@@ -97,7 +84,7 @@ export function testBot({
 
   const app = new Harmonia({ ...config, i18n: i18n && onlyFor(config.modules, i18n), state });
   const server = createTestServer(locale);
-  const discord = createTestDiscord(server);
+  const discord = createTestDiscord(server, onRequest);
   const gateway = createGateway(server);
   const client = new Client({
     intents: [GatewayIntentBits.Guilds],
@@ -105,23 +92,16 @@ export function testBot({
       globalRequestsPerSecond: Infinity,
       async makeRequest(url, init) {
         const request = readRequest(url, init as RequestInit);
-        return (
-          gateway.request(request) ?? (await discord.request(request)) ?? (await other(request))
-        );
+        const response = gateway.request(request) ?? (await discord.request(request));
+        if (response) return response;
+        const { method, path } = request;
+        throw new Error(`The bot sent ${method} ${path}. ${unanswered}`);
       },
     },
     ws: { buildStrategy: gateway.buildStrategy },
   });
   const listeners = trackListeners(client);
   let started: Promise<() => Promise<void>> | undefined;
-
-  async function other(request: DiscordRequest) {
-    const { method, path, body } = request;
-    const data = (await onRequest?.({ method, path, body })) ?? discord.create(request);
-    if (data === undefined && !onRequest)
-      throw new Error(`The bot sent ${method} ${path}. Answer it with \`onRequest\` in testBot()`);
-    return data === undefined ? new Response(null, { status: 204 }) : Response.json(data);
-  }
 
   async function start() {
     const detach = await app.attach(client);

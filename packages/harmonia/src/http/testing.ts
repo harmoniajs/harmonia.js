@@ -1,8 +1,14 @@
 import { createHandler, type HttpConfig, type HttpEnv, type HttpHandler } from "../http.js";
 import { taskId } from "../internal/saved-tasks.js";
-import { createTestDiscord, readRequest, type BotResponse } from "../internal/test-discord.js";
+import {
+  createTestDiscord,
+  readRequest,
+  unanswered,
+  type BotResponse,
+} from "../internal/test-discord.js";
 import { createTestServer } from "../internal/test-server.js";
 import { onlyFor } from "../internal/translations.js";
+import { toError } from "../internal/values.js";
 import { createMemoryStore } from "../stores/memory.js";
 import { createTestBot, type TestBot, type TestBotOptions } from "../test-bot.js";
 
@@ -14,6 +20,7 @@ export type {
   TestFields,
   TestMessage,
   TestReply,
+  TestRequest,
   TestRole,
   TestSender,
   TestUser,
@@ -49,10 +56,11 @@ export function testBot({
   schedule,
   locale,
   i18n,
+  onRequest,
   ...config
 }: TestBotConfig): TestBot<HttpHandler> {
   const server = createTestServer(locale);
-  const discord = createTestDiscord(server);
+  const discord = createTestDiscord(server, onRequest);
   let signer: ReturnType<typeof createSigner> | undefined;
   let publicKey = "";
   /** What the app wants to be woken up for. */
@@ -68,12 +76,14 @@ export function testBot({
     state,
     publicKey: () => publicKey,
     async fetch(url, init) {
-      const request = readRequest(url, init);
-      const response = await discord.request(request);
-      if (response) return response;
-      const created = discord.create(request);
-      if (created) return Response.json(created);
-      throw new Error(`The bot sent an unexpected ${request.method} ${request.path}`);
+      try {
+        const response = await discord.request(readRequest(url, init));
+        return response ?? refuse(unanswered);
+      } catch (cause) {
+        // If this threw, the bot would think that it can't reach Discord, and try again.
+        const { message, code } = toError(cause) as Error & { code?: unknown };
+        return refuse(message, code);
+      }
     },
   });
 
@@ -119,3 +129,6 @@ async function createSigner() {
 
 const hex = (bytes: ArrayBuffer) =>
   Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+const refuse = (message: string, code?: unknown) =>
+  Response.json({ message, code }, { status: 400 });

@@ -43,7 +43,7 @@ Add it to your app's [`modules`](./application.mdx). Every setting is optional:
 
 ## Listen to other events
 
-`setup` gets the Discord.js client and a [`log`](./application.mdx#logging), so a feature's event listeners can live next to its commands. It can be async. Return a function that undoes it, and Harmonia calls that when the app detaches.
+`setup` gets the Discord.js client, [`api`](<../(interactions)/discord-api.mdx>) and a [`log`](./application.mdx#logging), so a feature's event listeners can live next to its commands. It can be async. Return a function that undoes it, and Harmonia calls that when the app detaches.
 
 Modules start in order and clean up in reverse. If one fails to start, the ones before it are cleaned up and `attach()` rejects.
 

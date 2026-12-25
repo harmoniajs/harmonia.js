@@ -1,4 +1,5 @@
 import type { Client, MessageCreateOptions } from "discord.js";
+import type { ApiContext } from "./api.js";
 import type { ComponentState } from "./component-settings.js";
 import type { Duration } from "./duration.js";
 import type { Log } from "./logger.js";
@@ -8,7 +9,7 @@ import type { MessageTarget, SentMessage } from "./sent-message.js";
 import type { TaskOptions } from "./task-settings.js";
 
 /** What a task's `run` receives. */
-export interface TaskContext<Schema extends StandardSchemaV1 | undefined> {
+export interface TaskContext<Schema extends StandardSchemaV1 | undefined> extends ApiContext {
   /** The Discord.js client. */
   client: Client<true>;
   /** The data saved by `schedule()`, or `undefined` if there's no schema. */

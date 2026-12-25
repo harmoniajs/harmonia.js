@@ -1,3 +1,4 @@
+import type { ApiContext } from "./api.js";
 import type { ComponentState } from "./component-settings.js";
 import type { Duration } from "./duration.js";
 import type { HttpEnv } from "./http-handlers.js";
@@ -30,7 +31,8 @@ export interface TaskActions {
 }
 
 /** What a task's `run` receives. */
-export interface TaskContext<Schema extends StandardSchemaV1 | undefined> extends TaskActions {
+export interface TaskContext<Schema extends StandardSchemaV1 | undefined>
+  extends TaskActions, ApiContext {
   /** The `env` passed to `wake()`, or to `attach()` if the handler is `resident`. */
   env: HttpEnv;
   /** The data saved by `schedule()`, or `undefined` if there's no schema. */

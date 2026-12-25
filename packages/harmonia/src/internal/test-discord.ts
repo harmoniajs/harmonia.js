@@ -8,6 +8,7 @@ import {
   type APIMessage,
   type APIModalInteractionResponseCallbackData,
 } from "discord-api-types/v10";
+import type { TestBotOptions } from "../test-bot.js";
 import { snowflake, type TestServer } from "./test-server.js";
 
 export type TestDiscord = ReturnType<typeof createTestDiscord>;
@@ -70,11 +71,19 @@ export function readRequest(url: string, init: RequestInit): DiscordRequest {
     return { method, path, body: body ? JSON.parse(String(body)) : undefined, files: [] };
   const parts: unknown[] = [...body.values()];
   const files = parts.filter((part) => part instanceof File);
-  return { method, path, body: JSON.parse(String(body.get("payload_json"))), files };
+  const payload = body.get("payload_json");
+  return { method, path, body: payload ? JSON.parse(String(payload)) : undefined, files };
 }
 
-/** Creates the part of Discord that a bot replies to. It keeps the messages, so they can change. */
-export function createTestDiscord(server: TestServer) {
+/** What a test has to do if the bot sends a request that nothing here answers. */
+export const unanswered = "Answer it with `onRequest` in testBot()";
+
+/**
+ * Creates the part of Discord that a bot replies to. It keeps the messages, so they can change.
+ *
+ * @param onRequest - Answers the requests that aren't about messages.
+ */
+export function createTestDiscord(server: TestServer, onRequest?: TestBotOptions["onRequest"]) {
   const messages = new Map<string, PostedMessage>();
   /** The messages that aren't replies. */
   const sent: PostedMessage[] = [];
@@ -159,8 +168,18 @@ export function createTestDiscord(server: TestServer) {
     return exchange.original;
   }
 
-  /** Answers a request, or returns nothing if a test has to decide what happens. */
-  async function request({ method, path, body, files }: DiscordRequest) {
+  /** Answers a request, or returns nothing if a test has to say what happens. */
+  async function request(request: DiscordRequest) {
+    const response = await respond(request);
+    if (response) return response;
+    const { method, path, body } = request;
+    const data = (await onRequest?.({ method, path, body })) ?? create(request);
+    if (data !== undefined) return Response.json(data);
+    return onRequest && new Response(null, { status: 204 });
+  }
+
+  /** Answers a request about replies, direct messages or edits. */
+  async function respond({ method, path, body, files }: DiscordRequest) {
     const [, resource, id, token = "", ...rest] = path.replace(/\?.*/, "").split("/");
     if (resource === "interactions" && rest[0] === "callback") {
       const message = answer(token, body, files);
@@ -211,7 +230,7 @@ export function createTestDiscord(server: TestServer) {
     return message.data;
   }
 
-  return { sent, open, answer, request, create };
+  return { sent, open, answer, request };
 }
 
 function found(message: PostedMessage | undefined) {

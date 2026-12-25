@@ -20,7 +20,8 @@
     "dist",
     "docs",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "licenses"
   ],
   "type": "module",
   "sideEffects": false,
@@ -92,6 +93,7 @@
     "discord-api-types": "0.38.64"
   },
   "devDependencies": {
+    "@discordjs/core": "2.8.0",
     "discord.js": "14.26.0",
     "miniflare": "5.20261217.1"
   },

@@ -11,6 +11,7 @@ import {
   type ModalSubmitInteraction,
   type RepliableInteraction,
 } from "discord.js";
+import type { Api } from "../api.js";
 import type {
   AnyCommandDefinition,
   AutocompleteChoice,
@@ -74,6 +75,7 @@ export interface RegisteredComponent {
 }
 
 export interface GatewayApp {
+  readonly api: Api;
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly views: GatewayViews;
@@ -218,6 +220,7 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 
   try {
     const choices = await suggester({
+      api: app.api,
       interaction,
       options: readPartialOptions(options, route.options),
       value: String(focused.value),
@@ -233,6 +236,7 @@ async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
 
 /** Runs a handler and sends its reply, or the reply of the first `onError` that has one. */
 async function answer(app: GatewayApp, interaction: RepliableInteraction, route: Route) {
+  const { api } = app;
   const { name, module, handler } = route;
   const log = createLog(app.logger(module?.name ?? name), {
     handler: name,
@@ -248,7 +252,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
   try {
     cooldown = limit();
     // `module` is only missing for a component that couldn't be loaded, and then `read()` throws.
-    context = { ...actions(), ...(await route.read()), interaction, module: module!, log };
+    context = { ...actions(), ...(await route.read()), interaction, api, module: module!, log };
     response = await ready(await run(context));
   } catch (cause) {
     const error = toError(cause);
@@ -258,7 +262,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     });
     // Without a context, the handler's own `onError` would miss what its type promises.
     if (context && (await handles(handler.onError, { ...context, error }))) return;
-    const shared = { error, interaction, module, log };
+    const shared = { error, interaction, api, module, log };
     if (await handles(module?.onError, shared)) return;
     if (await handles(app.onError, shared)) return;
     return apologize();
@@ -299,7 +303,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
       form: messages?.jump,
       createContext(shared) {
         const { make } = actions(shared ? { shared } : { ownerId: userId });
-        return { interaction, log, make };
+        return { interaction, api, log, make };
       },
       defer: () => defer(interaction, { update: true }),
       watch(page) {

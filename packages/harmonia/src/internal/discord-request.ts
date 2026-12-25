@@ -1,5 +1,6 @@
 import { MessageFlags, type APIInteractionResponseCallbackData } from "discord-api-types/v10";
 import type { HttpMessage, HttpReply } from "../http-replies.js";
+import type { RestFile, RestOptions } from "../rest.js";
 import { rejection } from "./rejection.js";
 import { hasProperty, isObject, isPrimitive, toError } from "./values.js";
 
@@ -7,9 +8,17 @@ export type Send = (url: string, init: RequestInit) => Promise<Response>;
 
 export type MessageData = APIInteractionResponseCallbackData;
 
-export interface Upload {
-  name: string;
-  bytes: Blob;
+/** A file that's ready to upload. */
+export interface Upload extends Omit<RestFile, "data"> {
+  data: Blob | RestFile["data"];
+}
+
+/** What to send, in the shape that `Rest` takes it. */
+export interface Content extends Pick<
+  RestOptions,
+  "body" | "passThroughBody" | "appendToFormData"
+> {
+  files?: readonly Upload[];
 }
 
 interface RequestOptions {
@@ -52,6 +61,7 @@ export async function request(
   while (true) {
     const result = await send(url, { ...init, headers }).catch(toError);
     if (result instanceof Error) {
+      if (init.signal?.aborted) throw result;
       await pause(result);
       continue;
     }
@@ -100,20 +110,33 @@ export function edited(data: MessageData): MessageData {
   return switches ? Object.assign({ content: null, embeds: [] }, data) : data;
 }
 
-export function encode(data: object, files: readonly Upload[] = []): RequestInit {
-  const json = JSON.stringify(data);
-  if (!files.length) return { body: json, headers: { "Content-Type": "application/json" } };
-  const body = new FormData();
-  body.set("payload_json", json);
-  for (const [index, { name, bytes }] of files.entries()) body.set(`files[${index}]`, bytes, name);
-  return { body };
+interface Encoded {
+  body?: RequestInit["body"];
+  headers?: Record<string, string>;
+}
+
+/** Converts the content of a request to what `fetch` sends. */
+export function encode(content: Content): Encoded {
+  const { body, files = [], passThroughBody, appendToFormData } = content;
+  if (files.length) {
+    const form = new FormData();
+    const fields = appendToFormData ? body : body && { payload_json: JSON.stringify(body) };
+    for (const [name, value] of Object.entries(fields ?? {})) form.set(name, String(value));
+    for (const [index, { name, data, contentType, key }] of files.entries()) {
+      const bytes = data instanceof Blob ? data : new Blob([data], { type: contentType });
+      form.set(key ?? `files[${index}]`, bytes, name);
+    }
+    return { body: form };
+  }
+  if (passThroughBody) return { body: body as Encoded["body"] };
+  if (body === undefined) return {};
+  return { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
 }
 
 function upload(cause: unknown, index: number): Upload {
   const source = isObject(cause) && "attachment" in cause ? cause.attachment : cause;
   const named = hasProperty(cause, "name", (name): name is string => isPrimitive(name, "string"));
   const name = named ? cause.name : `file-${index}`;
-  if (source instanceof Blob) return { name, bytes: source };
-  if (source instanceof Uint8Array) return { name, bytes: new Blob([new Uint8Array(source)]) };
+  if (source instanceof Blob || source instanceof Uint8Array) return { name, data: source };
   throw new TypeError(`Pass ${name} as a Uint8Array or Blob to send it over HTTP`);
 }
