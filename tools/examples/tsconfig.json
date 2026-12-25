@@ -11,5 +11,7 @@
       "@harmonia.js/solid/*": ["../../packages/solid/src/*.ts"]
     }
   },
-  "include": ["**/*.ts", "../../examples", "../../packages/create/template"]
+  "include": ["**/*.ts", "../../examples", "../../packages/create/template"],
+  // CI checks the Worker separately with Cloudflare's generated types and local D1.
+  "exclude": ["**/dist/**", "**/node_modules/**", "../../examples/webhooks"]
 }

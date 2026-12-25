@@ -2,12 +2,15 @@
 
 Complete bots to read, run or copy.
 
-| Example            | What it shows                                             |
-| ------------------ | --------------------------------------------------------- |
-| [Poll](poll)       | A form, and a JSX message that everyone can click         |
-| [Tickets](tickets) | A button that never expires, a guard, and private threads |
+| Example              | What it shows                                                 |
+| -------------------- | ------------------------------------------------------------- |
+| [Poll](poll)         | A form, and a JSX message that everyone can click             |
+| [Tickets](tickets)   | A button that never expires, a guard, and private threads     |
+| [Webhooks](webhooks) | A Worker that saves Discord authorizations in D1 with Drizzle |
 
 ## Run one
+
+For Webhooks, follow [the Worker's setup](webhooks). For Poll and Tickets:
 
 You need [Bun](https://bun.sh) 1.5 or later, and an application from the [Discord developer portal](https://discord.com/developers/applications) with its bot added to your test server.
 
