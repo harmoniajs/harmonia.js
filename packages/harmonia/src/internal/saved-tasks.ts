@@ -1,7 +1,7 @@
 import { milliseconds, type Duration } from "../duration.js";
 import { createLog, type LoggerFactory } from "../logger.js";
 import { jsonRoundTrip, type JsonValue, type StandardSchemaV1 } from "../schema.js";
-import type { StateStore } from "../store.js";
+import type { AtomicStateStore, StateStore } from "../store.js";
 import type { TaskTime } from "../task-settings.js";
 import { parseState } from "./component-state.js";
 import { toError } from "./values.js";
@@ -16,7 +16,7 @@ interface Definition {
 /** The app's tasks, and what it runs them with. */
 export interface TaskApp {
   readonly tasks: ReadonlyMap<string, RegisteredTask>;
-  readonly store: StateStore;
+  readonly store: AtomicStateStore;
   readonly logger: LoggerFactory;
   /** What `run` receives besides `state` and `log`. */
   readonly context: object;
@@ -33,6 +33,8 @@ interface SavedTask {
   readonly time: number;
   /** How often it failed so far. */
   readonly failures: number;
+  /** Whether a process is working on it. If it's still here when it's due, that process died. */
+  readonly running?: true;
   readonly state?: JsonValue;
 }
 
@@ -40,6 +42,9 @@ const hour = 60 * 60_000;
 
 /** How long to keep a task that the app can't run, in milliseconds. */
 const patience = 7 * 24 * hour;
+
+/** How long a running task can go without a sign of life, in milliseconds. */
+const silence = 60_000;
 
 /** Where a task is saved. Over HTTP, this is also its ID for the app's `schedule` and `wake()`. */
 export const taskKey = (id: string) => `harmonia:task:${id}`;
@@ -58,17 +63,17 @@ export async function saveTask(
   const state = options.state === undefined ? undefined : jsonRoundTrip(options.state);
   await parseState(`Task ${definition.id}`, definition.state, state);
   const id = crypto.randomUUID();
-  await write(store, id, { definitionId: definition.id, time, failures: 0, state });
+  const task: SavedTask = { definitionId: definition.id, time, failures: 0, state };
+  await store.set(taskKey(id), JSON.stringify(task), null);
   return { id, time };
 }
 
-function write(store: StateStore, id: string, task: SavedTask) {
-  return store.set(taskKey(id), JSON.stringify(task), null);
-}
+const parse = (saved: string): SavedTask => JSON.parse(saved);
 
-/** Deletes a task. Returns whether it was still waiting. */
+/** Deletes a task, and with it any new tries. Returns whether it was still waiting. */
 export async function deleteTask(store: StateStore, id: string) {
-  return (await store.take(taskKey(id))) !== null;
+  const saved = await store.take(taskKey(id));
+  return saved !== null && !parse(saved).running;
 }
 
 /**
@@ -79,13 +84,14 @@ export async function deleteTask(store: StateStore, id: string) {
  */
 export async function runTask(
   id: string,
-  { tasks, store, logger, context }: TaskApp,
+  app: TaskApp,
   due = Infinity,
 ): Promise<number | undefined> {
+  const { tasks, store, logger, context } = app;
   const saved = await store.get(taskKey(id));
   if (!saved) return undefined;
-  const task = JSON.parse(saved) as SavedTask;
-  if (task.time > due) return task.time;
+  const { running, ...task } = parse(saved);
+  if (task.time > due || (running && task.time > Date.now())) return task.time;
   const { definitionId, failures } = task;
   const { definition, module } = tasks.get(definitionId) ?? {};
   const log = createLog(logger(module?.name ?? definitionId), {
@@ -105,23 +111,63 @@ export async function runTask(
     return undefined;
   }
 
-  if (!(await claim(store, id, saved))) return undefined;
+  const wait = definition.retry?.[failures];
+  const pause = wait && milliseconds(wait);
+  const retryIn = (delay: number): SavedTask => ({
+    ...task,
+    time: Date.now() + delay,
+    failures: failures + 1,
+  });
+  const backup = pause
+    ? (): SavedTask => ({ ...retryIn(Math.max(pause, silence)), running: true })
+    : undefined;
+  const finish = await claim(store, id, saved, backup);
+  // Someone else changed it, so it might be due later now.
+  if (!finish) return runTask(id, app, task.time);
+
+  if (running) log.warn("task was interrupted, trying again");
   log.debug("running task");
+  let next: SavedTask | undefined;
   try {
     await definition.run({ ...context, state, log });
-    return undefined;
   } catch (error) {
-    const wait = definition.retry?.[failures];
-    log.error({ error: toError(error) }, wait ? "task failed, trying again later" : "task failed");
-    if (!wait) return undefined;
-    const time = Date.now() + milliseconds(wait);
-    await write(store, id, { ...task, time, failures: failures + 1 });
-    return time;
+    log.error({ error: toError(error) }, pause ? "task failed, trying again later" : "task failed");
+    if (pause) next = retryIn(pause);
   }
+  await finish(next);
+  return next?.time;
 }
 
-/** Deletes a task if it's still what was read, so that only one process runs it. */
-async function claim(store: StateStore, id: string, saved: string) {
-  if (!store.compareAndSet) return deleteTask(store, id);
-  return store.compareAndSet(taskKey(id), saved, null, null);
+/**
+ * Claims a task if it's still what was read, so that only one process runs it.
+ *
+ * @param backup - Creates the try that's left if this process dies. Without it, the task is deleted
+ * before it runs.
+ * @returns A function that saves the next try, or deletes the task if there's none. If another
+ * process was faster, `undefined`.
+ */
+async function claim(store: AtomicStateStore, id: string, saved: string, backup?: () => SavedTask) {
+  let current: string | null = saved;
+
+  async function replace(task?: SavedTask) {
+    const next = task ? JSON.stringify(task) : null;
+    const replaced = await store.compareAndSet(taskKey(id), current, next, null);
+    if (replaced) current = next;
+    return replaced;
+  }
+
+  if (!(await replace(backup?.()))) return undefined;
+  if (!backup) return async () => {};
+
+  let renewed: Promise<unknown> = Promise.resolve();
+  const timer = setInterval(() => {
+    // There's time for another one if this fails.
+    renewed = renewed.then(() => replace(backup())).catch(() => {});
+  }, silence / 3);
+  timer.unref?.();
+  return async (next?: SavedTask) => {
+    clearInterval(timer);
+    await renewed;
+    await replace(next);
+  };
 }

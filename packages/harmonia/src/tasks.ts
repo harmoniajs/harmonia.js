@@ -36,8 +36,8 @@ export interface TaskConfig<Schema extends StandardSchemaV1 | undefined> {
    */
   readonly state?: Schema;
   /**
-   * How long to wait before each new try if `run` throws, such as `["10s", "1m", "10m"]`. After the
-   * last one, it gives up.
+   * How long to wait before each new try if `run` throws or the bot crashes during it, such as
+   * `["10s", "1m", "10m"]`. After the last one, it gives up.
    *
    * @defaultValue Doesn't try again.
    */
@@ -68,10 +68,10 @@ export interface TaskDefinition<
    */
   schedule(options: TaskOptions<Schema>): Promise<string>;
   /**
-   * Cancels a scheduled task, or what's left of its retries.
+   * Cancels a scheduled task, or what's left of its retries. If it's running, it can still finish.
    *
    * @param id - What `schedule()` returned.
-   * @returns `false` if it already ran or was cancelled before.
+   * @returns `false` if it's running, done or already cancelled.
    */
   cancel(id: string): Promise<boolean>;
 }

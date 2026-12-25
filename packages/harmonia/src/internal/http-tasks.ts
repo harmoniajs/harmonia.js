@@ -7,7 +7,7 @@ import { editMessage } from "./http-views.js";
 import { wasThere } from "./rejection.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, taskKey, type RegisteredTask } from "./saved-tasks.js";
-import { createTaskQueue, type TaskQueue } from "./task-queue.js";
+import { atomic, createTaskQueue, type TaskQueue } from "./task-queue.js";
 
 export type HttpTasks = ReturnType<typeof createHttpTasks>;
 
@@ -37,7 +37,7 @@ export function createHttpTasks(
         if (tasks.get(definition.id)?.definition !== definition)
           throw new Error(`Register ${definition.id} in \`tasks\` before using it`);
         const start = alarm(env);
-        const { id, time } = await saveTask(store(), definition, options);
+        const { id, time } = await saveTask(atomic(store()), definition, options);
         await start(id, time);
         return id;
       },
@@ -54,7 +54,7 @@ export function createHttpTasks(
     const edit: TaskContext<any>["edit"] = (message, reply) =>
       wasThere(editMessage(config, env, message, reply));
     const context = { env, edit, ...actions(env, store) };
-    return runTask(id, { tasks, store: store(), logger, context }, due);
+    return runTask(id, { tasks, store: atomic(store()), logger, context }, due);
   }
 
   return {
