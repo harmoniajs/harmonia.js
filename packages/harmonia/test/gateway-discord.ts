@@ -96,6 +96,7 @@ export async function gatewayDiscord(
     guilds: { _add(data: object): void };
   };
   guilds._add({ id: "10", name: "Guild", channels: [], roles: [], members: [] });
+  client.rest.setToken("token");
   const detach = await app.attach(client);
 
   /**
@@ -133,9 +134,16 @@ export async function gatewayDiscord(
   const applicationCommand = (data: object, sender: Sender = {}) =>
     send(2, { id: "100", ...data }, sender);
 
+  /** Posts a component or modal, and returns it with its ID. Everyone can use it. */
+  async function sent<Component>(component: Component): Promise<Component> {
+    await app.api.channels.createMessage("3", { components: [component as any] });
+    return calls.pop()!.body.components[0];
+  }
+
   return {
     app,
     detach,
+    sent,
     calls,
     logged,
     warned,
@@ -221,7 +229,7 @@ export async function refundBot(
       },
     ],
   });
-  const { custom_id } = await refundButton.make({ label: "Refund", shared: true });
+  const { custom_id } = await bot.sent(refundButton({ label: "Refund" }));
   const ways = {
     "slash command": () => bot.command("refund"),
     "user command": () => bot.userCommand("refund", "7"),

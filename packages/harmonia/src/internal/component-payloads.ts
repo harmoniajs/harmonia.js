@@ -12,10 +12,10 @@ import {
   type ChannelType,
 } from "discord-api-types/v10";
 import type {
-  ButtonMakeOptions,
+  ButtonOptions,
   ButtonStyleName,
   ModalContent,
-  SelectMakeOptions,
+  SelectOptions,
   StringSelectChoice,
 } from "../component-settings.js";
 import type { FieldDescriptor } from "../field-descriptor.js";
@@ -68,7 +68,7 @@ export const stringSelectOptions = (options: readonly StringSelectChoice[]) =>
 
 export function stringSelectPayload(
   customId: string,
-  options: SelectMakeOptions & { options: readonly StringSelectChoice[] },
+  options: SelectOptions & { options: readonly StringSelectChoice[] },
 ): APIStringSelectComponent {
   return {
     type: ComponentType.StringSelect,
@@ -83,7 +83,7 @@ export function stringSelectPayload(
 
 export function buttonPayload(
   customId: string,
-  options: ButtonMakeOptions,
+  options: ButtonOptions,
 ): APIButtonComponentWithCustomId {
   const style = buttonStyle(options.style ?? "secondary");
   if (!options.label && !options.emoji) throw new Error("Button requires a label or emoji");
@@ -118,7 +118,7 @@ type NativeSelect =
 
 export function nativeSelectPayload<Type extends NativeSelect["type"]>(
   customId: string,
-  options: SelectMakeOptions,
+  options: SelectOptions,
   type: Type,
   channelTypes?: readonly ChannelType[],
 ): Extract<NativeSelect, { type: Type }> {

@@ -15,6 +15,7 @@ import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/sto
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import { createRedisStore, type RedisStoreClient } from "harmonia.js/stores/redis";
 import { testBot, type TestUser } from "harmonia.js/testing";
+import * as ui from "harmonia.js/ui";
 
 const stringSchema: StandardSchemaV1<string> = {
   "~standard": {
@@ -41,12 +42,12 @@ const ping = command({
     text: option.string("Text"),
     channel: option.channel("Channel", { channelTypes: [ChannelType.GuildText] }),
   },
-  async run({ api, make, options }) {
+  async run({ api, options }) {
     const { id } = await api.channels.createMessage(options.channel.id, { content: "Hi!" });
     await api.rest.put(`/messages/${id}/pong`, { reason: options.text });
     if (options.channel.type !== ChannelType.GuildText) return "Pick a text channel.";
-    await make(action, { label: options.text, state: options.text });
-    return options.text;
+    const button = action({ label: options.text, state: options.text });
+    return { content: options.text, components: [ui.row(button)] };
   },
 });
 

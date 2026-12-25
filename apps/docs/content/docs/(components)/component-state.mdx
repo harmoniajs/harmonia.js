@@ -12,10 +12,10 @@ const cancel = button({
   run: ({ state }) => cancelOrder(state.orderId),
 });
 
-await make(cancel, { label: "Cancel", state: { orderId: "A-1042" } });
+cancel({ label: "Cancel", state: { orderId: "A-1042" } });
 ```
 
-`state` takes a schema from Zod, Valibot, ArkType or anything else that supports [Standard Schema](https://standardschema.dev). Harmonia checks the data against it when you create the button and again when someone clicks.
+`state` takes a schema from Zod, Valibot, ArkType or anything else that supports [Standard Schema](https://standardschema.dev). Harmonia checks the data against it when it sends the button and again when someone clicks.
 
 The data is stored as JSON in your [store](../stores/index.mdx). It isn't encrypted, so save an ID rather than a secret.
 
@@ -30,7 +30,7 @@ const remind = button({
   run: ({ state }) => `Set for ${state.at.toUTCString()}.`,
 });
 
-await make(remind, { label: "Remind me", state: { at: new Date().toISOString() } });
+remind({ label: "Remind me", state: { at: new Date().toISOString() } });
 ```
 
 You pass what the schema accepts. The handler gets what it returns.

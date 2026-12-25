@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { ChannelType, EmbedBuilder } from "discord.js";
-import { z } from "zod";
 import * as http from "../src/http.js";
 import { testBot as httpBot } from "../src/http/testing.js";
 import * as gateway from "../src/index.js";
@@ -70,8 +69,8 @@ describe.each(runtimes)("over $runtime", ({ button, command, testBot, userComman
     const join = button({ id: "join", run: () => "Welcome!" });
     const invite = command({
       ...start,
-      async run({ bot, make }: any) {
-        const button = await make(join, { shared: true, label: "Join" });
+      async run({ bot }) {
+        const button = join({ shared: true, label: "Join" });
         await bot.send("7", ui.message("Movie night!", ui.row(button)));
         return "Done.";
       },
@@ -320,7 +319,7 @@ test("a task and other code can use it", async () => {
   const overHttp = httpBot({
     state,
     tasks: [later],
-    commands: [http.command({ ...start, run: ({ schedule }) => schedule(later, { in: "1h" }) })],
+    commands: [http.command({ ...start, run: () => later.schedule({ in: "1h" }) })],
   });
   expect(() => discordJs.app.bot).toThrow("Attach Harmonia before using `bot` or `api`");
   for (const bot of [discordJs, overHttp]) {
@@ -331,62 +330,4 @@ test("a task and other code can use it", async () => {
   await overHttp.app.bot().send("7", "A new version is out!");
   for (const { messages } of [discordJs, overHttp])
     expect(messages).toMatchObject([{ content: "Stretch!" }, { content: "A new version is out!" }]);
-});
-
-describe("over HTTP, buttons without an interaction", () => {
-  const rate = http.button({
-    id: "rate",
-    state: z.object({ order: z.string() }),
-    run: ({ state }) => `Thanks for rating order ${state.order}!`,
-  });
-  const sam = { username: "sam", id: "1234" };
-  const env = {} as http.HttpEnv;
-
-  test("a task sends one to a user", async () => {
-    const ask = http.task({
-      id: "ask",
-      async run({ bot, make }) {
-        const options = { label: "Rate it", ownerId: sam.id, state: { order: "7" } };
-        await bot.send("7", { components: [ui.row(await make(rate, options))] });
-      },
-    });
-    const order = http.command({ ...start, run: ({ schedule }) => schedule(ask, { in: "1h" }) });
-    const bot = httpBot({ commands: [order], components: [rate], tasks: [ask] });
-    await bot.command("start");
-    await bot.runTasks();
-    const [message] = bot.messages;
-    const refused = await message!.click("Rate it", { as: { username: "alex" } });
-    expect(refused.content).toBe("This interaction belongs to someone else.");
-    const thanks = await message!.click("Rate it", { as: sam });
-    expect(thanks.content).toBe("Thanks for rating order 7!");
-  });
-
-  test("other code sends one to everyone", async () => {
-    const hello = http.command({ ...start, run: () => "Hello!" });
-    const bot = httpBot({ commands: [hello], components: [rate] });
-    await bot.command("start");
-    const options = { label: "Rate it", shared: true, state: { order: "7" } } as const;
-    const button = await bot.app.make(env, rate, options);
-    await bot.app.bot().send("7", { components: [ui.row(button)] });
-    for (const as of [sam, { username: "alex" }]) {
-      const thanks = await bot.messages[0]!.click("Rate it", { as });
-      expect(thanks.content).toBe("Thanks for rating order 7!");
-    }
-  });
-
-  test("they have to be registered, and belong to someone", async () => {
-    const { app } = httpBot({ components: [rate] });
-    const other = http.button({ id: "other", run: () => "Hi!" });
-    await expect(app.make(env, other, { label: "Hi", shared: true })).rejects.toThrow(
-      "Register other in `components` before using it",
-    );
-    const nobody = { label: "Rate it", state: { order: "7" } };
-    // @ts-expect-error nobody could click it
-    await expect(app.make(env, rate, nobody)).rejects.toThrow("requires an owner");
-    http.task({
-      id: "ask",
-      // @ts-expect-error nobody could click it
-      run: ({ make }) => make(rate, nobody),
-    });
-  });
 });

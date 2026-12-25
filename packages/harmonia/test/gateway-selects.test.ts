@@ -26,13 +26,14 @@ test("a string select validates and transforms each value, in the order picked",
     run: ({ values }) => values.join(", "),
   });
   const bot = await gatewayDiscord({ modules: [{ components: [sizes] }] });
-  const { custom_id } = await sizes.make({
-    shared: true,
-    options: [
-      { label: "Small", value: "small" },
-      { label: "Large", value: "large" },
-    ],
-  });
+  const { custom_id } = await bot.sent(
+    sizes({
+      options: [
+        { label: "Small", value: "small" },
+        { label: "Large", value: "large" },
+      ],
+    }),
+  );
   const type = ComponentType.StringSelect;
 
   expect(await bot.click(custom_id, { type, values: ["large", "small"] })).toMatchObject([
@@ -46,7 +47,7 @@ test("a string select validates and transforms each value, in the order picked",
 test("a user select gives users outside a server", async () => {
   const invite = userSelect({ id: "invite", run: ({ values }) => describe(values) });
   const bot = await gatewayDiscord({ modules: [{ components: [invite] }] });
-  const { custom_id } = await invite.make({ shared: true });
+  const { custom_id } = await bot.sent(invite());
 
   const picked = await bot.click(custom_id, {
     type: ComponentType.UserSelect,
@@ -60,7 +61,7 @@ test("a user select gives users outside a server", async () => {
 test("a user select gives members for people in the server and users for the rest", async () => {
   const invite = userSelect({ id: "invite", run: ({ values }) => describe(values) });
   const bot = await gatewayDiscord({ modules: [{ components: [invite] }] });
-  const { custom_id } = await invite.make({ shared: true });
+  const { custom_id } = await bot.sent(invite());
 
   const picked = await bot.click(custom_id, {
     guild: true,
@@ -75,7 +76,7 @@ test("a user select gives members for people in the server and users for the res
 test("a role select gives roles in the order picked", async () => {
   const grant = roleSelect({ id: "grant", run: ({ values }) => describe(values) });
   const bot = await gatewayDiscord({ modules: [{ components: [grant] }] });
-  const { custom_id } = await grant.make({ shared: true });
+  const { custom_id } = await bot.sent(grant());
 
   const picked = await bot.click(custom_id, {
     guild: true,
@@ -93,7 +94,7 @@ test("a channel select gives channels in the order picked", async () => {
     run: ({ values }) => values.map(({ id }) => `<#${id}>`).join(" "),
   });
   const bot = await gatewayDiscord({ modules: [{ components: [announce] }] });
-  const { custom_id } = await announce.make({ shared: true });
+  const { custom_id } = await bot.sent(announce());
 
   const picked = await bot.click(custom_id, {
     type: ComponentType.ChannelSelect,
@@ -107,7 +108,7 @@ test("a channel select gives channels in the order picked", async () => {
 test("a mentionable select gives roles, users and members in the order picked", async () => {
   const notify = mentionableSelect({ id: "notify", run: ({ values }) => describe(values) });
   const bot = await gatewayDiscord({ modules: [{ components: [notify] }] });
-  const { custom_id } = await notify.make({ shared: true });
+  const { custom_id } = await bot.sent(notify());
 
   const picked = await bot.click(custom_id, {
     guild: true,
@@ -122,7 +123,7 @@ test("a mentionable select gives roles, users and members in the order picked", 
 test("a pick that Discord didn't resolve is handled as an error", async () => {
   const grant = roleSelect({ id: "grant", run: ({ values }) => describe(values) });
   const bot = await gatewayDiscord({ modules: [{ components: [grant] }] });
-  const { custom_id } = await grant.make({ shared: true });
+  const { custom_id } = await bot.sent(grant());
 
   const picked = await bot.click(custom_id, { type: ComponentType.RoleSelect, values: ["99"] });
 

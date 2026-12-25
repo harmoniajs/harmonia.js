@@ -160,7 +160,7 @@ test("a task and other code can use it over HTTP", async () => {
   });
   const vip = http.command({
     ...about,
-    run: ({ schedule }) => schedule(expire, { in: "30d", state: { user: "2" } }),
+    run: () => expire.schedule({ in: "30d", state: { user: "2" } }),
   });
   const bot = httpBot({
     commands: [vip],

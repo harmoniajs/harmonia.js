@@ -11,17 +11,15 @@ run: ({ interaction, options }) => `${interaction.user.displayName} said ${optio
 
 These are always there:
 
-| Name          | What it is                                                                                                 |
-| ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `interaction` | The Discord.js interaction.                                                                                |
-| `bot`         | [Sends messages](./messages.mdx) anywhere, such as in another channel or a DM.                             |
-| `api`         | Does [anything else in Discord](./discord-api.mdx), such as giving a role.                                 |
-| `log`         | Writes to your [logs](<../(application)/application.mdx#logging>).                                         |
-| `module`      | The [module](<../(application)/modules.mdx>) it's in.                                                      |
-| `make()`      | Creates a [button](<../(components)/components.mdx>) or [select menu](<../(components)/select-menus.mdx>). |
-| `open()`      | Creates a [modal](<../(components)/modals.mdx>). Return it to show it.                                     |
-| `mount()`     | Sends a [Solid view](../ui/durable.mdx#update-it-from-other-code) and gives you its handle.                |
-| `send()`      | [Replies right away](./responses.mdx#reply-yourself) and gives you the message's IDs.                      |
+| Name          | What it is                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------- |
+| `interaction` | The Discord.js interaction.                                                                 |
+| `bot`         | [Sends messages](./messages.mdx) anywhere, such as in another channel or a DM.              |
+| `api`         | Does [anything else in Discord](./discord-api.mdx), such as giving a role.                  |
+| `log`         | Writes to your [logs](<../(application)/application.mdx#logging>).                          |
+| `module`      | The [module](<../(application)/modules.mdx>) it's in.                                       |
+| `mount()`     | Sends a [Solid view](../ui/durable.mdx#update-it-from-other-code) and gives you its handle. |
+| `send()`      | [Replies right away](./responses.mdx#reply-yourself) and gives you the message's IDs.       |
 
 The rest depends on the handler:
 

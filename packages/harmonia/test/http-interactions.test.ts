@@ -53,11 +53,9 @@ test("a button keeps its state and owner across handlers", async () => {
     state: createMemoryStore(),
     components: [greet],
     commands: [
-      reply(async ({ make }) => ({
+      reply(() => ({
         content: "Hi",
-        components: [
-          ui.row(await make(greet, { label: "Greet", state: { at: "2026-01-02T00:00:00Z" } })),
-        ],
+        components: [ui.row(greet({ label: "Greet", state: { at: "2026-01-02T00:00:00Z" } }))],
       })),
     ],
   });
@@ -86,8 +84,8 @@ test("a one-use button runs once, and only after its guards allow it", async () 
     state: createMemoryStore(),
     components: [claim],
     commands: [
-      reply(async ({ make }) => ({
-        components: [ui.row(await make(claim, { label: "Claim", shared: true }))],
+      reply(() => ({
+        components: [ui.row(claim({ label: "Claim", shared: true }))],
       })),
     ],
   });
@@ -119,8 +117,8 @@ test("a button whose state no longer fits is unavailable until the change is und
     state,
     components: [before],
     commands: [
-      reply(async ({ make }) => ({
-        components: [ui.row(await make(before, { label: "Ship", state: { order: "7" } }))],
+      reply(() => ({
+        components: [ui.row(before({ label: "Ship", state: { order: "7" } }))],
       })),
     ],
   });
@@ -163,8 +161,8 @@ test("a control can update its message, reply privately or finish silently", asy
       state: createMemoryStore(),
       components: [now, later, broken],
       commands: [
-        reply(async ({ make }) => ({
-          components: [ui.row(await make(from, { label: "Go", state: kind }))],
+        reply(() => ({
+          components: [ui.row(from({ label: "Go", state: kind }))],
         })),
       ],
     });
@@ -217,20 +215,20 @@ test("selects validate or resolve their values in order", async () => {
     state: createMemoryStore(),
     components: [color, user, role, channel, either],
     commands: [
-      reply(async ({ make }) => ({
+      reply(() => ({
         components: [
           ui.row(
-            await make(color, {
+            color({
               options: [
                 { label: "Red", value: "red" },
                 { label: "Blue", value: "blue" },
               ],
             }),
           ),
-          ui.row(await make(user, { maxValues: 2 })),
-          ui.row(await make(role)),
-          ui.row(await make(channel)),
-          ui.row(await make(either)),
+          ui.row(user({ maxValues: 2 })),
+          ui.row(role()),
+          ui.row(channel()),
+          ui.row(either()),
         ],
       })),
     ],
@@ -274,9 +272,9 @@ test("a modal opens from a command and receives its fields and state", async () 
     state: createMemoryStore(),
     components: [feedback, simple],
     commands: [
-      reply(({ open }) => open(feedback, { state: { topic: "Docs" } })),
-      command({ name: "simple", description: "Simple", run: ({ open }) => open(simple) }),
-      command({ name: "late", description: "Late", defer: true, run: ({ open }) => open(simple) }),
+      reply(() => feedback({ state: { topic: "Docs" } })),
+      command({ name: "simple", description: "Simple", run: () => simple() }),
+      command({ name: "late", description: "Late", defer: true, run: () => simple() }),
     ],
   });
   const opened = await bot.command("run");
@@ -371,8 +369,8 @@ test("a long update is as private as the message that the button is on", async (
     state,
     components: [read],
     commands: [
-      reply(async ({ make }) => ({
-        components: [ui.row(await make(read, { label: "Read" }))],
+      reply(() => ({
+        components: [ui.row(read({ label: "Read" }))],
       })),
     ],
   });
@@ -408,8 +406,8 @@ test("app and module guards run before a handler's own", async () => {
         guards: [track("module")],
         components: [press],
         commands: [
-          reply(async ({ make }) => ({
-            components: [ui.row(await make(press, { label: "Press" }))],
+          reply(() => ({
+            components: [ui.row(press({ label: "Press" }))],
           })),
         ],
       }),
@@ -501,9 +499,7 @@ test("explains missing stores, duplicate definitions and unregistered controls",
   expect(setup({ state: createMemoryStore(), components: [press, press] })).toThrow("Duplicate");
   expect(setup({ state: () => createMemoryStore(), resident: true })).toThrow("needs a store");
   const bot = httpDiscord({
-    commands: [
-      reply(async ({ make }) => ({ components: [ui.row(await make(press, { label: "Press" }))] })),
-    ],
+    commands: [reply(() => ({ components: [ui.row(press({ label: "Press" }))] }))],
   });
   await bot.command("run");
   expect(bot.logged[0]?.error.message).toContain("Register press");
@@ -521,10 +517,8 @@ test("opens the store once per request, and only when something needs it", async
     },
     commands: [
       command({ name: "plain", description: "Plain", run: () => "ok" }),
-      reply(async ({ make }) => ({
-        components: [
-          ui.row(await make(press, { label: "One" }), await make(press, { label: "Two" })),
-        ],
+      reply(() => ({
+        components: [ui.row(press({ label: "One" }), press({ label: "Two" }))],
       })),
     ],
   });
@@ -573,13 +567,13 @@ test("types state, values, fields and optional arguments", () => {
   // @ts-expect-error a command has to return a reply
   command({ name: "silent", description: "Silent", run() {} });
   button({ id: "silent", run() {} });
-  reply(async ({ make }) => {
-    await make(plain);
-    await make(typed, { label: "Go", state: { id: 1 }, shared: true });
+  reply(() => {
+    plain();
+    typed({ label: "Go", state: { id: 1 }, shared: true });
     // @ts-expect-error the button needs state
-    await make(typed, { label: "Go" });
+    typed({ label: "Go" });
     // @ts-expect-error a shared control has no owner
-    await make(plain, { shared: true, ownerId: "1" });
+    plain({ shared: true, ownerId: "1" });
     return "ok";
   });
 });

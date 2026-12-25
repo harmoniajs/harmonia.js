@@ -128,13 +128,13 @@ const autocomplete = command({
       return [{ name: typed, value: count ?? 0 }];
     },
   },
-  async run({ make, open }) {
-    await make(users, {});
-    await make(roles, {});
-    await make(channels, {});
-    await make(mentionables, {});
-    await make(choices, { options: [{ label: "One", value: "one" }] });
-    return open(form, {});
+  run() {
+    users({});
+    roles({});
+    channels({});
+    mentionables({});
+    choices({ options: [{ label: "One", value: "one" }] });
+    return form({});
   },
 });
 
@@ -383,10 +383,10 @@ test("over HTTP, a task's own handlers can schedule it", () => {
   const daily = httpTask({
     id: "daily",
     state: z.object({ channel: z.string() }),
-    async run({ schedule, state }) {
-      const id: string = await schedule(daily, { in: "1d", state });
+    async run({ state }) {
+      const id: string = await daily.schedule({ in: "1d", state });
       // @ts-expect-error the schema needs a channel
-      void (() => schedule(daily, { in: "1d", state: { id } }));
+      void (() => daily.schedule({ in: "1d", state: { id } }));
     },
   });
   defineHttpModule({ tasks: [daily] });

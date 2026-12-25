@@ -216,9 +216,9 @@ describe.each(runtimes)("over $runtime", (library) => {
       id: "shop",
       size: 2,
       idle: "5m",
-      render: async (items: string[], { make }) => ({
+      render: (items: string[]) => ({
         content: items.join(),
-        components: [ui.row(await make(buy, { label: "Buy" }))],
+        components: [ui.row(buy({ label: "Buy" }))],
       }),
     });
     const show = command({ name: "shop", description: "Show the shop", run: () => shop(letters) });
@@ -248,9 +248,9 @@ describe.each(runtimes)("over $runtime", (library) => {
       id: "list",
       size: 1,
       idle: "5m",
-      render: async ([item]: string[], { make }) => ({
+      render: ([item]: string[]) => ({
         content: item,
-        components: [ui.row(await make(open, { label: "Open" }))],
+        components: [ui.row(open({ label: "Open" }))],
       }),
     });
     const show = command({ name: "list", description: "Show a list", run: () => list(letters) });
@@ -329,8 +329,8 @@ describe.each(runtimes)("over $runtime", (library) => {
     const shop = pages({
       id: "shop",
       size: 1,
-      async render([item]: string[], { make }) {
-        const row = ui.row(await make(buy, { label: "Buy", state: item! }));
+      render([item]: string[]) {
+        const row = ui.row(buy({ label: "Buy", state: item! }));
         return { content: item, components: [row] };
       },
     });
@@ -347,8 +347,8 @@ describe.each(runtimes)("over $runtime", (library) => {
     const shop = pages({
       id: "shop",
       size: 1,
-      async render([item]: string[], { make }) {
-        const row = ui.row(await make(buy, { label: "Buy", state: item! }));
+      render([item]: string[]) {
+        const row = ui.row(buy({ label: "Buy", state: item! }));
         return { content: item, components: [row] };
       },
     });
@@ -420,9 +420,9 @@ describe.each(runtimes)("over $runtime", (library) => {
     const menu = command({
       name: "menu",
       description: "Show the menu",
-      run: async ({ make }) => ({
+      run: () => ({
         content: "Menu",
-        components: [ui.row(await make(open, { label: "Open" }))],
+        components: [ui.row(open({ label: "Open" }))],
       }),
     });
     const bot = testBot({ modules: [{ commands: [menu], components: [open, list] }] });

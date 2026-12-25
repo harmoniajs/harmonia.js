@@ -31,6 +31,7 @@ import type { StateStore } from "../store.js";
 import { modalPayload } from "./component-payloads.js";
 import { createBot, editMessage } from "./create-bot.js";
 import { edited, outgoing } from "./discord-request.js";
+import type { DraftContext } from "./drafts.js";
 import { storeFor } from "./http-config.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { createHttpApi } from "./http-rest.js";
@@ -52,6 +53,7 @@ interface Scope {
 export function createHttpViews(
   config: HttpConfig,
   definitions: ReadonlyMap<string, ViewDefinition>,
+  components: DraftContext["components"],
   logger: LoggerFactory,
 ) {
   const { resident = false, schedule } = config;
@@ -63,7 +65,7 @@ export function createHttpViews(
 
   /** Creates what a request or task needs, until it calls `close()`. */
   function open({ env, state, about }: Scope) {
-    const api = createHttpApi(config, env);
+    const api = createHttpApi(config, env, { components, store: state });
     const runtimes = resident ? shared : new Map<Integration, IntegrationRuntime>();
     // A resident view outlives the request that loaded it.
     const source = resident ? undefined : about;
@@ -107,12 +109,17 @@ export function createHttpViews(
   const background = (env: HttpEnv, about: object) =>
     open({ env, state: storeFor(config, env), about });
 
+  /** Creates an `api` for other code. */
+  const api = (env: HttpEnv) =>
+    createHttpApi(config, env, { components, store: storeFor(config, env) });
+
   return {
     open,
+    api,
     /** Creates a `bot` for other code. Without a request, a view closes as soon as it's sent. */
     bot: (env: HttpEnv): Bot =>
       createBot({
-        api: createHttpApi(config, env),
+        api: api(env),
         read: outgoing,
         async mount(view, context) {
           const scope = background(env, {});

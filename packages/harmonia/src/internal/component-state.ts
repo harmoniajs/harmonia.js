@@ -59,6 +59,10 @@ export const refusals: Readonly<Record<ViewRefusal, string>> = {
   changed: "This message changed. Try again.",
 };
 
+export const newToken = () => crypto.randomUUID().replaceAll("-", "");
+
+export const componentId = (token: string) => `h:${token}`;
+
 export const storeKey = (token: string) => `harmonia:component:${token}`;
 
 /** Finds the key that a component is saved under. Buttons of `pages()` end in one or two numbers. */
@@ -112,24 +116,18 @@ function parseInstance(serialized: string): ComponentInstance {
   return { definitionId: data.definitionId, shared: data.shared, ownerId, state };
 }
 
-/** Saves a component and returns its custom ID. */
-export async function mintComponent(...args: Parameters<typeof createComponent>) {
-  const { token } = await createComponent(...args);
-  return `h:${token}`;
-}
-
 /** Saves a component. Returns its token, and the state as a handler will receive it. */
 export async function createComponent(
   store: StateStore,
   definition: Definition<StandardSchemaV1 | undefined>,
   input: unknown,
   ownership: ComponentOwnership,
+  token = newToken(),
 ) {
   if (!ownership.shared && !ownership.ownerId)
     throw new Error("A private component requires an owner");
   const saved = input === undefined ? undefined : jsonRoundTrip(input);
   const state = await parseState(`Component ${definition.id}`, definition.state, saved);
-  const token = crypto.randomUUID().replaceAll("-", "");
   const instance: ComponentInstance = { definitionId: definition.id, ...ownership, state: saved };
   await store.set(storeKey(token), JSON.stringify(instance), lifetimeOf(definition));
   return { token, state };

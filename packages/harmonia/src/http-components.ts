@@ -18,14 +18,15 @@ import {
 } from "discord-api-types/v10";
 import {
   validateResponsePolicy,
-  type BoundButtonMakeOptions,
-  type BoundNativeSelectMakeOptions,
-  type BoundStringSelectMakeOptions,
+  type ButtonInput,
   type ComponentConsume,
   type ComponentLifetime,
   type ComponentState,
   type ComponentStateInput,
+  type Create,
   type ModalContent,
+  type SelectInput,
+  type StringSelectInput,
 } from "./component-settings.js";
 import { readFields, type InferFields, type SubmittedModal } from "./field-descriptor.js";
 import type { HttpFieldMap } from "./http-fields.js";
@@ -39,6 +40,7 @@ import {
   stringSelectPayload,
 } from "./internal/component-payloads.js";
 import { parseSelectValues } from "./internal/component-state.js";
+import { defineComponent } from "./internal/drafts.js";
 import type { ModalTexts } from "./locale-texts.js";
 import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
@@ -62,8 +64,8 @@ interface ComponentSettings<State extends Schema> {
   /** A unique ID, saved with every instance. Renaming it breaks buttons already sent. */
   readonly id: string;
   /**
-   * Validates the data that `make()` or `open()` saves for `run`. Works with Zod, Valibot, ArkType
-   * and any other Standard Schema library.
+   * Validates the data that's saved for `run`. Works with Zod, Valibot, ArkType and any other
+   * Standard Schema library.
    */
   readonly state?: State;
   /**
@@ -98,13 +100,11 @@ interface ComponentConfig<
     ComponentSettings<State>,
     Handler<ComponentContext<Interaction> & { state: ComponentState<State> } & Extra, Guards> {}
 
-/** A button, select menu or modal. Create an instance with `make()` or `open()`. */
+/** A button, select menu or modal. Call it to create one to send. */
 export interface HttpComponent<Options extends object = never, Data = unknown>
-  extends ComponentSettings<Schema>, Handler<ComponentContext> {
+  extends Create<Options, Data>, ComponentSettings<Schema>, Handler<ComponentContext> {
   /** The kind of component. */
   readonly type: ComponentType | "modal" | "pages";
-  /** @internal */
-  build(customId: string, options: Options, texts?: ModalTexts): Data;
   /** @internal */
   read(interaction: Submission, shared: boolean): object | Promise<object>;
 }
@@ -119,16 +119,18 @@ function define<
 >(
   config: ComponentConfig<State, Interaction, Extra, Guards>,
   type: HttpComponent["type"],
-  build: HttpComponent<Options, Data>["build"],
+  build: (customId: string, options: Options, texts?: ModalTexts) => Data & object,
   read: (interaction: Submission) => Extra | Promise<Extra>,
 ): HttpComponent<Options, Data> {
   validateResponsePolicy(config);
   // Dispatch checks the interaction's type before it runs any guards.
-  return { ...config, type, build, read } as HttpComponent<Options, Data>;
+  return defineComponent({ ...config, type, read }, build, (_, { id }) => {
+    throw new Error(`Return ${id}() from a handler, or send it with \`bot\` or \`api\``);
+  });
 }
 
 /**
- * Defines a button. Register it in `components`, then create one with `make()`.
+ * Defines a button. Register it in `components`, then call it to create one.
  *
  * @param config - The button's ID, settings and click handler.
  * @returns The definition.
@@ -143,7 +145,8 @@ function define<
  * });
  *
  * // In a handler:
- * await make(approve, { label: "Approve", state: { request: "PTO" } });
+ * const button = approve({ label: "Approve", state: { request: "PTO" } });
+ * return { content: "PTO on Friday?", components: [ui.row(button)] };
  * ```
  */
 export function button<
@@ -151,7 +154,7 @@ export function button<
   const Guards extends ButtonChecks = ButtonChecks,
 >(
   config: ComponentConfig<State, APIMessageComponentButtonInteraction, object, Guards>,
-): HttpComponent<BoundButtonMakeOptions<State>, APIButtonComponentWithCustomId> {
+): HttpComponent<ButtonInput<State>, APIButtonComponentWithCustomId> {
   return define(config, ComponentType.Button, buttonPayload, () => ({}));
 }
 
@@ -166,7 +169,7 @@ type SelectConfig<State extends Schema, Value, Guards extends SelectChecks> = Co
 >;
 
 /**
- * Defines a select menu of your own items, which you pass to `make()`.
+ * Defines a select menu of your own items, which you pass when you create one.
  *
  * @param config - The menu's ID, settings and handler. `value` validates each picked value.
  * @returns The definition.
@@ -177,10 +180,15 @@ export function stringSelect<
   const Guards extends SelectChecks = SelectChecks,
 >(
   config: SelectConfig<State, SchemaOutput<Value>, Guards> & { readonly value: Value },
-): HttpComponent<BoundStringSelectMakeOptions<State>, APIStringSelectComponent> {
-  return define(config, ComponentType.StringSelect, stringSelectPayload, async (interaction) => ({
-    values: await parseSelectValues(config.value, selection(interaction).values),
-  }));
+): HttpComponent<StringSelectInput<State>, APIStringSelectComponent> {
+  return define(
+    config,
+    ComponentType.StringSelect,
+    (customId, options: StringSelectInput<State>) => stringSelectPayload(customId, options),
+    async (interaction) => ({
+      values: await parseSelectValues(config.value, selection(interaction).values),
+    }),
+  );
 }
 
 /**
@@ -194,7 +202,7 @@ export function userSelect<
   const Guards extends SelectChecks = SelectChecks,
 >(
   config: SelectConfig<State, APIUser, Guards>,
-): HttpComponent<BoundNativeSelectMakeOptions<State>, APIUserSelectComponent> {
+): HttpComponent<SelectInput<State>, APIUserSelectComponent> {
   return nativeSelect(config, ComponentType.UserSelect, ({ users }, id) => users?.[id]);
 }
 
@@ -209,7 +217,7 @@ export function roleSelect<
   const Guards extends SelectChecks = SelectChecks,
 >(
   config: SelectConfig<State, APIRole, Guards>,
-): HttpComponent<BoundNativeSelectMakeOptions<State>, APIRoleSelectComponent> {
+): HttpComponent<SelectInput<State>, APIRoleSelectComponent> {
   return nativeSelect(config, ComponentType.RoleSelect, ({ roles }, id) => roles?.[id]);
 }
 
@@ -227,7 +235,7 @@ export function channelSelect<
   config: SelectConfig<State, APIInteractionDataResolvedChannel, Guards> & {
     readonly channelTypes?: readonly ChannelType[];
   },
-): HttpComponent<BoundNativeSelectMakeOptions<State>, APIChannelSelectComponent> {
+): HttpComponent<SelectInput<State>, APIChannelSelectComponent> {
   return nativeSelect(
     config,
     ComponentType.ChannelSelect,
@@ -248,7 +256,7 @@ export function mentionableSelect<
   const Guards extends SelectChecks = SelectChecks,
 >(
   config: SelectConfig<State, APIUser | APIRole, Guards>,
-): HttpComponent<BoundNativeSelectMakeOptions<State>, APIMentionableSelectComponent> {
+): HttpComponent<SelectInput<State>, APIMentionableSelectComponent> {
   return nativeSelect(
     config,
     ComponentType.MentionableSelect,
@@ -276,7 +284,7 @@ function nativeSelect<
   return define(
     config,
     type,
-    (customId, options: BoundNativeSelectMakeOptions<State>) =>
+    (customId, options: SelectInput<State>) =>
       nativeSelectPayload(customId, options, type, channelTypes),
     (interaction) => {
       const data = selection(interaction);
@@ -313,7 +321,7 @@ interface ModalConfig<State extends Schema, Fields extends HttpFieldMap, Guards 
 }
 
 /**
- * Defines a modal. Register it in `components`, then return `open()` from a handler.
+ * Defines a modal. Register it in `components`, then call it in a handler and return the result.
  *
  * @param config - The modal's ID, title, fields and submission handler.
  * @returns The definition.
@@ -328,7 +336,7 @@ interface ModalConfig<State extends Schema, Fields extends HttpFieldMap, Guards 
  * });
  *
  * // In a command, button or select menu:
- * return open(feedback);
+ * return feedback();
  * ```
  */
 export function modal<

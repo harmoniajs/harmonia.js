@@ -1,18 +1,13 @@
 import type {
   APIApplicationCommandInteraction,
-  APIComponentInMessageActionRow,
   APIMessageComponentInteraction,
-  APIModalInteractionResponseCallbackData,
   APIModalSubmitInteraction,
 } from "discord-api-types/v10";
-import type { OptionalArguments } from "./component-settings.js";
 import type { BotContext } from "./http-bot.js";
 import type { HttpModule } from "./http.js";
 import type { GuardCheck, GuardedContext } from "./http-guards.js";
-import type { HttpComponent } from "./http-components.js";
 import type { Cooldown } from "./http-messages.js";
 import type { EphemeralReply, HttpReply, HttpResult } from "./http-replies.js";
-import type { TaskActions } from "./http-tasks.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
 import type { SentMessage } from "./sent-message.js";
@@ -40,25 +35,8 @@ declare global {
 /** The type of `env`: `Register["env"]` if you set it, otherwise `Cloudflare.Env`. */
 export type HttpEnv = Register extends { env: infer Env } ? Env : Cloudflare.Env;
 
-/** Who can use a component. By default, the user whose interaction created it. */
-export type HttpOwner = { ownerId?: string; shared?: never } | { ownerId?: never; shared: true };
-
-/** Creates a component. Without a user to assume, `Owner` makes the options say who can use it. */
-export interface Create<Kind, Owner = HttpOwner> {
-  /**
-   * @param component - The definition, registered in `components`.
-   * @param options - How it looks, its state if it has a schema, and who can use it: `ownerId` for
-   * one user, or `shared: true` for everyone.
-   * @returns The component.
-   */
-  <Options extends object, Data extends Kind>(
-    component: HttpComponent<Options, Data>,
-    ...options: OptionalArguments<NoInfer<Options> & Owner>
-  ): Promise<Data>;
-}
-
 /** What every handler and guard receives. */
-export interface HandlerContext extends TaskActions, BotContext {
+export interface HandlerContext extends BotContext {
   /** The `env` passed to `fetch`. */
   env: HttpEnv;
   /** Discord's interaction payload. */
@@ -70,13 +48,6 @@ export interface HandlerContext extends TaskActions, BotContext {
   module?: HttpModule;
   /** Logs under the module's name, with the handler's name and the interaction's ID. */
   log: Log;
-  /**
-   * Creates a button or select menu. Only this user can use it, unless you pass `shared: true` or
-   * an `ownerId`. On a page of a shared list, everyone can.
-   */
-  make: Create<APIComponentInMessageActionRow>;
-  /** Creates a modal. Return it to show it. */
-  open: Create<APIModalInteractionResponseCallbackData>;
   /** Sends a view as the reply and returns its handle. Return the handle as well. */
   mount: BoundMount;
   /**

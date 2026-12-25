@@ -11,6 +11,7 @@ import {
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
+import type { ComponentOwnership } from "../component-settings.js";
 import type { HttpConfig, HttpModule } from "../http.js";
 import type { AutocompleteChoices, HttpCommand, SlashCommand } from "../http-commands.js";
 import { isDenied, runGuards } from "../guard-checks.js";
@@ -36,9 +37,9 @@ import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
+import { everyone, saveDrafts } from "./drafts.js";
 import { storeFor } from "./http-config.js";
 import type { HttpIdle } from "./http-idle.js";
-import { createMake } from "./http-make.js";
 import type { HttpTasks } from "./http-tasks.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
@@ -139,7 +140,7 @@ export async function dispatch(
   const log = logger("harmonia");
 
   try {
-    await route(interaction);
+    await tasks.within(env, state, () => route(interaction));
   } catch (cause) {
     log.error({ error: toError(cause), interactionId }, "dispatch failed");
     if (!responder.replied) await apologize();
@@ -176,7 +177,17 @@ export async function dispatch(
   /** What someone sees if they can't use a component or view. */
   async function refusal(interaction: Handled, reason: ViewRefusal) {
     const message = config.messages?.[reason] ?? refusals[reason];
-    return message instanceof Function ? message({ env, interaction }) : message;
+    return save(message instanceof Function ? message({ env, interaction }) : message);
+  }
+
+  /** Saves the components in a reply. Only this user can use them, unless they say who can. */
+  function save<Reply>(
+    reply: Reply,
+    owner: ComponentOwnership = { ownerId: userId, shared: false },
+  ) {
+    const { i18n } = config;
+    const { locale } = interaction;
+    return saveDrafts(reply, { components, store: state, i18n, owner, locale });
   }
 
   function commandRoute({ data }: APIApplicationCommandInteraction): Route | undefined {
@@ -321,18 +332,16 @@ export async function dispatch(
       return handler.run({ ...context, guards: result.extension });
     }
 
-    /** Creates the message if a handler returned pages. */
+    /** Creates the message if a handler returned pages, and saves its components. */
     async function ready(result: HttpResult | void): Promise<Sendable> {
-      if (!isPagesResponse(result)) return result;
+      if (!isPagesResponse(result)) return save(result);
       return showPages(result, {
         components,
         store: state(),
         userId,
         form: config.messages?.jump,
-        createContext(shared) {
-          const { make } = actions(shared);
-          return { env, api, bot, interaction, log, make };
-        },
+        context: { env, api, bot, interaction, log },
+        save: (message, shared) => save(message, shared ? everyone : undefined),
         defer: () => responder.defer({ update: true }),
         watch(page) {
           const report = (error: unknown) => log.error({ error }, "failed to grey out buttons");
@@ -391,28 +400,11 @@ export async function dispatch(
       return handle as MountedView<ViewHandle<View>>;
     }
 
-    /** @param everyone - Whether components are shared, unless their options say who owns them. */
-    function actions(everyone = false) {
-      const make = createMake({
-        components,
-        state,
-        owner: { shared: everyone, ownerId: userId },
-        i18n: config.i18n,
-        locale: interaction.locale,
-      });
+    function actions() {
       const mountHere = <View extends ViewResponse>(view: View) => mount(view, policy);
-      const sendHere: HandlerContext["send"] = async (reply) =>
-        sentMessage(await responder.sendReply(reply, policy));
-      return {
-        env,
-        api,
-        bot,
-        make,
-        open: make,
-        mount: mountHere,
-        send: sendHere,
-        ...tasks.actions(env, state),
-      };
+      const send: HandlerContext["send"] = async (reply) =>
+        sentMessage(await responder.sendReply(await save(reply), policy));
+      return { env, api, bot, mount: mountHere, send };
     }
 
     function isMounted(result: NonNullable<Sendable>): result is MountedView {

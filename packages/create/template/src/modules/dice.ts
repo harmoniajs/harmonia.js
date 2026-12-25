@@ -8,8 +8,8 @@ const roll = command({
   name: "roll",
   description: "Roll a die",
   options: { sides: option.integer("How many sides", { minValue: 2, maxValue: 100 }) },
-  async run({ options: { sides }, make }) {
-    const button = await make(rollAgain, { label: "Roll again", state: { sides } });
+  run({ options: { sides } }) {
+    const button = rollAgain({ label: "Roll again", state: { sides } });
     return { content: throwDie(sides), components: [ui.row(button)] };
   },
 });

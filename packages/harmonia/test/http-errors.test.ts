@@ -45,7 +45,7 @@ async function refundBot(
   const show = command({
     name: "show",
     description: "Show the refund button",
-    run: async ({ make }) => ({ components: [row(await make(refundButton, { label: "Refund" }))] }),
+    run: () => ({ components: [row(refundButton({ label: "Refund" }))] }),
   });
   const bot = httpDiscord({
     ...config,
@@ -308,9 +308,9 @@ test("when saved data can't be loaded, only the app's onError runs", async () =>
   const show = command({
     name: "show",
     description: "Show the refund button",
-    run: async ({ make }) => ({ components: [row(await make(refund, { label: "Refund" }))] }),
+    run: () => ({ components: [row(refund({ label: "Refund" }))] }),
   });
-  const ask = command({ name: "ask", description: "Ask", run: ({ open }) => open(report) });
+  const ask = command({ name: "ask", description: "Ask", run: () => report() });
   const bot = httpDiscord({
     state,
     modules: [{ commands: [show, ask], components: [refund, report], onError: unreachable }],

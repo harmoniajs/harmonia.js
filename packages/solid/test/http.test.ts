@@ -223,10 +223,10 @@ test("a view works even if Discord's answer to it is lost", async () => {
 test("a view can replace the message of the control that opened it", async () => {
   const definition = counter();
   const start = button({ id: "start", update: true, run: () => definition(initial) });
-  const { bot } = setup(
-    async ({ make }) => ({ components: [row(await make(start, { label: "Start" }))] }),
-    { views: [definition], components: [start] },
-  );
+  const { bot } = setup(() => ({ components: [row(start({ label: "Start" }))] }), {
+    views: [definition],
+    components: [start],
+  });
   const { data } = await bot.command("open");
   const replaced = await bot.click(data.components[0].components[0].custom_id);
   expect(replaced).toMatchObject({ type: 7, data: { content: null, embeds: [] } });

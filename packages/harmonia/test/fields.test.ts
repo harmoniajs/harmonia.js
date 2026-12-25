@@ -58,7 +58,7 @@ const gateway: Submit = async (fields, answers, resolved) => {
     run: (context) => void (received = context.fields),
   });
   const bot = await gatewayDiscord({ modules: [{ components: [form] }] });
-  const { custom_id } = await form.open({ shared: true });
+  const { custom_id } = await bot.sent(form());
   await bot.submit(custom_id, answers, { guild: true, resolved });
   return { fields: received, error: bot.logged[0]?.error.message };
 };
@@ -75,7 +75,7 @@ const overHttp: Submit = async (fields, answers, resolved) => {
   const bot = httpDiscord({
     state: createMemoryStore(),
     components: [form],
-    commands: [http.command({ name: "open", description: "Open", run: ({ open }) => open(form) })],
+    commands: [http.command({ name: "open", description: "Open", run: () => form() })],
     onError: (context) => void (error = context.error.message),
   });
   const { data } = await bot.command("open");
@@ -88,7 +88,7 @@ const runtimes: [string, Submit][] = [
   ["HTTP", overHttp],
 ];
 
-test("each field opens as Discord's component in a label, below the modal's content", async () => {
+test("each field opens as Discord's component in a label, below the modal's content", () => {
   const form = modal({
     id: "form",
     title: "Form",
@@ -115,9 +115,8 @@ test("each field opens as Discord's component in a label, below the modal's cont
     },
     run: () => "ok",
   });
-  await gatewayDiscord({ modules: [{ components: [form] }] });
 
-  const { title, components } = await form.open({ shared: true });
+  const { title, components } = form();
 
   const label = (label: string, component: APIComponentInLabel, description?: string) => ({
     type: ComponentType.Label as const,

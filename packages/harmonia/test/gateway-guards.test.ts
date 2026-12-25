@@ -201,10 +201,10 @@ test.each(everyWay)("two guards can't add the same name (%s)", async (way) => {
 
 test("a denial can include a button that only this user can press", async () => {
   const signIn = button({ id: "sign-in", run: () => "Signed in" });
-  const signedIn = guard(async ({ make, deny }) =>
+  const signedIn = guard(({ deny }) =>
     deny({
       content: "Sign in first.",
-      components: [row(await make(signIn, { label: "Sign in" }))],
+      components: [row(signIn({ label: "Sign in" }))],
     }),
   );
   const refund = command({

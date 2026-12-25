@@ -6,7 +6,7 @@ import type { PagesFactory } from "./page-settings.js";
 /** What `load` and `render` receive besides the page. */
 export type PagesContext = Pick<
   HandlerContext<RepliableInteraction>,
-  "api" | "bot" | "interaction" | "log" | "make"
+  "api" | "bot" | "interaction" | "log"
 >;
 
 /** A page: text or Discord.js reply options. The handler that returns the pages can hide them. */

@@ -62,7 +62,7 @@ interface Actions {
   cancel(id: string): Promise<boolean>;
 }
 
-/** A bot with one task and a `/do` command. They're written differently, but do the same. */
+/** A bot with one task and a `/do` command. */
 const runtimes = [
   {
     runtime: "Gateway",
@@ -94,8 +94,7 @@ const runtimes = [
       const perform = http.command({
         name: "do",
         description: "Do something",
-        run: ({ schedule, cancel }) =>
-          act({ schedule: (options) => schedule(remind, options), cancel }),
+        run: () => act(remind),
       });
       const bot = httpBot({ modules: [{ commands: [perform], tasks: [remind] }], logger });
       return { bot, logged };
@@ -729,7 +728,7 @@ describe("on a host that forgets everything after a request", () => {
     const command = http.command({
       name: "remind",
       description: "Get a reminder",
-      run: ({ schedule }) => schedule(remind, { in: "2h", state: { text: "Stretch!" } }),
+      run: () => remind.schedule({ in: "2h", state: { text: "Stretch!" } }),
     });
     const bot = httpDiscord({
       modules: [{ commands: [command], tasks: [remind] }],
@@ -785,10 +784,10 @@ describe("on a host that forgets everything after a request", () => {
       const command = http.command({
         name: "save",
         description: "Save later",
-        run: ({ schedule }) => schedule(save, { in: "1h" }),
+        run: () => save.schedule({ in: "1h" }),
       });
       const schedule = (id: string, deadline: number) => void scheduled.push({ id, deadline });
-      return httpDiscord({ commands: [command], tasks: [save], state, schedule });
+      return httpDiscord({ schedule, commands: [command], tasks: [save], state });
     }
     const { state, freeze } = freezable(store);
     const before = savingBot(state);
@@ -843,7 +842,7 @@ describe("on a host that forgets everything after a request", () => {
     const command = http.command({
       name: "remind",
       description: "Get a reminder",
-      run: ({ schedule }) => schedule(remind, { in: "2h", state: { text: "" } }),
+      run: () => remind.schedule({ in: "2h", state: { text: "" } }),
     });
     const other = httpDiscord({ commands: [command] });
     await other.command("remind");

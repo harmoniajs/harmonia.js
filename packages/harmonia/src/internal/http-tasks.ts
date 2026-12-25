@@ -1,10 +1,9 @@
 import type { HttpConfig } from "../http.js";
 import type { HttpEnv } from "../http-handlers.js";
-import type { TaskActions } from "../http-tasks.js";
 import type { LoggerFactory } from "../logger.js";
+import type { StateStore } from "../store.js";
+import { currentTasks, type TaskActions } from "./current-tasks.js";
 import { publicKeyFor, storeFor } from "./http-config.js";
-import type { RegisteredComponent } from "./http-dispatch.js";
-import { createMake } from "./http-make.js";
 import type { HttpViews } from "./http-views.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, taskKey, type RegisteredTask } from "./saved-tasks.js";
@@ -14,14 +13,13 @@ export type HttpTasks = ReturnType<typeof createHttpTasks>;
 
 interface TasksOptions {
   config: HttpConfig;
-  components: ReadonlyMap<string, RegisteredComponent>;
   tasks: ReadonlyMap<string, RegisteredTask>;
   views: HttpViews;
   logger: LoggerFactory;
 }
 
 /** Runs tasks when `wake()` is called, or by itself if the handler is resident. */
-export function createHttpTasks({ config, components, tasks, views, logger }: TasksOptions) {
+export function createHttpTasks({ config, tasks, views, logger }: TasksOptions) {
   let queue: TaskQueue | undefined;
 
   /** Finds what calls back when a task is due. */
@@ -36,8 +34,9 @@ export function createHttpTasks({ config, components, tasks, views, logger }: Ta
     );
   }
 
-  function actions(env: HttpEnv, store = storeFor(config, env)): TaskActions {
-    return {
+  /** Runs something that can schedule and cancel tasks. */
+  function within<Result>(env: HttpEnv, store: () => StateStore, run: () => Result): Result {
+    const actions: TaskActions = {
       async schedule(definition, options) {
         if (tasks.get(definition.id)?.definition !== definition)
           throw new Error(`Register ${definition.id} in \`tasks\` before using it`);
@@ -52,23 +51,23 @@ export function createHttpTasks({ config, components, tasks, views, logger }: Ta
         return true;
       },
     };
+    return currentTasks.run(actions, run);
   }
 
   async function run(env: HttpEnv, id: string, due?: number) {
     const store = storeFor(config, env);
     const scope = views.open({ env, state: store, about: { taskId: id } });
     const { api, bot } = scope;
-    const make = createMake({ components, state: store });
-    const context = { env, api, bot, make, ...actions(env, store) };
+    const options = { tasks, store: atomic(store()), logger, context: { env, api, bot } };
     try {
-      return await runTask(id, { tasks, store: atomic(store()), logger, context }, due);
+      return await within(env, store, () => runTask(id, options, due));
     } finally {
       await scope.close();
     }
   }
 
   return {
-    actions,
+    within,
     async wake(env: HttpEnv, id: string) {
       const again = await run(env, id);
       if (again) await config.schedule?.(taskKey(id), again, env);

@@ -43,7 +43,7 @@ function appTexts(modules: readonly Module[]): Required<AppTexts> {
   };
 }
 
-const isModal = (component: object): component is Modal => "fields" in component;
+export const isModal = (component: object): component is Modal => "fields" in component;
 
 function commandTexts(command: Command): CommandTexts {
   const { name, description, options = {}, commands = [], groups = [] } = command;

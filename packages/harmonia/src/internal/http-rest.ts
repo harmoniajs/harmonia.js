@@ -3,11 +3,15 @@ import type { HttpEnv } from "../http-handlers.js";
 import type { Rest, RestOptions } from "../rest.js";
 import { createApi } from "./create-api.js";
 import { encode, request } from "./discord-request.js";
+import { everyone, type DraftContext } from "./drafts.js";
 import { isPrimitive } from "./values.js";
 
 /** Creates the `api` that handlers receive. */
-export const createHttpApi = (config: HttpConfig, env: HttpEnv) =>
-  createApi(createRest(config, env));
+export const createHttpApi = (
+  config: HttpConfig,
+  env: HttpEnv,
+  { components, store }: Pick<DraftContext, "components" | "store">,
+) => createApi(createRest(config, env), { components, store, i18n: config.i18n, owner: everyone });
 
 /** Sends requests as the bot. */
 function createRest({ token, fetch: send = fetch }: HttpConfig, env: HttpEnv): Rest {
