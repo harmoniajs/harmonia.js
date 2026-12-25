@@ -200,8 +200,8 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
    */
   readonly state?: StateStore | ((env: HttpEnv) => StateStore);
   /**
-   * The bot token, or a function that reads it from `env`. Only needed to edit views and messages
-   * outside an interaction.
+   * The bot token, or a function that reads it from `env`. Only needed to send messages, or to edit
+   * views and messages, outside an interaction.
    */
   readonly token?: string | ((env: HttpEnv) => string);
   /**

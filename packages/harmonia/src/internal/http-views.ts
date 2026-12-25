@@ -25,13 +25,13 @@ import {
   type ViewTarget,
 } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
-import type { MessageTarget } from "../sent-message.js";
 import type { StateStore } from "../store.js";
 import { storeFor } from "./http-config.js";
 import { modalPayload } from "./component-payloads.js";
-import { edited, encode, outgoing, request } from "./discord-request.js";
+import { edited, outgoing } from "./discord-request.js";
+import { editMessage } from "./http-messages.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
-import { isPrimitive, toError } from "./values.js";
+import { toError } from "./values.js";
 
 type Interaction =
   | APIApplicationCommandInteraction
@@ -131,26 +131,6 @@ async function detach(runtimes: Map<Integration, IntegrationRuntime>) {
   const running = [...runtimes.values()];
   runtimes.clear();
   await Promise.all(running.map((runtime) => runtime.detach()));
-}
-
-/** Edits a message without an interaction. */
-export async function editMessage(
-  config: HttpConfig,
-  env: HttpEnv,
-  { channelId, messageId }: MessageTarget,
-  message: HttpReply,
-) {
-  if (!config.token)
-    throw new Error("Set `token` in createHandler to edit messages without an interaction");
-  const token = isPrimitive(config.token, "string") ? config.token : config.token(env);
-  const { data, files } = outgoing(message);
-  const { body, headers } = encode(edited(data), files);
-  await request(
-    config.fetch ?? fetch,
-    `https://discord.com/api/v10/channels/${channelId}/messages/${messageId}`,
-    { method: "PATCH", body, headers: { ...headers, Authorization: `Bot ${token}` } },
-    { action: "message edit" },
-  );
 }
 
 export function httpMount(

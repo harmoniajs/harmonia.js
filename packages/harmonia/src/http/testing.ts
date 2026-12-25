@@ -71,6 +71,8 @@ export function testBot({
       const request = readRequest(url, init);
       const response = await discord.request(request);
       if (response) return response;
+      const created = discord.create(request);
+      if (created) return Response.json(created);
       throw new Error(`The bot sent an unexpected ${request.method} ${request.path}`);
     },
   });

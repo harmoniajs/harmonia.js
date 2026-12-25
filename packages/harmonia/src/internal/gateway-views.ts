@@ -25,8 +25,8 @@ import type { ResponseValue, WrappedResponse } from "../responses.js";
 import type { StateStore } from "../store.js";
 import { modalPayload } from "./component-payloads.js";
 import { submittedModal } from "./gateway-components.js";
+import { editMessage } from "./gateway-messages.js";
 import {
-  editMessage,
   privately,
   reply,
   updates,

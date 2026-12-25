@@ -197,6 +197,19 @@ export interface TestBot<App> {
   /** What runs the bot's commands, such as to reach its `views`. */
   readonly app: App;
   /**
+   * The messages that the bot sent to a channel, a thread or a user, instead of as a reply. The
+   * oldest comes first.
+   *
+   * @example
+   * ```ts
+   * await bot.command("announce", { text: "We're live!" });
+   * const news = bot.messages[0]!;
+   * expect(news.content).toBe("We're live!");
+   * await news.click("Got it", { as: { username: "sam" } });
+   * ```
+   */
+  readonly messages: readonly TestReply[];
+  /**
    * Uses a slash command, and waits until its handler is done.
    *
    * @param name - The command's name, including subcommands, such as `config roles add`.
@@ -273,7 +286,7 @@ export function createTestBot<
   server: TestServer,
   discord: TestDiscord,
   { app, deliver, runTasks, stop }: Runtime<App>,
-): TestBot<App> & { readonly messages: readonly TestReply[] } {
+): TestBot<App> {
   /** What a message says if there is none, because the bot opened a modal or deleted its reply. */
   const blank: PostedMessage = { data: server.message({}), files: new Map() };
 

@@ -3,7 +3,7 @@ import type { HttpEnv } from "../http-handlers.js";
 import type { TaskActions, TaskContext } from "../http-tasks.js";
 import type { LoggerFactory } from "../logger.js";
 import { publicKeyFor, storeFor } from "./http-config.js";
-import { editMessage } from "./http-views.js";
+import { editMessage, sendMessage } from "./http-messages.js";
 import { wasThere } from "./rejection.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, taskKey, type RegisteredTask } from "./saved-tasks.js";
@@ -51,9 +51,11 @@ export function createHttpTasks(
 
   function run(env: HttpEnv, id: string, due?: number) {
     const store = storeFor(config, env);
-    const edit: TaskContext<any>["edit"] = (message, reply) =>
-      wasThere(editMessage(config, env, message, reply));
-    const context = { env, edit, ...actions(env, store) };
+    const messages: Pick<TaskContext<any>, "send" | "edit"> = {
+      send: (channelId, message) => sendMessage(config, env, channelId, message),
+      edit: (message, reply) => wasThere(editMessage(config, env, message, reply)),
+    };
+    const context = { env, ...messages, ...actions(env, store) };
     return runTask(id, { tasks, store: atomic(store()), logger, context }, due);
   }
 

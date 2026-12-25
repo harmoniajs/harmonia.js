@@ -1,7 +1,6 @@
 import {
   MessageFlags,
   MessageFlagsBitField,
-  type Client,
   type InteractionReplyOptions,
   type MessageComponentInteraction,
   type MessageFlagsResolvable,
@@ -9,7 +8,7 @@ import {
   type RepliableInteraction,
 } from "discord.js";
 import { responseData, type ResponseValue, type WrappedResponse } from "../responses.js";
-import { sentMessage, type MessageTarget } from "../sent-message.js";
+import { sentMessage } from "../sent-message.js";
 import { isShown, type IdlePage } from "./idle-pages.js";
 import { isDeleted } from "./rejection.js";
 import { splitContent, tooLong } from "./split-content.js";
@@ -94,18 +93,6 @@ export async function sendReply(
   return sentMessage({ channelId, messageId: id });
 }
 
-/** Edits a message without an interaction. */
-export async function editMessage(
-  client: Client,
-  { channelId, messageId }: MessageTarget,
-  response: ResponseValue,
-) {
-  const channel = await client.channels.fetch(channelId);
-  if (!channel?.isTextBased() || !("messages" in channel))
-    throw new Error("The message's channel is unavailable");
-  await channel.messages.edit(messageId, edited(responseData(response)));
-}
-
 /** Ends an interaction with nothing left to send. A component's message can stay as it is. */
 export async function finish(interaction: RepliableInteraction) {
   if (interaction.replied) return;
@@ -149,7 +136,7 @@ function isOnPrivateMessage(interaction: RepliableInteraction) {
 }
 
 /** The parts of a reply that an edit accepts. */
-function edited(data: InteractionReplyOptions) {
+export function edited(data: InteractionReplyOptions) {
   const { allowedMentions, files, components, poll } = data;
   const flags = data.flags && bits(data.flags) & editable;
   // Discord rejects an edit that switches a message to Components V2 without clearing these:

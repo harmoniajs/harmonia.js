@@ -12,7 +12,7 @@ import { createTestServer, isThread, type TestServer } from "./internal/test-ser
 import { onlyFor } from "./internal/translations.js";
 import type { StateStore } from "./store.js";
 import { createMemoryStore } from "./stores/memory.js";
-import { createTestBot, type TestBot, type TestBotOptions, type TestReply } from "./test-bot.js";
+import { createTestBot, type TestBot, type TestBotOptions } from "./test-bot.js";
 
 export type {
   TestAttachment,
@@ -60,19 +60,6 @@ export interface TestBotConfig extends Omit<HarmoniaConfig, "state">, TestBotOpt
 
 /** A {@link TestBot} that runs on Discord.js. */
 export interface GatewayTestBot extends TestBot<Harmonia> {
-  /**
-   * The messages that the bot sent to a channel, a thread or a user, instead of as a reply. The
-   * oldest comes first.
-   *
-   * @example
-   * ```ts
-   * await bot.command("announce", { text: "We're live!" });
-   * const news = bot.messages[0]!;
-   * expect(news.content).toBe("We're live!");
-   * await news.click("Got it", { as: { username: "sam" } });
-   * ```
-   */
-  readonly messages: readonly TestReply[];
   /** The bot's Discord.js client. It logs in when the test first uses the bot. */
   readonly client: Client;
 }
