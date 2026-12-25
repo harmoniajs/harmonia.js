@@ -31,15 +31,24 @@ export function createCooldown<Reply>(
     return true;
   }
 
+  function statusAt(now: number, last: string | null): CooldownStatus | undefined {
+    const end = Number(last) + time;
+    return end > now
+      ? { ready: `<t:${Math.ceil(end / 1000)}:R>`, readyAt: new Date(end) }
+      : undefined;
+  }
+
   return {
     reply,
+    /** Returns when the cooldown ends if it's still on. */
+    check: async () => statusAt(Date.now(), await store.get(key)),
     /** Counts a use, or returns when the cooldown ends if it's still on. */
-    async start(): Promise<CooldownStatus | undefined> {
+    async start() {
       while (true) {
         const last = await store.get(key);
         const now = Date.now();
-        const end = Number(last) + time;
-        if (end > now) return { ready: `<t:${Math.ceil(end / 1000)}:R>`, readyAt: new Date(end) };
+        const status = statusAt(now, last);
+        if (status) return status;
         const next = String(now);
         // If someone else was faster, the next round finds their use.
         if (!(await replace(last, next))) continue;

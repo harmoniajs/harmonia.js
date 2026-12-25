@@ -9,6 +9,7 @@ import {
   type APIChatInputApplicationCommandInteractionData,
   type APIInteraction,
   type APIMessageComponentInteraction,
+  type APIModalInteractionResponseCallbackData,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
 import type { ComponentOwnership } from "../component-settings.js";
@@ -16,7 +17,7 @@ import type { HttpConfig, HttpModule } from "../http.js";
 import type { AutocompleteChoices, HttpCommand, SlashCommand } from "../http-commands.js";
 import { isDenied, runGuards } from "../guard-checks.js";
 import type { GuardCheck } from "../http-guards.js";
-import type { HttpComponent } from "../http-components.js";
+import { readForm, type HttpComponent } from "../http-components.js";
 import type { HandlerContext, HttpEnv } from "../http-handlers.js";
 import type { Cooldown } from "../http-messages.js";
 import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
@@ -30,14 +31,25 @@ import {
   type ViewResponse,
 } from "../integrations.js";
 import { createLog, type LoggerFactory } from "../logger.js";
+import type { ModalForm } from "../modal-form.js";
 import { readOptions } from "../option-descriptor.js";
 import { isPagesResponse, type PagesResponse } from "../page-settings.js";
 import { isSentMessage, sentMessage } from "../sent-message.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
-import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
+import { modalPayload } from "./component-payloads.js";
+import {
+  componentKey,
+  expired,
+  loadComponent,
+  newToken,
+  refusals,
+  storeKey,
+  type Refusal,
+} from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { everyone, saveDrafts } from "./drafts.js";
+import { formId, formLifetime, formToken } from "./forms.js";
 import { storeFor } from "./http-config.js";
 import type { HttpIdle } from "./http-idle.js";
 import type { HttpTasks } from "./http-tasks.js";
@@ -45,6 +57,7 @@ import { privately, type ReplyPolicy, type Responder } from "./http-responder.js
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
+import { findCommandModal, findComponentModal } from "./translations.js";
 import { toError } from "./values.js";
 
 /** Where a command or component is registered. */
@@ -94,6 +107,7 @@ interface Handler {
   readonly defer?: boolean;
   readonly ephemeral?: boolean;
   readonly guards?: readonly GuardCheck<any>[];
+  readonly modal?: ModalForm;
   readonly onError?: (context: any) => Result;
   run(context: any): Result;
 }
@@ -106,8 +120,18 @@ interface Route extends Partial<Registration> {
   readonly update?: boolean;
   /** Reads what only this kind of handler receives, such as `options` or `values`. */
   read(): object | Promise<object>;
+  /** Creates the handler's modal. Missing if it doesn't have one, or once it's submitted. */
+  open?(): Promise<APIModalInteractionResponseCallbackData>;
+  /** What guards read once a command's modal is submitted: the command's own interaction. */
+  readonly command?: APIApplicationCommandInteraction;
   /** Uses up a component that works once. Returns whether it was still there. */
   claim?(): Promise<boolean>;
+}
+
+interface CommandRoute extends Route {
+  /** The command's name, or the names on the way to a subcommand. */
+  readonly names: readonly string[];
+  read(): object;
 }
 
 /** Stands in for a component that couldn't be loaded, so the error reaches the app's `onError`. */
@@ -120,9 +144,9 @@ const unreadable = (cause: unknown): Route => ({
 });
 
 /** Whether an interaction can be from a component. Pages have buttons, and a form to jump to one. */
-function isOfType({ type }: HttpComponent, kind: ComponentType | "modal") {
+function isOfType({ type, modal }: HttpComponent, kind: ComponentType | "modal") {
   if (type === "pages") return kind === ComponentType.Button || kind === "modal";
-  return type === kind;
+  return type === kind || (kind === "modal" && !!modal);
 }
 
 /** Runs an interaction's handler. Always answers, and never rejects. */
@@ -190,15 +214,45 @@ export async function dispatch(
     return saveDrafts(reply, { components, store: state, i18n, owner, locale });
   }
 
-  function commandRoute({ data }: APIApplicationCommandInteraction): Route | undefined {
+  /** Finds a command. If it has a modal, that opens first. */
+  function commandRoute(interaction: APIApplicationCommandInteraction): Route | undefined {
+    const found = findCommand(interaction);
+    const modal = found?.handler.modal;
+    if (!modal) return found;
+    const open = async () => {
+      const token = newToken();
+      await state().set(storeKey(token), JSON.stringify(interaction), formLifetime);
+      const texts = findCommandModal(config.i18n, interaction.locale, found.names);
+      return modalPayload(formId(token), modal, texts);
+    };
+    return { ...found, open };
+  }
+
+  /** Finds the command that a modal belongs to, with what it was used with. */
+  async function submittedCommand(
+    interaction: APIModalSubmitInteraction,
+    token: string,
+  ): Promise<Route | Refusal> {
+    const saved = await state().get(storeKey(token));
+    const command: APIApplicationCommandInteraction | undefined = saved
+      ? JSON.parse(saved)
+      : undefined;
+    const found = command && findCommand(command);
+    const modal = found?.handler.modal;
+    if (!modal) return expired;
+    const read = () => ({ ...found.read(), ...readForm(modal, interaction) });
+    return { ...found, command, read };
+  }
+
+  function findCommand({ data }: APIApplicationCommandInteraction): CommandRoute | undefined {
     switch (data.type) {
       case ApplicationCommandType.ChatInput: {
         const found = slashRoute(data);
         if (!found) return undefined;
-        const { path, command, options, module, guards } = found;
+        const { path, names, command, options, module, guards } = found;
         const source = { options, resolved: data.resolved };
         const read = () => ({ options: readOptions(command.options, source) });
-        return { name: path, module, guards, handler: command, read };
+        return { name: path, names, module, guards, handler: command, read };
       }
       case ApplicationCommandType.User:
         return targetRoute("user", data.name, data.resolved?.users?.[data.target_id]);
@@ -209,11 +263,15 @@ export async function dispatch(
     }
   }
 
-  function targetRoute(kind: "user" | "message", name: string, target: unknown): Route | undefined {
+  function targetRoute(
+    kind: "user" | "message",
+    name: string,
+    target: unknown,
+  ): CommandRoute | undefined {
     const found = commands.get(kind, name);
     if (!target || !found) return undefined;
     const { definition: handler, module, guards } = found;
-    return { name, module, guards, handler, read: () => ({ target }) };
+    return { name, names: [name], module, guards, handler, read: () => ({ target }) };
   }
 
   function slashRoute({ name, options }: SlashData) {
@@ -228,6 +286,8 @@ export async function dispatch(
 
   async function componentRoute(interaction: Component): Promise<Route | Refusal> {
     const { type, data } = interaction;
+    const token = formToken(data.custom_id);
+    if (token && type === InteractionType.ModalSubmit) return submittedCommand(interaction, token);
     const key = componentKey(data.custom_id);
     if (!key) return expired;
     const options = { components, store: state(), logger, interactionId, userId };
@@ -236,11 +296,16 @@ export async function dispatch(
     const kind = type === InteractionType.ModalSubmit ? "modal" : data.component_type;
     if (!isOfType(found.definition, kind)) return expired;
     const { definition, module, guards, claim } = found;
+    const { id: name } = definition;
+    // The modal has the button's ID, so submitting it finds the button's state again.
+    const modal = kind === "modal" ? undefined : definition.modal;
+    const texts = modal && findComponentModal(config.i18n, interaction.locale, name);
     return {
-      name: definition.id,
+      name,
       module,
       guards,
       handler: definition,
+      open: modal && (async () => modalPayload(data.custom_id, modal, texts)),
       update: definition.update && !!interaction.message,
       read: async () => ({
         ...(await definition.read(interaction, found.shared)),
@@ -315,14 +380,18 @@ export async function dispatch(
     });
 
     async function run(context: HandlerContext) {
-      const result = await runGuards(guards, handler.guards ?? [], context);
+      const { command = interaction, open } = route;
+      const checked = { ...context, interaction: command };
+      const result = await runGuards(guards, handler.guards ?? [], checked);
       if (isDenied(result)) return result.reply;
-      const wait = await cooldown?.start();
+      // It starts when the modal is submitted, but nobody should fill it in for nothing.
+      const wait = await (open ? cooldown?.check() : cooldown?.start());
       if (wait) {
         policy = privately;
         const message = cooldown?.reply ?? config.messages?.cooldown ?? defaultCooldownReply;
         return message instanceof Function ? message({ ...wait, env, interaction }) : message;
       }
+      if (open) return open();
       if (route.claim && !(await route.claim())) {
         await cooldown?.undo();
         policy = privately;

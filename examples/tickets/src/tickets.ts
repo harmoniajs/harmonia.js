@@ -30,23 +30,21 @@ const setup = command({
   },
 });
 
-// 2. The button opens a form.
-const openTicket = button({
-  id: "open-ticket",
-  state: z.object({ team: z.string() }),
-  lifetime: null,
-  run: ({ state }) => form({ state }),
-});
-
-// 3. The form starts a private thread. Pinging people there adds them to it.
+// 2. The button opens this form.
 const form = modal({
-  id: "new-ticket",
   title: "Open a ticket",
-  state: z.object({ team: z.string() }),
   fields: {
     subject: field.text("What do you need help with?", { maxLength: 100 }),
     details: field.paragraph("Tell us more", { maxLength: 1000 }),
   },
+});
+
+// 3. Then it starts a private thread. Pinging people there adds them to it.
+const openTicket = button({
+  id: "open-ticket",
+  state: z.object({ team: z.string() }),
+  lifetime: null,
+  modal: form,
   guards: [inTextChannel],
   defer: true,
   ephemeral: true,
@@ -81,5 +79,5 @@ const closeTicket = button({
 export default defineModule({
   name: "tickets",
   commands: [setup],
-  components: [openTicket, form, closeTicket],
+  components: [openTicket, closeTicket],
 });

@@ -2,6 +2,7 @@ import type {
   AutocompleteInteraction,
   ChatInputCommandInteraction,
   MessageContextMenuCommandInteraction,
+  ModalSubmitInteraction,
   UserContextMenuCommandInteraction,
 } from "discord.js";
 
@@ -12,9 +13,11 @@ import type {
   Translation,
   Translations,
 } from "./command-settings.js";
+import type { FieldMap } from "./fields.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
 import type { HandlerContext } from "./handler-context.js";
 import type { Cooldown } from "./messages.js";
+import type { FailedFormContext, FormContext, ModalForm } from "./modal-form.js";
 import type {
   AutocompleteKey,
   AutocompleteOptionValues,
@@ -26,12 +29,22 @@ import type { CommandResponse, ComponentResponse } from "./responses.js";
 /** A command's options by handler key. */
 export type OptionMap = Record<string, OptionDescriptor<any>>;
 
+/** The fields of a command's `modal`, if it has one. */
+type CommandFields = FieldMap | undefined;
+
+/** What a command's `run` answers. With a `modal`, that's the submission. */
+type Answered<Interaction, Fields extends CommandFields> = Fields extends FieldMap
+  ? ModalSubmitInteraction
+  : Interaction;
+
 /** What a slash command's `run` receives. */
 export type SlashCommandContext<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
-> = HandlerContext<ChatInputCommandInteraction> &
-  GuardedContext<Guards> & {
+  Fields extends CommandFields = undefined,
+> = HandlerContext<Answered<ChatInputCommandInteraction, Fields>> &
+  GuardedContext<Guards> &
+  FormContext<Fields> & {
     /** The options the user filled in, by handler key. */
     options: OptionValues<Options>;
   };
@@ -63,11 +76,21 @@ export type AutocompleteHandlers<Options extends OptionMap> = Partial<{
     | Promise<readonly AutocompleteChoice<AutocompleteValue<Options[Key]>>[]>;
 }>;
 
+interface WithModal<Fields extends CommandFields> {
+  /**
+   * Opens before `run`, which gets its `fields`. Create it with `modal()`, without an `id` or `run`.
+   * Guards run before it opens, and again when it's submitted.
+   */
+  modal?: ModalForm<Fields>;
+}
+
 /** A slash command or subcommand with a handler. */
 export interface SlashLeafConfig<
   Options extends OptionMap,
   Guards extends readonly AnyGuard[] | undefined,
-> extends CommandSettings {
+  Fields extends CommandFields,
+>
+  extends CommandSettings, WithModal<Fields> {
   /** The name shown in Discord: lowercase, without spaces, up to 32 characters. */
   name: string;
   /** The description shown in Discord, up to 100 characters. */
@@ -105,14 +128,19 @@ export interface SlashLeafConfig<
    * runs.
    */
   onError?: (
-    context: HandlerContext<ChatInputCommandInteraction> & {
-      options: OptionValues<Options>;
-      /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
-      error: Error;
-    },
+    context: HandlerContext<
+      ChatInputCommandInteraction | Answered<ChatInputCommandInteraction, Fields>
+    > &
+      FailedFormContext<Fields> & {
+        options: OptionValues<Options>;
+        /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
+        error: Error;
+      },
   ) => ComponentResponse | Promise<ComponentResponse>;
   /** Handles the command and returns its reply. */
-  run(context: SlashCommandContext<Options, Guards>): CommandResponse | Promise<CommandResponse>;
+  run(
+    context: SlashCommandContext<Options, Guards, Fields>,
+  ): CommandResponse | Promise<CommandResponse>;
   commands?: never;
   groups?: never;
 }
@@ -132,6 +160,7 @@ interface SlashRootSettings extends CommandSettings {
   guards?: never;
   cooldown?: never;
   autocomplete?: never;
+  modal?: never;
   defer?: never;
   ephemeral?: never;
   onError?: never;
@@ -158,10 +187,11 @@ export interface SlashCommandDefinition<
   readonly guards?: Guards;
   readonly cooldown?: Cooldown;
   readonly autocomplete?: AutocompleteHandlers<Options>;
+  readonly modal?: ModalForm;
   readonly defer?: boolean;
   readonly ephemeral?: boolean;
-  readonly onError?: SlashLeafConfig<Options, Guards>["onError"];
-  readonly run?: SlashLeafConfig<Options, Guards>["run"];
+  readonly onError?: SlashLeafConfig<Options, Guards, any>["onError"];
+  readonly run?: SlashLeafConfig<Options, Guards, any>["run"];
   readonly commands?: readonly SlashCommandDefinition[];
   readonly groups?: readonly CommandGroupDefinition[];
 }
@@ -214,8 +244,9 @@ export interface CommandFactory {
   <
     const Options extends OptionMap = Record<never, never>,
     const Guards extends readonly AnyGuard[] | undefined = undefined,
+    const Fields extends FieldMap | undefined = undefined,
   >(
-    config: SlashLeafConfig<Options, Guards> | SlashRootConfig,
+    config: SlashLeafConfig<Options, Guards, Fields> | SlashRootConfig,
   ): SlashCommandDefinition<Options, Guards>;
   /**
    * Groups subcommands under a shared name, such as `roles` in `/config roles add`.
@@ -232,8 +263,9 @@ export const command: CommandFactory = Object.assign(
   <
     const Options extends OptionMap = Record<never, never>,
     const Guards extends readonly AnyGuard[] | undefined = undefined,
+    const Fields extends FieldMap | undefined = undefined,
   >(
-    config: SlashLeafConfig<Options, Guards> | SlashRootConfig,
+    config: SlashLeafConfig<Options, Guards, Fields> | SlashRootConfig,
   ): SlashCommandDefinition<Options, Guards> => {
     validateName(config.name, "Command");
     if (!("run" in config) && !config.commands?.length && !config.groups?.length) {
@@ -255,7 +287,9 @@ export const command: CommandFactory = Object.assign(
 interface ContextCommandConfig<
   Interaction,
   Guards extends readonly AnyGuard[] | undefined,
-> extends CommandSettings {
+  Fields extends CommandFields,
+>
+  extends CommandSettings, WithModal<Fields> {
   /** The name shown in the **Apps** menu, up to 32 characters. */
   name: string;
   /** Checks that run in order before `run`, after the module's guards. */
@@ -285,16 +319,18 @@ interface ContextCommandConfig<
    * runs.
    */
   onError?: (
-    context: HandlerContext<Interaction> & {
-      target: InteractionTarget<Interaction>;
-      /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
-      error: Error;
-    },
+    context: HandlerContext<Interaction | Answered<Interaction, Fields>> &
+      FailedFormContext<Fields> & {
+        target: InteractionTarget<Interaction>;
+        /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
+        error: Error;
+      },
   ) => ComponentResponse | Promise<ComponentResponse>;
   /** Handles the command and returns its reply. `target` is the selected user or message. */
   run(
-    context: HandlerContext<Interaction> &
-      GuardedContext<Guards> & { target: InteractionTarget<Interaction> },
+    context: HandlerContext<Answered<Interaction, Fields>> &
+      GuardedContext<Guards> &
+      FormContext<Fields> & { target: InteractionTarget<Interaction> },
   ): CommandResponse | Promise<CommandResponse>;
 }
 
@@ -310,7 +346,7 @@ export interface ContextCommandDefinition<
   Kind extends "user" | "message",
   Interaction,
   Guards extends readonly AnyGuard[] | undefined,
-> extends ContextCommandConfig<Interaction, Guards> {
+> extends ContextCommandConfig<Interaction, Guards, any> {
   /** Tells user and message commands apart. */
   readonly commandKind: Kind;
 }
@@ -337,10 +373,13 @@ export type MessageCommandDefinition<Guards extends readonly AnyGuard[] | undefi
  * });
  * ```
  */
-export function userCommand<const Guards extends readonly AnyGuard[] | undefined = undefined>(
-  config: ContextCommandConfig<UserContextMenuCommandInteraction, Guards>,
+export function userCommand<
+  const Guards extends readonly AnyGuard[] | undefined = undefined,
+  const Fields extends FieldMap | undefined = undefined,
+>(
+  config: ContextCommandConfig<UserContextMenuCommandInteraction, Guards, Fields>,
 ): UserCommandDefinition<Guards> {
-  return { ...config, commandKind: "user" };
+  return { ...config, commandKind: "user" } as UserCommandDefinition<Guards>;
 }
 
 /**
@@ -357,10 +396,13 @@ export function userCommand<const Guards extends readonly AnyGuard[] | undefined
  * });
  * ```
  */
-export function messageCommand<const Guards extends readonly AnyGuard[] | undefined = undefined>(
-  config: ContextCommandConfig<MessageContextMenuCommandInteraction, Guards>,
+export function messageCommand<
+  const Guards extends readonly AnyGuard[] | undefined = undefined,
+  const Fields extends FieldMap | undefined = undefined,
+>(
+  config: ContextCommandConfig<MessageContextMenuCommandInteraction, Guards, Fields>,
 ): MessageCommandDefinition<Guards> {
-  return { ...config, commandKind: "message" };
+  return { ...config, commandKind: "message" } as MessageCommandDefinition<Guards>;
 }
 
 /** Any command that a module accepts. */

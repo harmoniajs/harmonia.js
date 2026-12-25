@@ -71,6 +71,7 @@ In a message from [`bot`](<../(interactions)/messages.mdx#buttons>), everyone ca
 | `defer`     | Gives you more than three seconds. See [Slow handlers](<../(interactions)/responses.mdx#slow-handlers>). |
 | `consume`   | `"once"` makes the button [work a single time](./component-state.mdx#use-it-once).                       |
 | `lifetime`  | How long the button works. It's 24 hours unless you [change it](./component-state.mdx#expiry).           |
+| `modal`     | Opens a [modal](./modals.mdx) first. `run` gets its `fields`.                                            |
 | `guards`    | [Checks](<../(interactions)/guards.mdx>) to run first.                                                   |
 | `onError`   | Replies when something throws. See [Errors](<../(interactions)/responses.mdx#errors>).                   |
 
@@ -85,4 +86,4 @@ const confirm = button({
 });
 ```
 
-[Select menus](./select-menus.mdx) and [modals](./modals.mdx) take the same settings.
+[Select menus](./select-menus.mdx) and [modals](./modals.mdx) take the same settings, except for `modal`.

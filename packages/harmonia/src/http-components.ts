@@ -1,5 +1,6 @@
 import {
   ComponentType,
+  InteractionType,
   type APIButtonComponentWithCustomId,
   type APIChannelSelectComponent,
   type APIInteractionDataResolvedChannel,
@@ -31,7 +32,7 @@ import {
 import { readFields, type InferFields, type SubmittedModal } from "./field-descriptor.js";
 import type { HttpFieldMap } from "./http-fields.js";
 import type { GuardCheck } from "./http-guards.js";
-import type { Handler, HandlerContext } from "./http-handlers.js";
+import type { Handler, HandlerContext, WithModal } from "./http-handlers.js";
 import type { HttpOptionValues } from "./http-options.js";
 import {
   buttonPayload,
@@ -42,12 +43,17 @@ import {
 import { parseSelectValues } from "./internal/component-state.js";
 import { defineComponent } from "./internal/drafts.js";
 import type { ModalTexts } from "./locale-texts.js";
+import type { ModalForm, ModalResult } from "./modal-form.js";
 import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
 type Schema = StandardSchemaV1 | undefined;
 type Submission = APIMessageComponentInteraction | APIModalSubmitInteraction;
 type Checks<Interaction extends Submission> = readonly GuardCheck<ComponentContext<Interaction>>[];
-type ButtonChecks = Checks<APIMessageComponentButtonInteraction>;
+/** If a button has a modal, its guards run for the click and for the submission. */
+type ButtonChecks<Fields> = Checks<
+  | APIMessageComponentButtonInteraction
+  | (Fields extends HttpFieldMap ? APIModalSubmitInteraction : never)
+>;
 type SelectChecks = Checks<APIMessageComponentSelectMenuInteraction>;
 type ModalChecks = Checks<APIModalSubmitInteraction>;
 
@@ -95,32 +101,32 @@ interface ComponentConfig<
   Interaction extends Submission,
   Extra extends object,
   Guards extends Checks<Interaction>,
+  Fields extends HttpFieldMap | undefined = undefined,
 >
   extends
     ComponentSettings<State>,
-    Handler<ComponentContext<Interaction> & { state: ComponentState<State> } & Extra, Guards> {}
+    Handler<
+      ComponentContext<Interaction> & { state: ComponentState<State> } & Extra,
+      Guards,
+      Fields
+    > {}
 
 /** A button, select menu or modal. Call it to create one to send. */
 export interface HttpComponent<Options extends object = never, Data = unknown>
   extends Create<Options, Data>, ComponentSettings<Schema>, Handler<ComponentContext> {
   /** The kind of component. */
   readonly type: ComponentType | "modal" | "pages";
+  /** Only a button can have one. */
+  readonly modal?: ModalForm;
   /** @internal */
   read(interaction: Submission, shared: boolean): object | Promise<object>;
 }
 
-function define<
-  State extends Schema,
-  Interaction extends Submission,
-  Extra extends object,
-  Guards extends Checks<Interaction>,
-  Options extends object,
-  Data,
->(
-  config: ComponentConfig<State, Interaction, Extra, Guards>,
+function define<Options extends object, Data>(
+  config: ComponentSettings<Schema>,
   type: HttpComponent["type"],
   build: (customId: string, options: Options, texts?: ModalTexts) => Data & object,
-  read: (interaction: Submission) => Extra | Promise<Extra>,
+  read: (interaction: Submission) => object | Promise<object>,
 ): HttpComponent<Options, Data> {
   validateResponsePolicy(config);
   // Dispatch checks the interaction's type before it runs any guards.
@@ -128,6 +134,15 @@ function define<
     throw new Error(`Return ${id}() from a handler, or send it with \`bot\` or \`api\``);
   });
 }
+
+interface ButtonConfig<
+  State extends Schema,
+  Guards extends ButtonChecks<Fields>,
+  Fields extends HttpFieldMap | undefined,
+>
+  extends
+    ComponentConfig<State, APIMessageComponentButtonInteraction, object, Guards, Fields>,
+    WithModal<Fields> {}
 
 /**
  * Defines a button. Register it in `components`, then call it to create one.
@@ -151,11 +166,15 @@ function define<
  */
 export function button<
   State extends Schema = undefined,
-  const Guards extends ButtonChecks = ButtonChecks,
+  const Fields extends HttpFieldMap | undefined = undefined,
+  const Guards extends ButtonChecks<Fields> = ButtonChecks<Fields>,
 >(
-  config: ComponentConfig<State, APIMessageComponentButtonInteraction, object, Guards>,
+  config: ButtonConfig<State, Guards, Fields>,
 ): HttpComponent<ButtonInput<State>, APIButtonComponentWithCustomId> {
-  return define(config, ComponentType.Button, buttonPayload, () => ({}));
+  const modal: ModalForm<any> | undefined = config.modal;
+  return define(config, ComponentType.Button, buttonPayload, (interaction) =>
+    modal && interaction.type === InteractionType.ModalSubmit ? readForm(modal, interaction) : {},
+  );
 }
 
 type SelectConfig<State extends Schema, Value, Guards extends SelectChecks> = ComponentConfig<
@@ -321,6 +340,30 @@ interface ModalConfig<State extends Schema, Fields extends HttpFieldMap, Guards 
 }
 
 /**
+ * Defines a modal for the `modal` of a command or button, whose `run` gets the `fields`.
+ *
+ * @param config - The modal's title and fields.
+ * @returns The modal. Several commands and buttons can use the same one.
+ *
+ * @example
+ * ```ts
+ * const problem = modal({
+ *   title: "Report a problem",
+ *   fields: { details: field.paragraph("What happened?") },
+ * });
+ *
+ * const report = command({
+ *   name: "report",
+ *   description: "Report a problem",
+ *   modal: problem,
+ *   run: ({ fields }) => ephemeral(`Thanks! You wrote: ${fields.details}`),
+ * });
+ * ```
+ */
+export function modal<const Fields extends HttpFieldMap>(
+  config: ModalForm<Fields>,
+): ModalForm<Fields>;
+/**
  * Defines a modal. Register it in `components`, then call it in a handler and return the result.
  *
  * @param config - The modal's ID, title, fields and submission handler.
@@ -345,14 +388,26 @@ export function modal<
   const Guards extends ModalChecks = ModalChecks,
 >(
   config: ModalConfig<State, Fields, Guards>,
-): HttpComponent<ComponentStateInput<State>, APIModalInteractionResponseCallbackData> {
+): ModalResult<
+  Fields,
+  HttpComponent<ComponentStateInput<State>, APIModalInteractionResponseCallbackData>
+>;
+export function modal(
+  config: ModalForm<HttpFieldMap> | ModalConfig<Schema, HttpFieldMap, ModalChecks>,
+) {
+  if (!config.run) return config;
   return define(
     config,
     "modal",
     (customId, _options, texts) => modalPayload(customId, config, texts),
-    (interaction) => ({ fields: readFields(config.fields, submittedModal(interaction)) }),
+    (interaction) => readForm(config, interaction),
   );
 }
+
+/** Reads what the user entered in a modal. */
+export const readForm = ({ fields }: Pick<ModalForm, "fields">, interaction: Submission) => ({
+  fields: readFields(fields, submittedModal(interaction)),
+});
 
 export function submittedModal({ data }: Submission): SubmittedModal<HttpOptionValues> {
   if (!("components" in data)) throw new Error("Expected a modal submission");

@@ -32,6 +32,7 @@ import {
 } from "../integrations.js";
 import { createLog, type LoggerFactory } from "../logger.js";
 import type { Cooldown, Messages } from "../messages.js";
+import type { ModalForm } from "../modal-form.js";
 import type { HarmoniaModule, InteractionErrorHandler } from "../modules.js";
 import { readOptions } from "../option-descriptor.js";
 import { isPagesResponse, type PagesResponse } from "../page-settings.js";
@@ -40,10 +41,12 @@ import { isSentMessage } from "../sent-message.js";
 import type { StateStore } from "../store.js";
 import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
+import { modalPayload } from "./component-payloads.js";
 import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
 import { everyone, saveDrafts, type DraftContext } from "./drafts.js";
-import { readerFor } from "./gateway-components.js";
+import { formId, formToken, type Forms } from "./forms.js";
+import { fieldsReader, readerFor } from "./gateway-components.js";
 import {
   defer,
   endPage,
@@ -57,6 +60,7 @@ import { gatewayClick, gatewayMount, type GatewayViews } from "./gateway-views.j
 import type { IdleTimers } from "./idle-pages.js";
 import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
+import { findCommandModal, findComponentModal } from "./translations.js";
 import { isObject, toError } from "./values.js";
 
 export interface RegisteredCommand {
@@ -73,6 +77,8 @@ export interface GatewayApp extends Readonly<BotContext> {
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
   readonly drafts: DraftContext;
+  /** The commands whose modals are open. */
+  readonly forms: Forms<CommandInteraction>;
   readonly views: GatewayViews;
   readonly timers: IdleTimers;
   readonly state: StateStore;
@@ -94,6 +100,7 @@ interface Handler extends ReplyPolicy {
   readonly cooldown?: Cooldown;
   readonly defer?: boolean;
   readonly guards?: readonly AnyGuard[];
+  readonly modal?: ModalForm;
   readonly onError?: (context: any) => Response;
   run(context: any): Response;
 }
@@ -109,6 +116,8 @@ interface Route {
   readonly handler: Handler;
   /** Reads what only this kind of handler receives, such as `options` or `values`. */
   read(): object | Promise<object>;
+  /** Creates the handler's modal. Missing if it doesn't have one, or once it's submitted. */
+  open?(): APIModalInteractionResponseCallbackData;
   /** Uses up a component that works once. Returns whether it was still there. */
   claim?(): Promise<boolean>;
 }
@@ -134,9 +143,8 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
     }
   }
   if (interaction.isMessageComponent() || interaction.isModalSubmit()) {
-    const key = componentKey(interaction.customId);
-    if (!key) return;
-    const route = await componentRoute(app, interaction, key).catch(unreadable);
+    const route = await componentRoute(app, interaction).catch(unreadable);
+    if (!route) return;
     if ("refusal" in route)
       await reply(interaction, await refusal(app, interaction, route.refusal), privately);
     else await answer(app, interaction, route);
@@ -169,46 +177,91 @@ function save<Reply>(
   return saveDrafts(reply, { ...drafts, owner, locale });
 }
 
-function commandRoute(
+/** Finds a command. If it has a modal, that opens first. */
+function commandRoute(app: GatewayApp, interaction: CommandInteraction): Route | undefined {
+  const found = findCommand(app, interaction);
+  const modal = found?.handler.modal;
+  if (!modal) return found;
+  const { drafts, forms } = app;
+  const open = () => {
+    const texts = findCommandModal(drafts.i18n, interaction.locale, found.names);
+    return modalPayload(formId(forms.keep(interaction)), modal, texts);
+  };
+  return { ...found, open };
+}
+
+/** Finds the command that a modal belongs to, with what it was used with. */
+function submittedCommand(
+  app: GatewayApp,
+  interaction: ModalSubmitInteraction,
+  token: string,
+): Route | Refusal {
+  const command = app.forms.find(token);
+  const found = command && findCommand(app, command);
+  const modal = found?.handler.modal;
+  if (!modal) return expired;
+  const readInput = fieldsReader(modal, interaction);
+  return { ...found, read: () => ({ ...found.read(), ...readInput() }) };
+}
+
+interface CommandRoute extends Route {
+  /** The command's name, or the names on the way to a subcommand. */
+  readonly names: readonly string[];
+  read(): object;
+}
+
+function findCommand(
   { commands }: GatewayApp,
   interaction: CommandInteraction,
-): Route | undefined {
+): CommandRoute | undefined {
   const { commandName: name } = interaction;
   if (interaction.isChatInputCommand()) {
     const found = commands.get("slash", name);
     const route = found && findRoute(found.definition, interaction.options.data);
     if (!route) return undefined;
-    const { path, command } = route;
+    const { path, names, command } = route;
     const read = () => ({ options: readOptions(command.options, interaction) });
-    return { name: path, module: found.module, handler: command, read };
+    return { name: path, names, module: found.module, handler: command, read };
   }
   if (interaction.isUserContextMenuCommand()) {
     const found = commands.get("user", name);
     const read = () => ({ target: interaction.targetUser });
-    return found && { name, module: found.module, handler: found.definition, read };
+    return found && { name, names: [name], module: found.module, handler: found.definition, read };
   }
   if (interaction.isMessageContextMenuCommand()) {
     const found = commands.get("message", name);
     const read = () => ({ target: interaction.targetMessage });
-    return found && { name, module: found.module, handler: found.definition, read };
+    return found && { name, names: [name], module: found.module, handler: found.definition, read };
   }
   return undefined;
 }
 
+/** Finds a component, or the command that a modal belongs to, if it's one of the app's. */
 async function componentRoute(
-  { components, state, logger }: GatewayApp,
+  app: GatewayApp,
   interaction: MessageComponentInteraction | ModalSubmitInteraction,
-  key: string,
-): Promise<Route | Refusal> {
-  const { id: interactionId, user } = interaction;
+): Promise<Route | Refusal | undefined> {
+  const { components, drafts, state, logger } = app;
+  const { id: interactionId, customId, user } = interaction;
+  const token = formToken(customId);
+  if (token && interaction.isModalSubmit()) return submittedCommand(app, interaction, token);
+  const key = componentKey(customId);
+  if (!key) return undefined;
   const options = { components, store: state, logger, interactionId, userId: user.id };
   const found = await loadComponent(key, options);
   if ("refusal" in found) return found;
   const readInput = readerFor(found.definition, interaction, found.shared);
   if (!readInput) return expired;
   const { definition, module, claim } = found;
+  const { id: name } = definition;
   const read = async () => ({ ...(await readInput()), state: found.state });
-  return { name: definition.id, module, handler: definition, read, claim };
+  const route = { name, module, handler: definition, read, claim };
+  if (definition.componentKind !== "button" || !definition.modal || !interaction.isButton())
+    return route;
+  // The modal has the button's ID, so submitting it finds the button's state again.
+  const { modal } = definition;
+  const texts = findComponentModal(drafts.i18n, interaction.locale, name);
+  return { ...route, open: () => modalPayload(customId, modal, texts) };
 }
 
 async function suggest(app: GatewayApp, interaction: AutocompleteInteraction) {
@@ -288,12 +341,14 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     const shared = [...(app.guards ?? []), ...(module?.guards ?? [])];
     const result = await runGuards(shared, handler.guards ?? [], { ...context, allow, deny });
     if (isDenied(result)) return result.reply;
-    const wait = await cooldown?.start();
+    // It starts when the modal is submitted, but nobody should fill it in for nothing.
+    const wait = await (route.open ? cooldown?.check() : cooldown?.start());
     if (wait) {
       policy = privately;
       const message = cooldown?.reply ?? app.messages?.cooldown ?? defaultCooldownReply;
       return message instanceof Function ? message({ ...wait, interaction }) : message;
     }
+    if (route.open) return route.open();
     if (route.claim && !(await route.claim())) {
       await cooldown?.undo();
       policy = privately;

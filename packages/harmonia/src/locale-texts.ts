@@ -18,6 +18,8 @@ export type PluralText = { readonly [Form in PluralForm]?: string } & { readonly
 export interface CommandTexts extends CommandTranslation {
   /** The subcommands and groups, by name. */
   readonly commands?: { readonly [name: string]: CommandTexts };
+  /** The command's `modal`. */
+  readonly modal?: ModalTexts;
 }
 
 /** An item to pick from, in another language. */
@@ -46,7 +48,7 @@ export interface ModalTexts {
 export interface AppTexts {
   /** The app's commands, by name. */
   readonly commands?: { readonly [name: string]: CommandTexts };
-  /** The app's modals, by ID. */
+  /** The app's modals, by ID. A button's `modal` has the ID of the button. */
   readonly modals?: { readonly [id: string]: ModalTexts };
 }
 

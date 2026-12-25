@@ -29,7 +29,7 @@ The rest depends on the handler:
 | User or message command      | `target`, the user or message that was picked                                                          |
 | Button, select menu or modal | `state`, its [saved data](<../(components)/component-state.mdx>)                                       |
 | Select menu                  | `values`, what was picked                                                                              |
-| Modal                        | `fields`, what was typed                                                                               |
+| Modal, or anything with one  | `fields`, what was typed                                                                               |
 | Autocomplete                 | `value`, what's typed so far, and `options`. From the table above, only `interaction`, `bot` and `api` |
 
 Every handler except autocomplete also gets `guards`, the values from its own [guards](./guards.mdx).

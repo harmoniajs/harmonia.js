@@ -3,41 +3,40 @@ title: Modals
 description: Open a form and read what people typed.
 ---
 
-```ts title="modules/report.ts"
-import { command, defineModule, ephemeral, field, modal } from "harmonia.js";
+Give a command a `modal`. It opens first, and `run` gets what the user entered as `fields`:
 
-const reportForm = modal({
-  id: "report",
+```ts title="modules/report.ts"
+import { command, defineModule, ephemeral, field, modal, option } from "harmonia.js";
+
+const form = modal({
   title: "Report a player",
   fields: {
-    player: field.user("Who?"),
     reason: field.select("Why?", { options: ["Spam", "Cheating"] }),
     proof: field.files("Screenshots", { max: 3 }).optional(),
     details: field.paragraph("What happened?"),
   },
-  run: ({ fields }) => ephemeral(`Thanks! We'll look into ${fields.player}.`),
 });
 
 const report = command({
   name: "report",
   description: "Report a player",
-  run: () => reportForm(),
+  options: { player: option.user("Who") },
+  modal: form,
+  run: ({ options, fields }) => ephemeral(`Reported ${options.player} for ${fields.reason}.`),
 });
 
-export default defineModule({
-  name: "report",
-  commands: [report],
-  components: [reportForm],
-});
+export default defineModule({ name: "report", commands: [report] });
 ```
 
-Return the modal from a command, button or select menu to show it. Its `run` is called when the user submits it.
+[Buttons](./components.mdx) and commands in the Apps menu can have a `modal` too, and several of them can share one.
 
-A modal has to be the first response, so the handler that opens it can't use `defer` or reply first.
+[Guards](<../(interactions)/guards.mdx>) run before the modal opens and again when it's submitted. A [cooldown](<../(interactions)/cooldowns.mdx>) starts when it's submitted.
+
+People have an hour to fill in a command's modal. If a Discord.js bot restarts in the meantime, they see "This interaction is no longer available."
 
 ## Fields
 
-TypeScript knows what each field gives you. Here `fields.player` is a Discord.js `User`, `fields.reason` is `"Spam" | "Cheating"` and `fields.proof` is `Attachment[] | undefined`.
+TypeScript knows what each field gives you. Here `fields.reason` is `"Spam" | "Cheating"` and `fields.proof` is `Attachment[] | undefined`.
 
 | Field                                         | What the user sees        | One value                         |
 | --------------------------------------------- | ------------------------- | --------------------------------- |
@@ -59,15 +58,13 @@ Fields are required unless you call `.optional()`, which makes an empty one `und
 A modal can have up to five fields. `content` adds text above them, and counts as one:
 
 ```ts
-const apply = modal({
-  id: "apply",
+const application = modal({
   title: "Apply for moderator",
   content: "Read the **rules** first. We reply within a week.",
   fields: {
     agreed: field.checkbox("I've read the rules"),
     why: field.paragraph("Why you?", { description: "A few sentences", maxLength: 500 }),
   },
-  run: ({ fields }) => (fields.agreed ? "Thanks for applying!" : "Read the rules first."),
 });
 ```
 
@@ -99,9 +96,9 @@ Use `default: true` to start with an item picked. Items in a menu can also have 
 | `fileTypes`              | Files              | The files to accept, such as `"image"` or `".pdf"`.                                   |
 | `default`                | Checkbox and color | What it starts with.                                                                  |
 
-## Pass data along
+## Open it from a handler
 
-A modal can have [saved data](./component-state.mdx) too, for things the user doesn't type:
+To decide in `run` whether a modal opens, or to open one from a select menu, give it an `id` and its own `run`. List it in `components`, then call it and return the result:
 
 ```ts
 const reply = modal({
@@ -115,11 +112,16 @@ const reply = modal({
 const answer = button({
   id: "answer",
   state: z.object({ ticketId: z.string() }),
-  run: ({ state }) => reply({ state }),
+  run({ state }) {
+    if (isClosed(state.ticketId)) return ephemeral("This ticket is closed.");
+    return reply({ state });
+  },
 });
 ```
 
-Modals also take the settings [buttons have](./components.mdx#what-a-click-does). With `update`, a modal edits the message whose button opened it.
+`state` is [saved data](./component-state.mdx), for things the user doesn't type. The modal also takes the settings [buttons have](./components.mdx#what-a-click-does). With `update`, it edits the message whose button opened it.
+
+A modal has to be the first response, so this handler can't use `defer` or reply first.
 
 In a Solid view, a modal goes [right on its button](../ui/solid.mdx#ask-for-text).
 

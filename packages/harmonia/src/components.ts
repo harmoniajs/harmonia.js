@@ -12,6 +12,7 @@ import {
   type ButtonInteraction,
   type ChannelSelectMenuInteraction,
   type MentionableSelectMenuInteraction,
+  type ModalMessageModalSubmitInteraction,
   type ModalSubmitInteraction,
   type RoleSelectMenuInteraction,
   type StringSelectMenuInteraction,
@@ -42,6 +43,7 @@ import {
 } from "./internal/component-payloads.js";
 import { defineComponent, type Draft } from "./internal/drafts.js";
 import type { Cooldown } from "./messages.js";
+import type { FailedFormContext, FormContext, ModalForm, ModalResult } from "./modal-form.js";
 import type { PagesDefinition } from "./page-settings.js";
 import type { ComponentResponse } from "./responses.js";
 import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
@@ -166,19 +168,34 @@ interface CommonComponentConfig<
   ephemeral?: boolean;
 }
 
+/** What a button's `run` answers. With a `modal`, that's the submission. */
+type ButtonAnswered<Fields extends FieldMap | undefined> = Fields extends FieldMap
+  ? ModalMessageModalSubmitInteraction
+  : ButtonInteraction;
+
 /** Options for {@link button}. */
 export interface ButtonConfig<
   Schema extends StandardSchemaV1 | undefined,
   Guards extends readonly AnyGuard[] | undefined,
+  Fields extends FieldMap | undefined,
 > extends CommonComponentConfig<Schema, Guards> {
+  /**
+   * Opens before `run`, which gets its `fields`. Create it with `modal()`, without an `id` or `run`.
+   * Guards run before it opens, and again when it's submitted.
+   */
+  modal?: ModalForm<Fields>;
   /**
    * Returns the reply when a guard or `run` throws. If it returns nothing, the module's `onError`
    * runs.
    */
-  onError?: ComponentErrorHandler<Schema, ButtonInteraction>;
+  onError?: ComponentErrorHandler<
+    Schema,
+    ButtonInteraction | ButtonAnswered<Fields>,
+    FailedFormContext<Fields>
+  >;
   /** Handles a click and returns the reply. */
   run(
-    context: ComponentContext<Schema, Guards, ButtonInteraction>,
+    context: ComponentContext<Schema, Guards, ButtonAnswered<Fields>, FormContext<Fields>>,
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
@@ -191,8 +208,9 @@ export interface ButtonDefinition<
     ComponentDefinitionBase<Schema, Guards>,
     Create<ButtonInput<Schema>, APIButtonComponentWithCustomId> {
   readonly componentKind: "button";
-  readonly onError?: ComponentErrorHandler<Schema, ButtonInteraction>;
-  readonly run: ButtonConfig<Schema, Guards>["run"];
+  readonly modal?: ModalForm;
+  readonly onError?: ButtonConfig<Schema, Guards, any>["onError"];
+  readonly run: ButtonConfig<Schema, Guards, any>["run"];
 }
 
 /**
@@ -218,7 +236,8 @@ export interface ButtonDefinition<
 export function button<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
->(config: ButtonConfig<Schema, Guards>): ButtonDefinition<Schema, Guards> {
+  const Fields extends FieldMap | undefined = undefined,
+>(config: ButtonConfig<Schema, Guards, Fields>): ButtonDefinition<Schema, Guards> {
   return define(config, "button", buttonPayload);
 }
 
@@ -524,6 +543,28 @@ export interface ModalDefinition<
 }
 
 /**
+ * Defines a modal for the `modal` of a command or button, whose `run` gets the `fields`.
+ *
+ * @param config - The modal's title and fields.
+ * @returns The modal. Several commands and buttons can use the same one.
+ *
+ * @example
+ * ```ts
+ * const problem = modal({
+ *   title: "Report a problem",
+ *   fields: { details: field.paragraph("What happened?") },
+ * });
+ *
+ * const report = command({
+ *   name: "report",
+ *   description: "Report a problem",
+ *   modal: problem,
+ *   run: ({ fields }) => ephemeral(`Thanks! You wrote: ${fields.details}`),
+ * });
+ * ```
+ */
+export function modal<const Fields extends FieldMap>(config: ModalForm<Fields>): ModalForm<Fields>;
+/**
  * Defines a modal. Register it in a module's `components`, then call it in a handler and return the
  * result.
  *
@@ -547,8 +588,12 @@ export function modal<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Fields extends FieldMap = FieldMap,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
->(config: ModalConfig<Schema, Fields, Guards>): ModalDefinition<Schema, Fields, Guards> {
-  return define(config, "modal", (customId, _options, texts) =>
+>(
+  config: ModalConfig<Schema, Fields, Guards>,
+): ModalResult<Fields, ModalDefinition<Schema, Fields, Guards>>;
+export function modal(config: ModalForm | ModalConfig<any, any, any>) {
+  if (!config.run) return config;
+  return define<ModalDefinition<any, any, any>>(config, "modal", (customId, _options, texts) =>
     modalPayload(customId, config, texts),
   );
 }

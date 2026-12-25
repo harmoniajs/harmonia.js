@@ -21,6 +21,8 @@ type Nested =
 export interface SlashRoute<Child extends Command<Child>, Option> {
   /** Its full name, such as `config roles add`. */
   readonly path: string;
+  /** The names in it. */
+  readonly names: readonly string[];
   readonly command: Child & { readonly run: NonNullable<Child["run"]> };
   /** The options sent to it. */
   readonly options: readonly Exclude<Option, { type: Nested }>[];
@@ -31,21 +33,22 @@ export function findRoute<Child extends Command<Child>, Option extends SentOptio
   root: Child,
   sent: readonly Option[] = [],
 ): SlashRoute<Child, Option> | undefined {
-  const names: string[] = [];
+  const names = [root.name];
   let options: readonly SentOption[] = sent;
   for (let first = options[0]; first && isNested(first); first = options[0]) {
     names.push(first.name);
     options = first.options ?? [];
   }
 
-  const [name, group] = names.toReversed();
+  const [name, group] = names.slice(1).toReversed();
   const children = group
     ? root.groups?.find((entry) => entry.name === group)?.commands
     : root.commands;
   const command = name ? children?.find((child) => child.name === name) : root;
   if (!command?.run) return undefined;
   return {
-    path: [root.name, ...names].join(" "),
+    path: names.join(" "),
+    names,
     command: command as SlashRoute<Child, Option>["command"],
     options: options as SlashRoute<Child, Option>["options"],
   };
