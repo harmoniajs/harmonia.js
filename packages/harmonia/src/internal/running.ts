@@ -5,10 +5,10 @@ const patience = 8000;
 
 /** Keeps track of the handlers that are running, so that a shutdown can let them finish. */
 export function createRunning(logger: LoggerFactory) {
-  const tasks = new Set<Promise<void>>();
+  const tasks = new Set<Promise<unknown>>();
 
   return {
-    add(task: Promise<void>) {
+    add(task: Promise<unknown>) {
       tasks.add(task);
       void task.finally(() => tasks.delete(task));
     },

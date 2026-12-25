@@ -7,6 +7,8 @@ import {
   defineModule,
   deny,
   ephemeral,
+  event,
+  Events,
   field,
   guard,
   messageCommand,
@@ -87,7 +89,22 @@ const settings = command({
   },
 });
 
-const module = defineModule({ commands: [settings], components: [rename, form] });
+const authorized = event({
+  type: Events.ApplicationAuthorized,
+  run({ data, env, log }) {
+    const id: string = data.user.id;
+    const key: string = env.DISCORD_PUBLIC_KEY;
+    if (key) log.info({ id }, "authorized");
+    // @ts-expect-error Only entitlement events have a SKU.
+    void data.sku_id;
+  },
+});
+
+const module = defineModule({
+  commands: [settings],
+  components: [rename, form],
+  events: [authorized],
+});
 
 const de = { modals: { "rename-form": { title: "Umbenennen", fields: { name: "Name" } } } };
 const i18n = defineI18n({ fallback: "en-US", locales: { "en-US": {}, de } });
@@ -98,11 +115,27 @@ export default createHandler({
   state: createMemoryStore(),
   modules: [module],
   commands: [transcribe],
+  events: [
+    event({
+      type: "ENTITLEMENT_CREATE",
+      run({ data, log }) {
+        const sku: string = data.sku_id;
+        log.info({ sku });
+        // @ts-expect-error An entitlement has a user ID, not a user object.
+        void data.user;
+      },
+    }),
+  ],
   i18n,
   onError: ({ module, error }) => ephemeral(`${module?.name ?? "app"}: ${error.message}`),
 });
 
 const bot = testBot({ modules: [module], env: { transcribe: async () => "Hi" } });
+await bot.event(Events.ApplicationAuthorized, { user: { username: "sam" } });
+// @ts-expect-error Gateway events can't be delivered over HTTP.
+event({ type: "MESSAGE_CREATE", run() {} });
+// @ts-expect-error Webhook handlers don't return interaction replies.
+event({ type: Events.EntitlementDelete, run: () => "Deleted" });
 const opened = await (await bot.command("settings", { section: "General" })).click("Rename");
 const files: readonly File[] = (await opened.submit({ name: "Sam" })).files;
 export { files };
