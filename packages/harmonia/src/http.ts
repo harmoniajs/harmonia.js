@@ -144,7 +144,10 @@ declare module "./integrations.js" {
     http: {
       interaction: APIMessageComponentInteraction;
       submission: APIModalSubmitInteraction;
-      bot: Bot;
+      context: BotContext & {
+        /** The `env` passed to `fetch`. */
+        env: HttpEnv;
+      };
     };
   }
 }

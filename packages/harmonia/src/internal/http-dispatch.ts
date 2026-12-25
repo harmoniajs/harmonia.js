@@ -22,6 +22,7 @@ import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
 import {
   isViewResponse,
   type MountedView,
+  type ViewContext,
   type ViewHandle,
   type ViewInstance,
   type ViewRefusal,
@@ -163,7 +164,8 @@ export async function dispatch(
       const click = httpClick(interaction, message, userId, responder, (reason) =>
         refusal(interaction, reason),
       );
-      return runtime.dispatch({ ...click, api, bot }).finally(() => clearTimeout(timer));
+      const context = { env, api, bot } as ViewContext;
+      return runtime.dispatch({ ...click, context }).finally(() => clearTimeout(timer));
     }
     const found = await componentRoute(interaction).catch(unreadable);
     if ("refusal" in found)

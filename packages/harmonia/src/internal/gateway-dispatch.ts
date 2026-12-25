@@ -32,6 +32,7 @@ import type { HandlerContext } from "../handler-context.js";
 import {
   isViewResponse,
   type BoundMount,
+  type ViewContext,
   type ViewInstance,
   type ViewRefusal,
 } from "../integrations.js";
@@ -133,7 +134,7 @@ export async function dispatch(app: GatewayApp, interaction: Interaction): Promi
     if (runtime) {
       const click = gatewayClick(interaction, (reason) => refusal(app, interaction, reason));
       const { api, bot } = app;
-      return runtime.dispatch({ ...click, api, bot });
+      return runtime.dispatch({ ...click, context: { api, bot } as ViewContext });
     }
   }
   if (interaction.isMessageComponent() || interaction.isModalSubmit()) {

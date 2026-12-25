@@ -228,14 +228,14 @@ export class Session {
     }
     // Without an ID, the click came from the newest message, so every update has arrived.
     const mayBeOverwritten = action.id !== undefined && Date.now() - this.changedAt < answerTime;
-    const { api, bot, interaction, userId, values } = click;
+    const { context, interaction, userId, values } = click;
     if (action.modal) {
       const { onSubmit, ...modal } = action.modal();
       if (!click.read) return this.open(modal, click);
       const fields = click.read(modal.fields);
-      await this.change(() => onSubmit({ api, bot, interaction, userId, fields }), click);
+      await this.change(() => onSubmit({ ...context, interaction, userId, fields }), click);
     } else
-      await this.change(() => action.handler?.({ api, bot, interaction, userId, values }), click);
+      await this.change(() => action.handler?.({ ...context, interaction, userId, values }), click);
     return mayBeOverwritten;
   }
 
