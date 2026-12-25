@@ -21,8 +21,8 @@ await db.save(greet);
 \`\`\`
 `;
 
-test("reports mistakes at their line in the guide", () => {
-  const { count, errors } = check({ "guide.mdx": guide });
+test("reports mistakes at their line in the guide", async () => {
+  const { count, errors } = await check({ "guide.mdx": guide });
 
   expect(count).toBe(2);
   expect(errors).toEqual([
