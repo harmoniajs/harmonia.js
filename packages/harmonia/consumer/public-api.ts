@@ -9,6 +9,7 @@ import {
 import { deployCommands, type DeploymentScope } from "harmonia.js/deployment";
 import { ChannelType } from "harmonia.js/enums";
 import { defineI18n, defineLocale, type I18n } from "harmonia.js/i18n";
+import type { ViewContext } from "harmonia.js/integrations";
 import { createFileStore } from "harmonia.js/stores/file";
 import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/stores/memcached";
 import { createMemoryStore } from "harmonia.js/stores/memory";
@@ -78,4 +79,9 @@ await reply.select("Pick", [mod, { name: "Mods" }]);
 await bot.client.destroy();
 // @ts-expect-error A typo in a permission
 await bot.command("ping", {}, { as: { permissions: ["BanMember"] } });
+export function onClick({ bot, ...context }: ViewContext) {
+  // @ts-expect-error Only HTTP has an `env`
+  void context.env;
+  return bot.send("7", "Clicked!");
+}
 export { answer };

@@ -9,11 +9,10 @@ import {
   type APITextDisplayComponent,
 } from "discord-api-types/v10";
 import type {
-  Api,
   ClickInteraction,
   InferFields,
   SubmitInteraction,
-  ViewBot,
+  ViewContext,
   ViewFields,
   ViewMessage,
   ViewModal,
@@ -25,22 +24,15 @@ export type Wire =
   | APIComponentInMessageActionRow
   | APISectionAccessoryComponent;
 
-interface ViewEvent {
-  /** Sends and changes messages anywhere in Discord. */
-  readonly bot: ViewBot;
-  /** Discord's API, with a method for every request. */
-  readonly api: Api;
-}
-
 /** What `onClick` and `onChange` receive. */
-export interface ActionEvent extends ViewEvent {
+export type ActionEvent = ViewContext & {
   /** The Discord.js interaction, or Discord's payload over HTTP. Harmonia answers it for you. */
   readonly interaction: ClickInteraction;
   /** The user who clicked. */
   readonly userId: string;
   /** What the user picked in a select menu. Empty for buttons. */
   readonly values: readonly string[];
-}
+};
 
 /** Handles a click or selection. The message updates after it returns. */
 export type ActionHandler = (event: ActionEvent) => void;
@@ -50,14 +42,14 @@ export type ActionHandler = (event: ActionEvent) => void;
  *
  * @typeParam Fields - The modal's fields.
  */
-export interface SubmitEvent<Fields extends ViewFields = ViewFields> extends ViewEvent {
+export type SubmitEvent<Fields extends ViewFields = ViewFields> = ViewContext & {
   /** The Discord.js interaction, or Discord's payload over HTTP. Harmonia answers it for you. */
   readonly interaction: SubmitInteraction;
   /** The user who submitted the modal. */
   readonly userId: string;
   /** What the user entered, by the key in `fields`. */
   readonly fields: InferFields<Fields>;
-}
+};
 
 /**
  * A modal that a button opens.

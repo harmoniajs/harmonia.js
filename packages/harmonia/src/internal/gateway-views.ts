@@ -6,7 +6,6 @@ import {
   type RepliableInteraction,
 } from "discord.js";
 import type { Api } from "../api.js";
-import type { BotContext } from "../bot.js";
 import { readFields } from "../field-descriptor.js";
 import {
   ownerOf,
@@ -160,7 +159,7 @@ export function gatewayClick(
     | Extract<RepliableInteraction, MessageComponentInteraction>
     | ModalMessageModalSubmitInteraction,
   refusal: (reason: ViewRefusal) => Promise<ResponseValue | WrappedResponse>,
-): Omit<ViewClick, keyof BotContext> {
+): Omit<ViewClick, "context"> {
   let deferral: Promise<Error | void> | undefined;
   const timer = setTimeout(
     () => {

@@ -103,6 +103,23 @@ describe("a test bot", () => {
     },
   );
 
+  test("click handlers get `env` over HTTP", async () => {
+    const votes: string[] = [];
+    const run = () =>
+      view(() => (
+        <Button onClick={({ env, userId }) => Reflect.get(env, "vote")(userId)}>Vote</Button>
+      ));
+    const bot = httpBot({
+      commands: [http.command({ ...about, run })],
+      resident: true,
+      env: { vote: (userId: string) => votes.push(userId) } as http.HttpEnv,
+    });
+    const reply = await bot.command("count", {}, { as: { id: "1234" } });
+    await reply.click("Vote", { as: { id: "1234" } });
+    await bot.stop();
+    expect(votes).toEqual(["1234"]);
+  });
+
   test("shows what the app changes in a durable view", async () => {
     const definition = counter();
     let id = "";

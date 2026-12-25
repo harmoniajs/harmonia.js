@@ -9,7 +9,7 @@ import {
 } from "discord-api-types/v10";
 import { readFields } from "../field-descriptor.js";
 import type { HttpConfig } from "../http.js";
-import type { Bot, BotContext } from "../http-bot.js";
+import type { Bot } from "../http-bot.js";
 import { submittedModal } from "../http-components.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { EphemeralReply, HttpReply } from "../http-replies.js";
@@ -191,7 +191,7 @@ export function httpClick(
   userId: string,
   responder: Responder,
   refusal: (reason: ViewRefusal) => Promise<HttpReply | EphemeralReply>,
-): Omit<ViewClick, keyof BotContext> {
+): Omit<ViewClick, "context"> {
   const { data } = interaction;
   const { custom_id: customId } = data;
   return {

@@ -89,8 +89,7 @@ export function discord(views: ViewDefinition[] = [], { resident = true } = {}) 
     const replies: string[] = [];
     const event: ViewClick = {
       ...target,
-      api: {} as ViewClick["api"],
-      bot: {} as ViewClick["bot"],
+      context: {} as ViewClick["context"],
       interaction: {} as ViewClick["interaction"],
       customId,
       ...kind,

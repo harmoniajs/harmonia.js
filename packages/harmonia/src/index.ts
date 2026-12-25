@@ -3,7 +3,7 @@ import type {
   MessageComponentInteraction,
   ModalMessageModalSubmitInteraction,
 } from "discord.js";
-import type { Bot } from "./bot.js";
+import type { BotContext } from "./bot.js";
 
 export {
   button,
@@ -156,7 +156,7 @@ declare module "./integrations.js" {
     gateway: {
       interaction: MessageComponentInteraction;
       submission: ModalMessageModalSubmitInteraction;
-      bot: Bot;
+      context: BotContext;
       files: InteractionReplyOptions["files"];
     };
   }
