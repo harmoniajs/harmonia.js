@@ -5,7 +5,25 @@
 // declares or imports it, or if libraries.ts or the page's own file in pages/ exports it.
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import ts from "typescript";
+import {
+  type Node,
+  type Statement,
+  SyntaxKind,
+  canHaveModifiers,
+  isClassDeclaration,
+  isExportDeclaration,
+  isFunctionDeclaration,
+  isIdentifier,
+  isImportDeclaration,
+  isInterfaceDeclaration,
+  isNamespaceExport,
+  isNamespaceImport,
+  isObjectBindingPattern,
+  isTypeAliasDeclaration,
+  isVariableStatement,
+} from "typescript/ast";
+import { createFileSystemLayer } from "typescript/fs";
+import { API, flattenDiagnosticMessage, type Diagnostic } from "typescript/async";
 
 const root = join(import.meta.dir, "..");
 const app = join(import.meta.dir, "examples");
@@ -43,60 +61,64 @@ function surroundings(code: string): [string, string] {
 }
 
 /** The names that an import or a declaration gives a module. */
-function bindings(statement: ts.Statement) {
-  let names: (ts.Node | undefined)[] = [];
-  if (ts.isImportDeclaration(statement)) {
+function bindings(statement: Statement) {
+  let names: (Node | undefined)[] = [];
+  if (isImportDeclaration(statement)) {
     const { name, namedBindings } = statement.importClause ?? {};
     names = [name];
-    if (namedBindings && ts.isNamespaceImport(namedBindings)) names.push(namedBindings.name);
+    if (namedBindings && isNamespaceImport(namedBindings)) names.push(namedBindings.name);
     else names.push(...(namedBindings?.elements.map((element) => element.name) ?? []));
-  } else if (ts.isVariableStatement(statement))
+  } else if (isVariableStatement(statement))
     names = statement.declarationList.declarations.flatMap(({ name }) =>
-      ts.isObjectBindingPattern(name) ? name.elements.map((element) => element.name) : [name],
+      isObjectBindingPattern(name) ? name.elements.map((element) => element.name) : [name],
     );
   else if (
-    ts.isFunctionDeclaration(statement) ||
-    ts.isClassDeclaration(statement) ||
-    ts.isInterfaceDeclaration(statement) ||
-    ts.isTypeAliasDeclaration(statement)
+    isFunctionDeclaration(statement) ||
+    isClassDeclaration(statement) ||
+    isInterfaceDeclaration(statement) ||
+    isTypeAliasDeclaration(statement)
   )
     names = [statement.name];
-  return names.flatMap((name) => (name && ts.isIdentifier(name) ? [name.text] : []));
+  return names.flatMap((name) => (name && isIdentifier(name) ? [name.text] : []));
 }
 
-function isExported(statement: ts.Statement) {
-  if (!ts.canHaveModifiers(statement)) return false;
-  return !!ts.getModifiers(statement)?.some(({ kind }) => kind === ts.SyntaxKind.ExportKeyword);
+function isExported(statement: Statement) {
+  if (!canHaveModifiers(statement)) return false;
+  return !!statement.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword);
 }
 
-const statements = (file: string, text: string) =>
-  ts.createSourceFile(file, text, ts.ScriptTarget.Latest).statements;
+async function statements(typescript: API, file: string, text: string) {
+  const { sourceFile } = await typescript.createSourceFile(file, text);
+  return sourceFile.statements;
+}
 
 /** Each name that a file in the app exports, with the file. */
-function exportsOf(file: string): [string, string][] {
+async function exportsOf(typescript: API, file: string): Promise<[string, string][]> {
   if (!existsSync(file)) return [];
-  const names = statements(file, readFileSync(file, "utf8")).flatMap((statement) => {
-    if (!ts.isExportDeclaration(statement)) return isExported(statement) ? bindings(statement) : [];
+  const source = await statements(typescript, file, readFileSync(file, "utf8"));
+  const names = source.flatMap((statement) => {
+    if (!isExportDeclaration(statement)) return isExported(statement) ? bindings(statement) : [];
     const { exportClause } = statement;
     if (!exportClause) return [];
-    if (ts.isNamespaceExport(exportClause)) return [exportClause.name.text];
+    if (isNamespaceExport(exportClause)) return [exportClause.name.text];
     return exportClause.elements.map(({ name }) => name.text);
   });
   return names.map((name) => [name, file]);
 }
 
 /** Turns a page's fences into modules that import what they don't declare. */
-function examplesIn(guide: string, markdown: string) {
+async function examplesIn(typescript: API, guide: string, markdown: string) {
   // pages/ follows the guides' paths, without route groups such as `(commands)`.
   const path = guide.replace(guides, "").replace(/\(.+?\)\//, "");
   const page = join(app, "pages", path.replace(/\.mdx?$/, ".ts"));
-  const shared = exportsOf(libraries);
-  const own = exportsOf(page);
+  const shared = await exportsOf(typescript, libraries);
+  const own = await exportsOf(typescript, page);
   /** Names from the page's earlier examples, and the example to import each from. */
   const declared = new Map<string, string>();
   const imported = new Map<string, string>();
+  const examples: [string, Example][] = [];
 
-  return fences(markdown).map(({ line, extension, code }): [string, Example] => {
+  for (const { line, extension, code } of fences(markdown)) {
     const file = join(app, `${guide.replace(/\W+/g, "-")}-${line}.${extension}`);
     const [before, after] = surroundings(code);
     // Blank lines up to the fence keep the guide's line numbers.
@@ -105,10 +127,10 @@ function examplesIn(guide: string, markdown: string) {
     // Later entries win.
     const available = new Map([...declared, ...shared, ...imported, ...own]);
     const unexported: string[] = [];
-    for (const statement of statements(file, text)) {
+    for (const statement of await statements(typescript, file, text)) {
       for (const name of bindings(statement)) {
         available.delete(name);
-        (ts.isImportDeclaration(statement) ? imported : declared).set(name, file);
+        (isImportDeclaration(statement) ? imported : declared).set(name, file);
         if (!isExported(statement)) unexported.push(name);
       }
     }
@@ -116,33 +138,38 @@ function examplesIn(guide: string, markdown: string) {
     for (const [name, from] of available) text += `import { ${name} } from "${from}";\n`;
     text += `export { ${unexported.join(", ")} };\n`;
 
-    return [file, { text, guide, page }];
-  });
+    examples.push([file, { text, guide, page }]);
+  }
+  return examples;
 }
 
 /** Compiles the app together with the examples, which aren't on disk. */
-function typecheck(examples: Map<string, Example>) {
-  const config = ts.getParsedCommandLineOfConfigFile(join(app, "tsconfig.json"), undefined, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: ({ messageText }) => {
-      throw new Error(ts.flattenDiagnosticMessageText(messageText, "\n"));
-    },
-  })!;
-  const host = ts.createCompilerHost(config.options);
-  const { fileExists, readFile } = host;
-  host.fileExists = (file) => examples.has(file) || fileExists(file);
-  host.readFile = (file) => examples.get(file)?.text ?? readFile(file);
-  const files = [...config.fileNames, ...examples.keys()];
-  return ts.getPreEmitDiagnostics(ts.createProgram(files, config.options, host));
+async function typecheck(typescript: API, examples: Map<string, Example>) {
+  const config = await typescript.parseConfigFile(join(app, "tsconfig.json"));
+  const texts = Array.from(examples, ([file, { text }]) => [file, text] as const);
+  await using snapshot = await typescript.createSnapshot({
+    fileSystem: createFileSystemLayer(texts),
+    createPrograms: [
+      { rootFiles: [...config.fileNames, ...examples.keys()], compilerOptions: config.options },
+    ],
+  });
+  const [program] = snapshot.operation.createdPrograms;
+  const diagnostics = await Promise.all([
+    program.getProgramDiagnostics(),
+    program.getGlobalDiagnostics(),
+    program.getSyntacticDiagnostics(),
+    program.getSemanticDiagnostics(),
+  ]);
+  return [...config.errors, ...diagnostics.flat()];
 }
 
-function describe(diagnostic: ts.Diagnostic, examples: Map<string, Example>) {
-  const { file, start = 0, code, messageText } = diagnostic;
-  const message = ts.flattenDiagnosticMessageText(messageText, "\n  ");
-  if (!file) return message;
-  const { line, character } = file.getLineAndCharacterOfPosition(start);
-  const example = examples.get(file.fileName);
-  const name = example?.guide ?? relative(root, file.fileName);
+function describe(diagnostic: Diagnostic, examples: Map<string, Example>) {
+  const { fileName, startPosition, code } = diagnostic;
+  const message = flattenDiagnosticMessage(diagnostic, "\n  ");
+  if (!fileName || !startPosition) return message;
+  const { line, character } = startPosition;
+  const example = examples.get(fileName);
+  const name = example?.guide ?? relative(root, fileName);
   const error = `${name}:${line + 1}:${character + 1} ${message}`;
   if (!example || !missing.has(code)) return error;
   return `${error}\n  Import it in the example, or export it from ${relative(root, example.page)}.`;
@@ -153,11 +180,14 @@ function describe(diagnostic: ts.Diagnostic, examples: Map<string, Example>) {
  *
  * @returns How many examples there are, and a message for each problem.
  */
-export function check(pages: Record<string, string>) {
-  const examples = new Map(
-    Object.entries(pages).flatMap(([guide, markdown]) => examplesIn(guide, markdown)),
+export async function check(pages: Record<string, string>) {
+  await using typescript = new API();
+  const found = Object.entries(pages).map(([guide, markdown]) =>
+    examplesIn(typescript, guide, markdown),
   );
-  const errors = typecheck(examples).map((diagnostic) => describe(diagnostic, examples));
+  const examples = new Map((await Promise.all(found)).flat());
+  const diagnostics = await typecheck(typescript, examples);
+  const errors = diagnostics.map((diagnostic) => describe(diagnostic, examples));
   // By guide, then by line.
   errors.sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   return { count: examples.size, errors };
@@ -173,7 +203,7 @@ if (import.meta.main) {
   const pages: Record<string, string> = {};
   for (const path of paths) pages[path] = await Bun.file(join(root, path)).text();
 
-  const { count, errors } = check(pages);
+  const { count, errors } = await check(pages);
   if (errors.length) {
     console.error(errors.join("\n"));
     console.error(`\nProblems in ${count} docs examples: ${errors.length}`);
