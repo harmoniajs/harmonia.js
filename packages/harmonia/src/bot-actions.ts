@@ -1,3 +1,4 @@
+import type { ViewHandle, ViewResponse } from "./integrations.js";
 import type { MessageTarget } from "./sent-message.js";
 
 /** Any message: what `send()` returned, one from Discord.js, or one from `api`. */
@@ -90,4 +91,17 @@ export interface BotActions<Message, Changes = Message> {
    * ```
    */
   thread(place: string | AnyMessage, options: string | ThreadOptions<Message>): Promise<string>;
+  /**
+   * Sends a view, such as Solid's `view()`. Everyone can use it, unless it has an `ownerId`.
+   *
+   * @param channelId - The channel's ID.
+   * @param view - The view.
+   * @returns The view's handle, to update or end it.
+   *
+   * @example
+   * ```tsx
+   * await bot.mount(channelId, poll({ question: "Pizza or pasta?" }));
+   * ```
+   */
+  mount<View extends ViewResponse>(channelId: string, view: View): Promise<ViewHandle<View>>;
 }

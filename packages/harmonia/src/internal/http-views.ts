@@ -7,10 +7,9 @@ import {
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
 } from "discord-api-types/v10";
-import type { Api } from "../api.js";
 import { readFields } from "../field-descriptor.js";
 import type { HttpConfig } from "../http.js";
-import type { BotContext } from "../http-bot.js";
+import type { Bot, BotContext } from "../http-bot.js";
 import { submittedModal } from "../http-components.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { EphemeralReply, HttpReply } from "../http-replies.js";
@@ -24,16 +23,17 @@ import {
   type ViewMessage,
   type ViewMount,
   type ViewRefusal,
+  type ViewResponse,
   type ViewTarget,
 } from "../integrations.js";
 import type { LoggerFactory } from "../logger.js";
 import type { StateStore } from "../store.js";
 import { modalPayload } from "./component-payloads.js";
-import { editMessage } from "./create-bot.js";
+import { createBot, editMessage } from "./create-bot.js";
 import { edited, outgoing } from "./discord-request.js";
-import { createContext } from "./http-bot.js";
 import { storeFor } from "./http-config.js";
 import { privately, type ReplyPolicy, type Responder } from "./http-responder.js";
+import { createHttpApi } from "./http-rest.js";
 import { toError } from "./values.js";
 
 type Interaction =
@@ -43,7 +43,6 @@ type Interaction =
 
 interface Scope {
   env: HttpEnv;
-  api: Api;
   state(): StateStore;
   /** Goes with every error in the log. */
   about: object;
@@ -62,7 +61,9 @@ export function createHttpViews(
   const integrations = new Set(views.map((view) => view.integration));
   const shared = new Map<Integration, IntegrationRuntime>();
 
-  function open({ env, api, state, about }: Scope) {
+  /** Creates what a request or task needs, until it calls `close()`. */
+  function open({ env, state, about }: Scope) {
+    const api = createHttpApi(config, env);
     const runtimes = resident ? shared : new Map<Integration, IntegrationRuntime>();
     // A resident view outlives the request that loaded it.
     const source = resident ? undefined : about;
@@ -83,8 +84,16 @@ export function createHttpViews(
       return created;
     }
 
+    async function mount<View extends ViewResponse>(view: View, context: ViewMount) {
+      const handle = await runtime(view.integration).mount(view, context);
+      return handle as ViewHandle<View>;
+    }
+
     return {
+      api,
+      bot: createBot({ api, read: outgoing, mount }),
       runtime,
+      mount,
       find(customId: string) {
         const integration = ownerOf(customId, [...integrations, ...runtimes.keys()]);
         return integration && runtime(integration);
@@ -95,13 +104,25 @@ export function createHttpViews(
     };
   }
 
-  function background(env: HttpEnv, id: string) {
-    const { api } = createContext(config, env);
-    return open({ env, api, state: storeFor(config, env), about: { view: id } });
-  }
+  const background = (env: HttpEnv, about: object) =>
+    open({ env, state: storeFor(config, env), about });
 
   return {
     open,
+    /** Creates a `bot` for other code. Without a request, a view closes as soon as it's sent. */
+    bot: (env: HttpEnv): Bot =>
+      createBot({
+        api: createHttpApi(config, env),
+        read: outgoing,
+        async mount(view, context) {
+          const scope = background(env, {});
+          try {
+            return await scope.mount(view, context);
+          } finally {
+            await scope.close();
+          }
+        },
+      }),
     detach: () => detach(shared),
     async with<Definition extends ViewDefinition>(
       env: HttpEnv,
@@ -111,7 +132,7 @@ export function createHttpViews(
     ) {
       if (definitions.get(definition.id) !== definition)
         throw new Error(`Register ${definition.id} in \`views\` before using it`);
-      const scope = background(env, id);
+      const scope = background(env, { view: id });
       try {
         const handle = await scope.runtime(definition.integration).get(definition, id);
         if (handle) await run(handle as ViewHandle<Definition>);
@@ -121,7 +142,7 @@ export function createHttpViews(
       }
     },
     async wake(env: HttpEnv, id: string) {
-      const scope = background(env, id);
+      const scope = background(env, { view: id });
       try {
         for (const integration of integrations) await scope.runtime(integration).wake(id);
       } finally {

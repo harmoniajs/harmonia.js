@@ -5,6 +5,7 @@ import {
 } from "discord-api-types/v10";
 import type { Api } from "../api.js";
 import type { AnyMessage, BotActions } from "../bot-actions.js";
+import type { ViewHandle, ViewMessage, ViewMount, ViewResponse } from "../integrations.js";
 import type { RestFile } from "../rest.js";
 import type { MessageTarget } from "../sent-message.js";
 import { edited, type Upload } from "./discord-request.js";
@@ -20,16 +21,21 @@ export interface BotMessage {
 
 type Body = RESTPostAPIChannelMessageJSONBody & { files?: RestFile[] };
 
-/**
- * Creates the `bot` that handlers receive.
- *
- * @param api - Sends the requests.
- * @param read - Converts one of the runtime's messages to Discord's format.
- */
-export function createBot<Message, Changes>(
-  api: Api,
-  read: (message: Message | Changes) => BotMessage | Promise<BotMessage>,
-): BotActions<Message, Changes> {
+/** What `bot` needs from the runtime. */
+export interface BotRuntime<Message> {
+  api: Api;
+  /** Converts one of the runtime's messages to Discord's format. */
+  read(message: Message | ViewMessage): BotMessage | Promise<BotMessage>;
+  /** Starts a view. */
+  mount<View extends ViewResponse>(view: View, context: ViewMount): Promise<ViewHandle<View>>;
+}
+
+/** Creates the `bot` that handlers receive. */
+export function createBot<Message, Changes>({
+  api,
+  read,
+  mount,
+}: BotRuntime<Message | Changes>): BotActions<Message, Changes> {
   /** Sends a message in as many parts as it needs. */
   async function post(channelId: string, [first, ...rest]: [Body, ...Body[]]) {
     const { id } = await api.channels.createMessage(channelId, once(first));
@@ -98,6 +104,15 @@ export function createBot<Message, Changes>(
       const type = isNews ? ChannelType.AnnouncementThread : ChannelType.PublicThread;
       const { id } = await api.channels.createThread(place, { name, type });
       return fill(id, parts);
+    },
+    async mount(channelId, view) {
+      checkId(channelId, "a channel");
+      return mount(view, {
+        userId: null,
+        createdAt: Date.now(),
+        ephemeral: false,
+        send: async (message) => post(channelId, split(await read(message))),
+      });
     },
   };
 }

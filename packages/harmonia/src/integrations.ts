@@ -59,15 +59,26 @@ export interface ViewDefinition<Handle extends ViewInstance = ViewInstance> {
   readonly [viewHandle]?: Handle;
 }
 
-/** Options for one view. */
-export interface ViewMountOptions {
-  /**
-   * Lets anyone use the view's controls, not only the user who opened it.
-   *
-   * @defaultValue false
-   */
-  shared?: boolean;
-}
+/** Who can use a view: one user, or everyone who sees it. */
+export type ViewMountOptions =
+  | {
+      /**
+       * The only user who can use the view's controls.
+       *
+       * @defaultValue The user who opened it. If the bot sent it, everyone can use it.
+       */
+      ownerId?: string;
+      shared?: false;
+    }
+  | {
+      ownerId?: never;
+      /**
+       * Lets everyone use the view's controls.
+       *
+       * @defaultValue false
+       */
+      shared?: boolean;
+    };
 
 const responseMarker = Symbol.for("harmonia.view");
 
@@ -168,18 +179,21 @@ export interface ViewMessage {
   files?: Runtimes extends { gateway: { files: infer Files } } ? Files : readonly HttpFile[];
 }
 
-/** The interaction that opens a view. */
+/** What opens a view: an interaction, or `bot.mount()`. */
 export interface ViewMount {
-  /** The user who opened the view. */
-  userId: string;
+  /** The user who opened the view, or `null` if the bot did. */
+  userId: string | null;
   /** When the interaction was created, in Unix milliseconds. */
   createdAt: number;
   /** Whether only that user can see the message. */
   ephemeral: boolean;
   /** Sends the message and returns where it is. */
   send(message: ViewMessage): Promise<ViewTarget>;
-  /** Edits the message. Discord allows this for 15 minutes after `createdAt`. */
-  edit(message: ViewMessage): Promise<void>;
+  /**
+   * Edits the message through the interaction. Discord allows this for 15 minutes after `createdAt`.
+   * Without an interaction, the bot has to edit it by itself.
+   */
+  edit?(message: ViewMessage): Promise<void>;
 }
 
 /** Why someone can't use a view: it ended, it's someone else's, or it changed as they clicked. */

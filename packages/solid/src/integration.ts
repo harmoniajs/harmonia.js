@@ -34,7 +34,8 @@ function create(app: IntegrationContext): IntegrationRuntime {
 
   async function mount(id: string, view: ViewResponse, context: ViewMount) {
     const request = view as ViewResponse & Request;
-    const owner = view.options.shared ? null : context.userId;
+    const { shared, ownerId = context.userId } = view.options;
+    const owner = shared ? null : ownerId;
     if ("live" in request) {
       if (!app.resident)
         throw new Error("Live views need `resident: true`. Use durable() on serverless hosts.");

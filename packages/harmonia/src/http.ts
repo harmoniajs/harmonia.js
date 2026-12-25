@@ -21,9 +21,9 @@ import { CommandRegistry } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
-import { createContext } from "./internal/http-bot.js";
 import { publicKeyFor } from "./internal/http-config.js";
 import { createHttpIdle } from "./internal/http-idle.js";
+import { createHttpApi } from "./internal/http-rest.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpTasks } from "./internal/http-tasks.js";
 import { createHttpViews } from "./internal/http-views.js";
@@ -275,7 +275,8 @@ export interface HttpHandler {
    */
   api(env?: HttpEnv): Api;
   /**
-   * Creates the `bot` that handlers receive, for other code.
+   * Creates the `bot` that handlers receive, for other code. To change a view that it sent, use
+   * `views.with()`.
    *
    * @param env - The `env` that `token` reads from.
    *
@@ -338,7 +339,7 @@ function register(config: HttpConfig): HttpApp {
   const { guards: appGuards = [], modules = [] } = config;
   const commands: HttpApp["commands"] = new CommandRegistry();
   const components = new Map<string, RegisteredComponent>();
-  const views = new Map<string, ViewDefinition>();
+  const definitions = new Map<string, ViewDefinition>();
   const tasks = new Map<string, RegisteredTask>();
   for (const module of [undefined, ...modules]) {
     const source = module ?? config;
@@ -349,8 +350,8 @@ function register(config: HttpConfig): HttpApp {
       components.set(definition.id, { definition, ...registration });
     }
     for (const view of source.views ?? []) {
-      if (views.has(view.id)) throw new Error(`Duplicate view: ${view.id}`);
-      views.set(view.id, view);
+      if (definitions.has(view.id)) throw new Error(`Duplicate view: ${view.id}`);
+      definitions.set(view.id, view);
     }
     for (const definition of source.tasks ?? []) {
       if (tasks.has(definition.id)) throw new Error(`Duplicate task: ${definition.id}`);
@@ -358,17 +359,21 @@ function register(config: HttpConfig): HttpApp {
     }
   }
   const limited = [config, ...modules].some((source) => source.commands?.some(hasCooldown));
-  if (!config.state && (components.size || views.size || tasks.size || limited || config.resident))
+  if (
+    !config.state &&
+    (components.size || definitions.size || tasks.size || limited || config.resident)
+  )
     throw new Error("Set `state` in createHandler to use components, views, cooldowns and tasks");
   if (config.i18n) checkTranslations(config.i18n, [config, ...modules]);
   const logger = createLoggerFactory(config.logger);
+  const views = createHttpViews(config, definitions, logger);
   return {
     config,
     commands,
     components,
     views,
     idle: createHttpIdle(config),
-    tasks: createHttpTasks(config, tasks, logger),
+    tasks: createHttpTasks(config, tasks, views, logger),
     logger,
   };
 }
@@ -399,7 +404,7 @@ function hasCooldown(command: HttpCommand): boolean {
  */
 export function createHandler(config: HttpConfig): HttpHandler {
   const app = register(config);
-  const views = createHttpViews(config, app.views, app.logger);
+  const { views } = app;
   const running = createRunning(app.logger);
 
   return {
@@ -414,7 +419,7 @@ export function createHandler(config: HttpConfig): HttpHandler {
       if (interaction.type === InteractionType.Ping)
         return Response.json({ type: InteractionResponseType.Pong });
       const responder = createResponder(interaction, config.fetch ?? fetch);
-      const task = dispatch(app, views, interaction, env, responder);
+      const task = dispatch(app, interaction, env, responder);
       if (ctx) ctx.waitUntil(task);
       else running.add(task);
       return responder.response;
@@ -423,8 +428,8 @@ export function createHandler(config: HttpConfig): HttpHandler {
       app.commands.serialize((command) =>
         serializeCommand(translateCommand(command, config.i18n), config),
       ),
-    api: (env = {} as HttpEnv) => createContext(config, env).api,
-    bot: (env = {} as HttpEnv) => createContext(config, env).bot,
+    api: (env = {} as HttpEnv) => createHttpApi(config, env),
+    bot: (env = {} as HttpEnv) => views.bot(env),
     views: { with: views.with },
     async wake(env, id) {
       const task = taskId(id);
