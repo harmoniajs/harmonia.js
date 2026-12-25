@@ -92,7 +92,7 @@ interface SlashCommandConfig<Options extends HttpOptionMap, Guards> extends Comm
   readonly groups?: never;
 }
 
-interface SlashRootConfig extends CommandSettings {
+interface SlashRootSettings extends CommandSettings {
   /** The name shown in Discord, up to 32 characters. */
   readonly name: string;
   /** The command's description, up to 100 characters. Discord doesn't show it for subcommands. */
@@ -105,6 +105,10 @@ interface SlashRootConfig extends CommandSettings {
   readonly groups?: readonly CommandGroup[];
   readonly run?: never;
 }
+
+/** A slash command that only holds subcommands. */
+type SlashRootConfig = SlashRootSettings &
+  ({ readonly commands: readonly SlashCommand[] } | { readonly groups: readonly CommandGroup[] });
 
 type CommandDefinition<Context> = CommandConfig<Context, readonly GuardCheck<Context>[]>;
 
@@ -185,10 +189,12 @@ export function userCommand<const Guards extends readonly GuardCheck<UserContext
 /** The type of {@link command}. */
 export interface CommandFactory {
   /**
-   * Defines a slash command or subcommand.
+   * Defines a slash command or subcommand, or a command that holds subcommands.
    *
-   * @param config - The command's name, description, options and handler.
+   * @param config - The command's name, description, options and handler. To hold subcommands, set
+   * `commands` or `groups` instead of a handler.
    * @returns The command, for `commands`.
+   * @throws Error if there's no handler and no subcommands.
    *
    * @example
    * ```ts
@@ -205,16 +211,8 @@ export interface CommandFactory {
     const Guards extends readonly GuardCheck<SlashContext<OptionValues<Options>>>[] =
       readonly GuardCheck<SlashContext<OptionValues<Options>>>[],
   >(
-    config: SlashCommandConfig<Options, Guards>,
+    config: SlashCommandConfig<Options, Guards> | SlashRootConfig,
   ): SlashCommand;
-  /**
-   * Defines a slash command that holds subcommands.
-   *
-   * @param config - The command's name, description, subcommands and groups.
-   * @returns The command, for `commands`.
-   * @throws Error if there are no subcommands or groups.
-   */
-  (config: SlashRootConfig): SlashCommand;
   /**
    * Groups subcommands under a shared name, such as `roles` in `/config roles add`.
    *

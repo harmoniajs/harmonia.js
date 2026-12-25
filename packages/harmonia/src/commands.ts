@@ -116,8 +116,7 @@ export interface SlashLeafConfig<
   groups?: never;
 }
 
-/** A slash command that only holds subcommands. */
-export interface SlashRootConfig extends CommandSettings {
+interface SlashRootSettings extends CommandSettings {
   /** The name shown in Discord: lowercase, without spaces, up to 32 characters. */
   name: string;
   /** The command's description, up to 100 characters. Discord doesn't show it for subcommands. */
@@ -137,6 +136,13 @@ export interface SlashRootConfig extends CommandSettings {
   onError?: never;
   run?: never;
 }
+
+/** A slash command that only holds subcommands. */
+export type SlashRootConfig = SlashRootSettings &
+  (
+    | { commands: readonly AnySlashCommandDefinition[] }
+    | { groups: readonly CommandGroupDefinition[] }
+  );
 
 /** A slash command or subcommand. Create one with {@link command}. */
 export interface SlashCommandDefinition<
@@ -178,11 +184,12 @@ export type AnySlashCommandDefinition = SlashCommandDefinition<any, any>;
 /** The type of {@link command}. */
 export interface CommandFactory {
   /**
-   * Defines a slash command or subcommand.
+   * Defines a slash command or subcommand, or a command that holds subcommands.
    *
-   * @param config - The command's name, description, options and handler.
+   * @param config - The command's name, description, options and handler. To hold subcommands, set
+   * `commands` or `groups` instead of a handler.
    * @returns The command, for a module's `commands`.
-   * @throws Error if the name is empty.
+   * @throws Error if the name is empty, or if there's no handler and no subcommands.
    *
    * @example
    * ```ts
@@ -193,19 +200,6 @@ export interface CommandFactory {
    *   run: ({ options }) => `Hello, ${options.user.displayName}!`,
    * });
    * ```
-   */
-  <
-    const Options extends OptionMap = Record<never, never>,
-    const Guards extends readonly AnyGuard[] | undefined = undefined,
-  >(
-    config: SlashLeafConfig<Options, Guards>,
-  ): SlashCommandDefinition<Options, Guards>;
-  /**
-   * Defines a slash command that holds subcommands.
-   *
-   * @param config - The command's name, description, subcommands and groups.
-   * @returns The command, for a module's `commands`.
-   * @throws Error if the name is empty or there are no subcommands or groups.
    *
    * @example
    * ```ts
@@ -216,7 +210,12 @@ export interface CommandFactory {
    * });
    * ```
    */
-  (config: SlashRootConfig): SlashCommandDefinition;
+  <
+    const Options extends OptionMap = Record<never, never>,
+    const Guards extends readonly AnyGuard[] | undefined = undefined,
+  >(
+    config: SlashLeafConfig<Options, Guards> | SlashRootConfig,
+  ): SlashCommandDefinition<Options, Guards>;
   /**
    * Groups subcommands under a shared name, such as `roles` in `/config roles add`.
    *

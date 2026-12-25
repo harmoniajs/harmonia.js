@@ -166,10 +166,10 @@ test("a command has to return a reply, and a component doesn't", () => {
   command({ name, description, run() {} });
   // @ts-expect-error nothing is returned
   command({ name, description, async run() {} });
-  // @ts-expect-error one branch returns nothing
   command({
     name,
     description,
+    // @ts-expect-error one branch returns nothing
     run: ({ interaction }) => (interaction.guild ? "Pong" : undefined),
   });
   // @ts-expect-error nothing is returned
@@ -210,6 +210,51 @@ test("a cooldown has a duration, someone who waits and something to tell them", 
   command({ ...daily, cooldown: { time: "24h", reply() {} } });
   // @ts-expect-error subcommands have their own
   command({ ...about, cooldown: "24h", commands: [command(daily)] });
+});
+
+/** Several overloads would put these errors on `command`, or not mention the mistake at all. */
+test("a mistake in a command is an error in its own place", () => {
+  const about = { name: "daily", description: "Get coins" };
+  const claim = command({ ...about, run: () => "Coins!" });
+  const httpClaim = httpCommand({ ...about, run: () => "Coins!" });
+
+  command({
+    name: "daily",
+    // @ts-expect-error a typo
+    descripton: "Get coins",
+    description: "Get coins",
+    run: ({ interaction }) => interaction.user.username,
+  });
+  httpCommand({
+    name: "daily",
+    // @ts-expect-error a typo
+    descripton: "Get coins",
+    description: "Get coins",
+    run: ({ interaction }) => interaction.locale,
+  });
+  command({
+    name: "coins",
+    // @ts-expect-error a typo
+    descripton: "Coins",
+    description: "Coins",
+    commands: [claim],
+  });
+  httpCommand({
+    name: "coins",
+    // @ts-expect-error a typo
+    descripton: "Coins",
+    description: "Coins",
+    commands: [httpClaim],
+  });
+
+  // @ts-expect-error it does nothing
+  expect(() => command(about)).toThrow("must define run");
+  // @ts-expect-error it does nothing
+  expect(() => httpCommand(about)).toThrow("must define run");
+  // @ts-expect-error people can't use a command that has subcommands
+  command({ ...about, commands: [claim], run: () => "Coins!" });
+  // @ts-expect-error people can't use a command that has subcommands
+  httpCommand({ ...about, commands: [httpClaim], run: () => "Coins!" });
 });
 
 test("pages know their items, and what to load them with", () => {
