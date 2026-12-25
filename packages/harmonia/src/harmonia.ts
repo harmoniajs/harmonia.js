@@ -195,7 +195,7 @@ export class Harmonia {
 
     const { commands, components, mounted: views, state, logger, guards, messages, onError } = this;
     const timers = createIdleTimers();
-    const context = createContext(client);
+    const context = createContext(client, views);
     this.context = context;
     const app = {
       ...context,

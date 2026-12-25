@@ -168,18 +168,21 @@ export interface ViewMessage {
   files?: Runtimes extends { gateway: { files: infer Files } } ? Files : readonly HttpFile[];
 }
 
-/** The interaction that opens a view. */
+/** What opens a view: an interaction, or `bot.mount()`. */
 export interface ViewMount {
-  /** The user who opened the view. */
-  userId: string;
+  /** The user who opened the view, or `null` if the bot did. Then, everyone can use it. */
+  userId: string | null;
   /** When the interaction was created, in Unix milliseconds. */
   createdAt: number;
   /** Whether only that user can see the message. */
   ephemeral: boolean;
   /** Sends the message and returns where it is. */
   send(message: ViewMessage): Promise<ViewTarget>;
-  /** Edits the message. Discord allows this for 15 minutes after `createdAt`. */
-  edit(message: ViewMessage): Promise<void>;
+  /**
+   * Edits the message through the interaction. Discord allows this for 15 minutes after `createdAt`.
+   * Without an interaction, the bot has to edit it by itself.
+   */
+  edit?(message: ViewMessage): Promise<void>;
 }
 
 /** Why someone can't use a view: it ended, it's someone else's, or it changed as they clicked. */

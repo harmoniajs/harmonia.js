@@ -79,6 +79,8 @@ await view?.setState((draft) => {
 });
 ```
 
+To send a view that isn't the reply, such as from a task, use [`bot.mount()`](<../(interactions)/messages.mdx#views>). Its handle works the same.
+
 `get()` returns `undefined` if the view has ended. If someone deleted the message, `setState()` fails and the view ends. A handle also has `state`, and `end()` to finish it.
 
 ## Several processes

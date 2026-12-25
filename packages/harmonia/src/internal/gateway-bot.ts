@@ -8,12 +8,13 @@ import {
 import type { BotContext } from "../bot.js";
 import { createApi } from "./create-api.js";
 import { createBot, type BotMessage } from "./create-bot.js";
+import type { GatewayViews } from "./gateway-views.js";
 import { isPrimitive } from "./values.js";
 
 /** Creates what every handler receives to reach Discord. */
-export function createContext(client: Client): BotContext {
+export function createContext(client: Client, { mount }: GatewayViews): BotContext {
   const api = createApi(client.rest);
-  return { api, bot: createBot(api, (message) => readMessage(client, message)) };
+  return { api, bot: createBot({ api, read: (message) => readMessage(client, message), mount }) };
 }
 
 /** Converts a message to Discord's format like Discord.js does. */

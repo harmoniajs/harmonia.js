@@ -22,7 +22,6 @@ import { ephemeral, isModal, type HttpResult } from "../http-replies.js";
 import {
   isViewResponse,
   type MountedView,
-  type ViewDefinition,
   type ViewHandle,
   type ViewInstance,
   type ViewRefusal,
@@ -43,7 +42,6 @@ import {
   type Refusal,
 } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
-import { createContext } from "./http-bot.js";
 import { storeFor } from "./http-config.js";
 import type { HttpIdle } from "./http-idle.js";
 import type { HttpTasks } from "./http-tasks.js";
@@ -74,7 +72,7 @@ export interface HttpApp {
   readonly config: HttpConfig;
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
-  readonly views: ReadonlyMap<string, ViewDefinition>;
+  readonly views: HttpViews;
   readonly idle: HttpIdle;
   readonly tasks: HttpTasks;
   readonly logger: LoggerFactory;
@@ -140,8 +138,7 @@ function isOfType({ type }: HttpComponent, kind: ComponentType | "modal") {
 
 /** Runs an interaction's handler. Always answers, and never rejects. */
 export async function dispatch(
-  { config, commands, components, idle, tasks, logger }: HttpApp,
-  views: HttpViews,
+  { config, commands, components, views, idle, tasks, logger }: HttpApp,
   interaction: Submitted,
   env: HttpEnv,
   responder: Responder,
@@ -149,8 +146,8 @@ export async function dispatch(
   const { id: interactionId } = interaction;
   const userId = interaction.member?.user.id ?? interaction.user?.id;
   const state = storeFor(config, env);
-  const { api, bot } = createContext(config, env);
-  const scope = views.open({ env, api, state, about: { interactionId } });
+  const scope = views.open({ env, state, about: { interactionId } });
+  const { api, bot } = scope;
   const log = logger("harmonia");
 
   try {
@@ -400,9 +397,9 @@ export async function dispatch(
 
     async function mount<View extends ViewResponse>(view: View, policy: ReplyPolicy) {
       if (!userId) throw new Error("This interaction cannot mount a view");
-      const runtime = scope.runtime(view.integration);
-      mounted = await runtime.mount(view, httpMount(interaction, userId, responder, policy));
-      return mounted as MountedView<ViewHandle<View>>;
+      const handle = await scope.mount(view, httpMount(interaction, userId, responder, policy));
+      mounted = handle;
+      return handle as MountedView<ViewHandle<View>>;
     }
 
     /** @param everyone - Whether components are shared, unless their options say who owns them. */

@@ -1,11 +1,16 @@
 import type { HttpConfig } from "../http.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { Rest, RestOptions } from "../rest.js";
+import { createApi } from "./create-api.js";
 import { encode, request } from "./discord-request.js";
 import { isPrimitive } from "./values.js";
 
+/** Creates the `api` that handlers receive. */
+export const createHttpApi = (config: HttpConfig, env: HttpEnv) =>
+  createApi(createRest(config, env));
+
 /** Sends requests as the bot. */
-export function createRest({ token, fetch: send = fetch }: HttpConfig, env: HttpEnv): Rest {
+function createRest({ token, fetch: send = fetch }: HttpConfig, env: HttpEnv): Rest {
   function authorization() {
     if (!token) throw new Error("Set `token` in createHandler to use `bot` or `api`");
     return `Bot ${isPrimitive(token, "string") ? token : token(env)}`;

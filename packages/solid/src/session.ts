@@ -295,7 +295,8 @@ export class Session {
   private async write(message: MessagePayload, click?: ViewClick) {
     const { mounted, target } = this;
     if (click) await click.update(message);
-    else if (mounted && Date.now() < mounted.createdAt + tokenLifetime) await mounted.edit(message);
+    else if (mounted?.edit && Date.now() < mounted.createdAt + tokenLifetime)
+      await mounted.edit(message);
     else if (target) await this.options.app.edit(target, message);
     else throw new Error("Discord has not confirmed this view's message");
   }

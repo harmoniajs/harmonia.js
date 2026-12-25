@@ -80,6 +80,19 @@ await bot.thread(forumId, {
 });
 ```
 
+## Views
+
+`bot.mount()` sends a [Solid view](../ui/solid.mdx) that everyone can use:
+
+```ts
+const weeklyPoll = task({
+  id: "weekly-poll",
+  run: ({ bot }) => bot.mount(channelId, poll({ votes: 0 })),
+});
+```
+
+It returns the view's handle, which you can [update later](../ui/durable.mdx#update-it-from-other-code).
+
 ## Outside of handlers
 
 Your app has the same `bot`, for a webhook or a script:

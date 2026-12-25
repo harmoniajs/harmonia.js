@@ -1,7 +1,8 @@
+import type { ViewResponse } from "harmonia.js/integrations";
 import type { Api, Bot, Harmonia } from "harmonia.js";
 import type { ChatInputCommandInteraction } from "discord.js";
 
-export { messageCommand } from "harmonia.js";
+export { messageCommand, task } from "harmonia.js";
 
 export declare const api: Api;
 export declare const app: Harmonia;
@@ -10,3 +11,4 @@ export declare const interaction: ChatInputCommandInteraction;
 export declare const channelId: string;
 export declare const forumId: string;
 export declare const newsChannel: string;
+export declare function poll(state: { votes: number }): ViewResponse;

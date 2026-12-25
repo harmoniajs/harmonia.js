@@ -2,8 +2,8 @@ import type { HttpConfig } from "../http.js";
 import type { HttpEnv } from "../http-handlers.js";
 import type { TaskActions } from "../http-tasks.js";
 import type { LoggerFactory } from "../logger.js";
-import { createContext } from "./http-bot.js";
 import { publicKeyFor, storeFor } from "./http-config.js";
+import type { HttpViews } from "./http-views.js";
 import type { createRunning } from "./running.js";
 import { deleteTask, runTask, saveTask, taskKey, type RegisteredTask } from "./saved-tasks.js";
 import { atomic, createTaskQueue, type TaskQueue } from "./task-queue.js";
@@ -14,6 +14,7 @@ export type HttpTasks = ReturnType<typeof createHttpTasks>;
 export function createHttpTasks(
   config: HttpConfig,
   tasks: ReadonlyMap<string, RegisteredTask>,
+  views: HttpViews,
   logger: LoggerFactory,
 ) {
   let queue: TaskQueue | undefined;
@@ -48,10 +49,16 @@ export function createHttpTasks(
     };
   }
 
-  function run(env: HttpEnv, id: string, due?: number) {
+  async function run(env: HttpEnv, id: string, due?: number) {
     const store = storeFor(config, env);
-    const context = { env, ...createContext(config, env), ...actions(env, store) };
-    return runTask(id, { tasks, store: atomic(store()), logger, context }, due);
+    const scope = views.open({ env, state: store, about: { taskId: id } });
+    const { api, bot } = scope;
+    const context = { env, api, bot, ...actions(env, store) };
+    try {
+      return await runTask(id, { tasks, store: atomic(store()), logger, context }, due);
+    } finally {
+      await scope.close();
+    }
   }
 
   return {
