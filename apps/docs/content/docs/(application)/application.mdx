@@ -68,7 +68,7 @@ const app = new Harmonia({
   modules: [greetings],
   state: createMemoryStore(),
   messages: {
-    owned: "Hey, that's not your button.",
+    notYours: "Hey, that's not your button.",
     expired: ({ interaction }) =>
       interaction.locale === "de" ? "Zu spät, sorry!" : "Too late, sorry!",
   },
@@ -77,7 +77,7 @@ const app = new Harmonia({
 
 | Message    | When                                                      | Without it                                  |
 | ---------- | --------------------------------------------------------- | ------------------------------------------- |
-| `owned`    | It belongs to someone else.                               | "This interaction belongs to someone else." |
+| `notYours` | It belongs to someone else.                               | "This interaction belongs to someone else." |
 | `expired`  | It expired or was already used.                           | "This interaction is no longer available."  |
 | `changed`  | A [view](../ui/solid.mdx) changed just before the click.  | "This message changed. Try again."          |
 | `cooldown` | Someone has to [wait](<../(interactions)/cooldowns.mdx>). | "You can use this again in 3 hours."        |

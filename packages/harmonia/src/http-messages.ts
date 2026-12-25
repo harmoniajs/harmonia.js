@@ -36,7 +36,7 @@ export interface Messages {
    *
    * @defaultValue "This interaction belongs to someone else."
    */
-  readonly owned?: RefusalReply;
+  readonly notYours?: RefusalReply;
   /**
    * For someone whose click came just after a view changed.
    *

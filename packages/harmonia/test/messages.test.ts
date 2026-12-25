@@ -42,7 +42,7 @@ describe.each(runtimes)("over $runtime", (library) => {
   }
 
   test("tells someone else that it's not theirs", async () => {
-    const reply = await refundBot({ owned: "Hey, that's not your button." }).command("refund");
+    const reply = await refundBot({ notYours: "Hey, that's not your button." }).command("refund");
     expect(await reply.click("Confirm", { as: { username: "sam" } })).toMatchObject({
       content: "Hey, that's not your button.",
       ephemeral: true,

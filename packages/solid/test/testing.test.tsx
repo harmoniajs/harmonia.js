@@ -63,8 +63,9 @@ describe("a test bot", () => {
       content: "This interaction belongs to someone else.",
       ephemeral: true,
     });
-    const owned = ({ interaction }: RefusalContext) => `Not your counter, ${interaction.locale}!`;
-    expect(await refuse({ owned })).toMatchObject({
+    const notYours = ({ interaction }: RefusalContext) =>
+      `Not your counter, ${interaction.locale}!`;
+    expect(await refuse({ notYours })).toMatchObject({
       content: "Not your counter, en-US!",
       ephemeral: true,
     });

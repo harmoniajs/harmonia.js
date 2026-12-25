@@ -74,7 +74,7 @@ test("checks ownership, channel and message before invoking a control", async ()
   const stranger = bot.click();
   stranger.event.userId = "stranger";
   await stranger.dispatch();
-  expect(stranger.replies).toEqual(["owned"]);
+  expect(stranger.replies).toEqual(["notYours"]);
   const wrongChannel = bot.click();
   wrongChannel.event.channelId = "other";
   await wrongChannel.dispatch();

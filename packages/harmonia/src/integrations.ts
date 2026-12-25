@@ -162,7 +162,7 @@ export interface ViewMount {
 }
 
 /** Why someone can't use a view: it ended, it's someone else's, or it changed as they clicked. */
-export type ViewRefusal = "expired" | "owned" | "changed";
+export type ViewRefusal = "expired" | "notYours" | "changed";
 
 /** A click on one of a view's controls. */
 export interface ViewClick extends ViewTarget {
