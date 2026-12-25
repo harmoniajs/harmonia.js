@@ -85,11 +85,11 @@ describe.each(runtimes)("over $runtime", (library) => {
         command({
           name: "show",
           description: "Show the button",
-          run: async ({ make }) => ({
-            components: [ui.row(await make(poke, { label: "Poke" }))],
+          run: () => ({
+            components: [ui.row(poke({ label: "Poke" }))],
           }),
         }),
-        command({ name: "form", description: "Show the form", run: ({ open }) => open(form) }),
+        command({ name: "form", description: "Show the form", run: () => form() }),
       ],
       components: [poke, form],
     };
@@ -117,7 +117,7 @@ describe.each(runtimes)("over $runtime", (library) => {
     const bot = dailyBot(
       {
         time: "24h",
-        async reply(context) {
+        reply(context) {
           received = context;
           return { embeds: [{ description: `Your next coins are ready ${context.ready}.` }] };
         },
@@ -197,8 +197,8 @@ describe.each(runtimes)("over $runtime", (library) => {
     const poll = command({
       name: "poll",
       description: "Start a poll",
-      async run({ make }) {
-        return { content: "Vote!", components: [ui.row(await make(vote, { label: "Yes" }))] };
+      run() {
+        return { content: "Vote!", components: [ui.row(vote({ label: "Yes" }))] };
       },
     });
     setSystemTime(start);
@@ -235,10 +235,10 @@ describe.each(runtimes)("over $runtime", (library) => {
     const drop = command({
       name: "drop",
       description: "Drop a gift",
-      async run({ make }) {
+      run() {
         // Only HTTP has a type for `shared` here.
         const options: object = { label: "Claim", shared: true };
-        return { components: [ui.row(await make(claim, options))] };
+        return { components: [ui.row(claim(options))] };
       },
     });
     const bot = testBot({ modules: [{ commands: [drop], components: [claim] }] });

@@ -3,7 +3,7 @@ import {
   TextInputStyle,
   type APIModalInteractionResponseCallbackData,
 } from "discord-api-types/v10";
-import type { ButtonMakeOptions, ComponentLifetime } from "../component-settings.js";
+import type { ButtonOptions, ComponentLifetime } from "../component-settings.js";
 import { milliseconds, type Duration } from "../duration.js";
 import {
   pagesMarker,
@@ -17,7 +17,8 @@ import {
 import type { StandardSchemaV1 } from "../schema.js";
 import type { StateStore } from "../store.js";
 import { buttonPayload } from "./component-payloads.js";
-import { createComponent, lifetimeOf, storeKey } from "./component-state.js";
+import { componentId, createComponent, lifetimeOf, storeKey } from "./component-state.js";
+import { callable } from "./drafts.js";
 import { idlePage, longestIdle, type IdlePage } from "./idle-pages.js";
 import { isPrimitive } from "./values.js";
 
@@ -73,8 +74,10 @@ interface Destination {
   readonly userId?: string;
   /** The app's texts for the form. */
   readonly form?: JumpForm | ((context: any) => JumpForm);
-  /** Creates what `load` and `render` receive besides the page. On a shared page, `make()` shares. */
-  createContext(shared: boolean): object;
+  /** What `load` and `render` receive besides the page. */
+  readonly context: object;
+  /** Saves the components that `render` puts on a page. Whoever can turn the page can use them. */
+  save<Message>(message: Message, shared: boolean): Promise<Message>;
   /** Tells Discord that an edit is coming. */
   defer(): void | Promise<void>;
   /** Greys out a page's buttons at its deadline, unless someone turns the page first. */
@@ -120,9 +123,6 @@ export function definePages(config: Config): any {
     type: "pages",
     state: load ? state : list,
     update: true,
-    build() {
-      throw new Error(`Return ${id}() from a handler instead of using make()`);
-    },
     read({ data }, shared) {
       const { custom_id, components: [field] = [] } = data as Submission;
       return { ...readPageId(custom_id), shared, typed: field?.component.value };
@@ -135,7 +135,7 @@ export function definePages(config: Config): any {
       return respond({ token, page: nearest, shared, state });
     },
   };
-  const definition = Object.assign(open, config, handler, { size });
+  const definition = callable(open, { ...config, ...handler, size });
   return definition;
 }
 
@@ -143,7 +143,7 @@ export function definePages(config: Config): any {
 export const pageField = "page";
 
 /** Identifies the button to a page. */
-const pageId = (token: string, page: number) => `h:${token}:${page}`;
+const pageId = (token: string, page: number) => `${componentId(token)}:${page}`;
 
 /** Identifies the form that was opened from a page, and the button that opens it. */
 const formId = (token: string, page: number, pageCount: number) =>
@@ -156,15 +156,12 @@ export function readPageId(customId: string) {
 }
 
 /** Creates the message for the pages that a handler returned, or the form to jump to one. */
-export async function showPages(
-  response: PagesResponse,
-  { components, store, userId, form, createContext, defer, watch }: Destination,
-): Promise<any> {
+export async function showPages(response: PagesResponse, destination: Destination): Promise<any> {
+  const { components, store, userId, form, context, defer, watch } = destination;
   const { definition, show } = response as Request;
   if (components.get(definition.id)?.definition !== definition)
     throw new Error(`Register ${definition.id} in \`components\` before using it`);
 
-  const context = createContext(show.shared);
   if ("pageCount" in show) return createForm(show, form instanceof Function ? form(context) : form);
   if ("token" in show) {
     // Loading can take longer than the three seconds that Discord waits.
@@ -178,7 +175,7 @@ export async function showPages(
   return create({ token, page: 1, shared, state });
 
   async function create(page: Page) {
-    const message = await createPage(definition, page, store, context);
+    const message = await createPage(definition, page, destination);
     const { idle } = definition;
     const unused = idle && idlePage(page.token, milliseconds(idle), message.components);
     if (unused) await watch(unused);
@@ -207,9 +204,8 @@ function createForm(
 /** Loads and renders a page, and saves where the next one starts. */
 async function createPage(
   definition: Request["definition"],
-  { token, page, state }: Page,
-  store: StateStore,
-  context: object,
+  { token, page, shared, state }: Page,
+  { store, context, save }: Destination,
 ) {
   const cursorKey = (page: number) => `${storeKey(token)}:${page}`;
   const saved = definition.load && page > 1 ? await store.get(cursorKey(page)) : null;
@@ -231,7 +227,8 @@ async function createPage(
     next: control(pageId(token, page + 1), "▶", !!next),
     jump: control(formId(token, page, pageCount ?? 0), position, canJump),
   };
-  const reply = await definition.render(items, { ...context, ...controls, state });
+  const rendered = await definition.render(items, { ...context, ...controls, state });
+  const reply = await save(rendered, shared);
   const message = (isPrimitive(reply, "string") ? { content: reply } : reply) as Message;
   // The rest would become a new message every time someone turns the page.
   if (message.content && message.content.length > 2000)
@@ -246,7 +243,7 @@ async function createPage(
 
   /** Creates `previous()`, `next()` or `jump()`. */
   function control(customId: string, label: string, enabled: boolean) {
-    return (options: ButtonMakeOptions = {}) => {
+    return (options: ButtonOptions = {}) => {
       placed = true;
       const look = options.emoji ? options : { label, ...options };
       return buttonPayload(customId, { ...look, disabled: options.disabled || !enabled });

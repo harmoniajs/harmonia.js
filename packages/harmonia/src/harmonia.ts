@@ -6,16 +6,11 @@ import {
 } from "discord.js";
 import type { Api } from "./api.js";
 import type { Bot, BotContext } from "./bot.js";
-import type { ComponentOwnership } from "./component-settings.js";
-import {
-  bindComponent,
-  type ComponentDefinitionBase,
-  type ComponentStateInputValue,
-} from "./components.js";
+import { bindComponent, type ComponentRuntime } from "./components.js";
 import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
-import { mintComponent } from "./internal/component-state.js";
+import { finishDraft, type DraftContext } from "./internal/drafts.js";
 import { createContext } from "./internal/gateway-bot.js";
 import {
   dispatch,
@@ -33,7 +28,6 @@ import type { LocaleFiles } from "./locale-texts.js";
 import { createLog, createLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { Messages } from "./messages.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
-import type { StandardSchemaV1 } from "./schema.js";
 import type { StateStore } from "./store.js";
 import { bindTask, type AnyTaskDefinition } from "./tasks.js";
 
@@ -83,6 +77,7 @@ export class Harmonia {
   private readonly onError?: InteractionErrorHandler;
   private readonly commands = new CommandRegistry<RegisteredCommand>();
   private readonly components = new Map<string, RegisteredComponent>();
+  private readonly drafts: DraftContext;
   private readonly mounted: GatewayViews;
   private readonly tasks: ReturnType<typeof createGatewayTasks>;
   private attached = false;
@@ -112,7 +107,18 @@ export class Harmonia {
     this.guards = config.guards;
     this.messages = config.messages;
     this.onError = config.onError;
+    this.drafts = { components: this.components, store: () => this.state, i18n: this.i18n };
 
+    // Discord.js doesn't wait until a component is saved.
+    const runtime: ComponentRuntime = {
+      serialize: (draft) => {
+        const { component, save } = finishDraft(draft, this.drafts);
+        save().catch((cause: unknown) =>
+          this.logger("harmonia").error({ error: toError(cause) }, "failed to save a component"),
+        );
+        return component;
+      },
+    };
     const views = new Map<string, ViewDefinition>();
     const tasks = new Map<string, { definition: AnyTaskDefinition; module: HarmoniaModule }>();
     for (const module of this.modules) {
@@ -126,7 +132,7 @@ export class Harmonia {
         if (this.components.has(definition.id))
           throw new Error(`Duplicate component ID: ${definition.id}`);
         this.components.set(definition.id, { definition, module });
-        bindComponent(definition, this);
+        bindComponent(definition, runtime);
       }
       for (const definition of module.tasks ?? []) {
         if (tasks.has(definition.id)) throw new Error(`Duplicate task: ${definition.id}`);
@@ -193,14 +199,16 @@ export class Harmonia {
     if (this.attached) throw new Error("This Harmonia instance is already attached");
     this.attached = true;
 
-    const { commands, components, mounted: views, state, logger, guards, messages, onError } = this;
+    const { commands, components, drafts, mounted: views, state, logger } = this;
+    const { guards, messages, onError } = this;
     const timers = createIdleTimers();
-    const context = createContext(client, views);
+    const context = createContext(client, views, drafts);
     this.context = context;
     const app = {
       ...context,
       commands,
       components,
+      drafts,
       views,
       timers,
       state,
@@ -256,25 +264,6 @@ export class Harmonia {
       const errors = await stop();
       if (errors.length) throw new AggregateError(errors, "Harmonia cleanup failed");
     };
-  }
-
-  /**
-   * Saves a component and returns its custom ID. Use a definition's `make()` or `open()` instead.
-   *
-   * @param definition - The registered component.
-   * @param stateInput - The state to save, if the component has a schema.
-   * @param ownership - Who can use the component.
-   * @returns The custom ID.
-   */
-  async mint<
-    Schema extends StandardSchemaV1 | undefined,
-    Guards extends readonly AnyGuard[] | undefined,
-  >(
-    definition: ComponentDefinitionBase<Schema, Guards>,
-    stateInput: ComponentStateInputValue<Schema>,
-    ownership: ComponentOwnership,
-  ): Promise<string> {
-    return mintComponent(this.state, definition, stateInput, ownership);
   }
 
   private connected() {

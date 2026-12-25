@@ -60,7 +60,7 @@ const undo = button({
 });
 
 const reminder = await remind.schedule({ in: "1h", state });
-await make(undo, { label: "Cancel", state: { reminder } });
+undo({ label: "Cancel", state: { reminder } });
 ```
 
 ## Edit a message later
@@ -125,7 +125,7 @@ If you rename a task or change its schema, the ones that are already waiting mig
 
 ## Over HTTP
 
-Import `task` from `harmonia.js/http`. Handlers and tasks get `schedule()` and `cancel()`, and `env` instead of the client:
+Import `task` from `harmonia.js/http`. `run` gets `env` instead of the client:
 
 ```ts
 import { command, task } from "harmonia.js/http";
@@ -139,15 +139,15 @@ const remind = task({
 const stretch = command({
   name: "stretch",
   description: "Remind this channel to stretch in an hour",
-  async run({ interaction, schedule }) {
+  async run({ interaction }) {
     const state = { channel: interaction.channel.id };
-    await schedule(remind, { in: "1h", state });
+    await remind.schedule({ in: "1h", state });
     return "I'll remind you in an hour.";
   },
 });
 ```
 
-`bot` and `api` need [your bot's token](<../(interactions)/discord-api.mdx#over-http>).
+You can only schedule and cancel tasks in a handler or another task. `bot` and `api` need [your bot's token](<../(interactions)/discord-api.mdx#over-http>).
 
 On Workers, tasks need [an alarm](../stores/durable-objects.mdx#alarms) that wakes the bot up. On a server that keeps running, set `resident: true` and call `attach()` when it starts:
 

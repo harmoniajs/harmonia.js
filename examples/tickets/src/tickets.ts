@@ -17,8 +17,8 @@ const setup = command({
   permissions: ["ManageChannels"],
   guards: [inTextChannel],
   options: { team: option.role("Who answers the tickets") },
-  async run({ options }) {
-    const button = await openTicket.make({
+  run({ options }) {
+    const button = openTicket({
       shared: true,
       label: "Open a ticket",
       style: "primary",
@@ -35,7 +35,7 @@ const openTicket = button({
   id: "open-ticket",
   state: z.object({ team: z.string() }),
   lifetime: null,
-  run: ({ open, state }) => open(form, { state }),
+  run: ({ state }) => form({ state }),
 });
 
 // 3. The form starts a private thread. Pinging people there adds them to it.
@@ -56,7 +56,7 @@ const form = modal({
       name: fields.subject,
       type: ChannelType.PrivateThread,
     });
-    const button = await closeTicket.make({ shared: true, label: "Close" });
+    const button = closeTicket({ shared: true, label: "Close" });
     await thread.send({
       content: `<@&${state.team}>, ${user} needs help.\n>>> ${fields.details}`,
       components: [ui.row(button)],

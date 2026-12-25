@@ -335,7 +335,7 @@ describe.each(runtimes)("over $runtime", (library) => {
   const reportCommand = command({
     name: "report",
     description: "Report someone",
-    run: ({ open }) => open(report),
+    run: () => report(),
   });
   const moderation = defineModule({ commands: [reportCommand], components: [report] });
   const i18n = defineI18n({
@@ -418,11 +418,11 @@ describe.each(runtimes)("over $runtime", (library) => {
     const start = command({
       name: "start",
       description: "Start",
-      async run({ interaction, make }) {
+      run({ interaction }) {
         const server =
           "guild_locale" in interaction ? interaction.guild_locale : interaction.guildLocale;
         seen.push(interaction.locale, String(server));
-        const wave = await make(greet, { label: t(interaction.locale, "shop.soldOut") });
+        const wave = greet({ label: t(interaction.locale, "shop.soldOut") });
         return { content: "-", components: [{ type: 1, components: [wave] }] };
       },
     });
@@ -450,7 +450,7 @@ describe.each(runtimes)("over $runtime", (library) => {
   });
 });
 
-test("a modal opened outside a handler can have a locale", async () => {
+test("a modal is in the user's language, or else in the fallback", async () => {
   const rename = gateway.modal({
     id: "rename",
     title: "Rename",
@@ -467,16 +467,19 @@ test("a modal opened outside a handler can have a locale", async () => {
       fr: {},
     },
   });
-  new gateway.Harmonia({ modules: [{ components: [rename] }], i18n, state: createMemoryStore() });
+  const about = { name: "rename", description: "Rename it" };
+  const open = gateway.command({ ...about, run: () => rename({ state: "1" }) });
+  const bot = testBot({ modules: [{ commands: [open], components: [rename] }], i18n });
+  const opened = async (locale: "de" | "en-US" | "fr") =>
+    (await bot.command("rename", {}, { as: { username: locale, locale } })).modal;
 
-  const options = { state: "1", ownerId: "2" };
-  expect(await rename.open(options)).toMatchObject({ title: "New name" });
-  expect(await rename.open({ ...options, locale: "de" })).toMatchObject({
+  expect(await opened("en-US")).toMatchObject({ title: "New name" });
+  expect(await opened("de")).toMatchObject({
     title: "Umbenennen",
     components: [{ label: "Name", component: { value: "Neu" } }],
   });
   // The French file doesn't have it, so it's the fallback's.
-  expect(await rename.open({ ...options, locale: "fr" })).toMatchObject({ title: "New name" });
+  expect(await opened("fr")).toMatchObject({ title: "New name" });
 });
 
 test("the Gateway test server has the test's locale", async () => {

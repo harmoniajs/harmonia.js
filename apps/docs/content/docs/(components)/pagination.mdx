@@ -118,9 +118,9 @@ const richest = pages({
 });
 ```
 
-They take the same options as [`make()`](./components.mdx#how-it-looks). Harmonia still handles the clicks, and greys out a button when there's nowhere to go. To change the texts in the form, use the app's [`messages`](<../(application)/application.mdx#messages>).
+They take the same options as [other buttons](./components.mdx#how-it-looks). Harmonia still handles the clicks, and greys out a button when there's nowhere to go. To change the texts in the form, use the app's [`messages`](<../(application)/application.mdx#messages>).
 
-`render` also gets `make`, to put your own buttons on a page. Whoever can turn the page can use them.
+You can put your own buttons on a page too. Whoever can turn the page can use them.
 
 ## Grey out unused buttons
 
@@ -134,7 +134,7 @@ const richest = pages({
 });
 ```
 
-Buttons that you made with `make` stay on. On Cloudflare Workers, `idle` needs [an alarm](../stores/durable-objects.mdx#alarms). If you run your own HTTP server, set `resident: true` instead.
+Your own buttons stay on. On Cloudflare Workers, `idle` needs [an alarm](../stores/durable-objects.mdx#alarms). If you run your own HTTP server, set `resident: true` instead.
 
 ## Who can turn the page
 

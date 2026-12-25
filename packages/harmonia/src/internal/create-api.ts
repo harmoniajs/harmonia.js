@@ -2,19 +2,38 @@ import { RouteBases } from "discord-api-types/v10";
 import type { Api } from "../api.js";
 import type { Rest, RestFile, RestOptions } from "../rest.js";
 import { requests, type IrregularMethods } from "./discord-api.js";
+import { saveDrafts, type DraftContext } from "./drafts.js";
 import { isObject } from "./values.js";
 
 type Path = `/${string}`;
 type Settings = Pick<RestOptions, "reason" | "signal">;
 
 /** Creates a method for every request that Discord's API has. */
-export function createApi(rest: Rest): Api {
+export function createApi(discord: Rest, drafts: DraftContext): Api {
+  const rest = saving(discord, drafts);
   const irregular: Record<string, object> = { ...createIrregularMethods(rest) };
   const groups = Object.entries(requests).map(([group, rows]) => {
     const methods = Object.entries(rows).map(([name, row]) => [name, createMethod(rest, row)]);
     return [group, { ...Object.fromEntries(methods), ...irregular[group] }];
   });
   return { rest, ...Object.fromEntries(groups) };
+}
+
+/** Saves the components in what's sent. */
+function saving(rest: Rest, drafts: DraftContext): Rest {
+  const create =
+    (method: keyof Rest) =>
+    async (path: Path, options: RestOptions = {}) => {
+      if (options.passThroughBody) return rest[method](path, options);
+      return rest[method](path, { ...options, body: await saveDrafts(options.body, drafts) });
+    };
+  return {
+    get: create("get"),
+    post: create("post"),
+    put: create("put"),
+    patch: create("patch"),
+    delete: create("delete"),
+  };
 }
 
 /**

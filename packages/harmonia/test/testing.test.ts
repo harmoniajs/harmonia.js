@@ -31,8 +31,8 @@ describe.each(runtimes)("over $runtime", (library) => {
     ...about,
     name: "greet",
     options: { name: option.string("Who to greet") },
-    async run({ make, options }) {
-      const buttons = ui.row(await make(wave, { label: "Wave" }));
+    run({ options }) {
+      const buttons = ui.row(wave({ label: "Wave" }));
       return { content: `Hello, ${options.name}!`, components: [buttons] };
     },
   });
@@ -258,19 +258,19 @@ describe.each(runtimes)("over $runtime", (library) => {
 
   test("changes a reply when the bot edits it", async () => {
     let count = 0;
-    const counter = async (make: any) => ({
+    const counter = () => ({
       content: `Clicked ${count} times`,
-      components: [ui.row(await make(more, { label: "More" }))],
+      components: [ui.row(more({ label: "More" }))],
     });
     const more: any = button({
       id: "more",
       update: true,
-      run({ make }) {
+      run() {
         count++;
-        return counter(make);
+        return counter();
       },
     });
-    const open = command({ ...about, name: "count", run: ({ make }) => counter(make) });
+    const open = command({ ...about, name: "count", run: counter });
     const bot = testBot({ modules: [{ commands: [open], components: [more] }] });
 
     const reply = await bot.command("count");
@@ -292,13 +292,13 @@ describe.each(runtimes)("over $runtime", (library) => {
     const open = command({
       ...about,
       name: "open",
-      async run({ make }) {
+      run() {
         const options = [
           { label: "Small", value: "small" },
           { label: "Large", value: "large" },
         ];
-        const sizes = await make(size, { placeholder: "Size", options, maxValues: 2 });
-        return { components: [ui.row(sizes), ui.row(await make(invite))] } as any;
+        const sizes = size({ placeholder: "Size", options, maxValues: 2 });
+        return { components: [ui.row(sizes), ui.row(invite())] } as any;
       },
     });
     const bot = testBot({ modules: [{ commands: [open], components: [size, invite] }] });
@@ -342,7 +342,7 @@ describe.each(runtimes)("over $runtime", (library) => {
         return "Thanks.";
       },
     });
-    const report = command({ ...about, name: "report", run: ({ open }) => open(form) });
+    const report = command({ ...about, name: "report", run: () => form() });
     const bot = testBot({ modules: [{ commands: [report], components: [form] }] });
     const opened = await bot.command("report");
     expect(opened).toMatchObject({ content: "", modal: { title: "Report" } });
@@ -384,13 +384,13 @@ describe.each(runtimes)("over $runtime", (library) => {
       fields: { name: field.text("Name") },
       run: ({ fields }) => (fields.name === "Rex" ? undefined : `Called ${fields.name}`),
     });
-    const edit = button({ id: "edit", run: ({ open }) => open(rename) });
+    const edit = button({ id: "edit", run: () => rename() });
     const show = command({
       ...about,
       name: "show",
-      run: async ({ make }) => ({
+      run: () => ({
         content: "Called Rex",
-        components: [ui.row(await make(edit, { label: "Rename" }))],
+        components: [ui.row(edit({ label: "Rename" }))],
       }),
     });
     const bot = testBot({ modules: [{ commands: [show], components: [edit, rename] }] });
@@ -408,10 +408,10 @@ describe.each(runtimes)("over $runtime", (library) => {
     const shop = command({
       ...about,
       name: "shop",
-      async run({ make }) {
-        const items = ["tea", "milk"].map((state) => make(buy, { label: "Buy", state }));
-        const sold = await make(buy, { label: "Sold out", state: "rice", disabled: true });
-        const like = await make(buy, { emoji: "👍", state: "likes" });
+      async run() {
+        const items = ["tea", "milk"].map((state) => buy({ label: "Buy", state }));
+        const sold = buy({ label: "Sold out", state: "rice", disabled: true });
+        const like = buy({ emoji: "👍", state: "likes" });
         return { content: "Shop", components: [ui.row(...(await Promise.all(items)), sold, like)] };
       },
     });
@@ -436,10 +436,10 @@ describe.each(runtimes)("over $runtime", (library) => {
     const chart = command({
       ...about,
       name: "chart",
-      async run({ make }) {
+      run() {
         const { components, flags } = ui.message(
           "# Sales",
-          ui.container("Up 5%", ui.section("**Today**", await make(wave, { label: "Wave" }))),
+          ui.container("Up 5%", ui.section("**Today**", wave({ label: "Wave" }))),
         );
         const files = [{ name: "sales.csv", attachment: Buffer.from("day,sales\n1,5") }];
         return { components, flags, files } as any;
@@ -622,7 +622,7 @@ describe("over Gateway", () => {
       async run({ interaction: { channel } }) {
         if (channel?.type !== ChannelType.GuildText) return "Use this in a text channel.";
         const thread = await channel.threads.create({ name: "ticket" });
-        const button = await close.make({ shared: true, label: "Close" });
+        const button = close({ shared: true, label: "Close" });
         await thread.send({ content: "What's wrong?", components: [ui.row(button)] });
         return "Opened a ticket.";
       },
@@ -652,7 +652,7 @@ describe("over Gateway", () => {
       name: "invite",
       options: { player: gateway.option.user("Who to invite") },
       async run({ options: { player } }) {
-        const button = await join.make({ ownerId: player.id, label: "Join" });
+        const button = join({ ownerId: player.id, label: "Join" });
         await player.send({ content: "Join us?", components: [ui.row(button)] });
         return "Invited.";
       },
@@ -694,13 +694,13 @@ describe("over Gateway", () => {
         if (interaction.isFromMessage()) await interaction.update(`Called ${fields.name}`);
       },
     });
-    const edit = gateway.button({ id: "edit", run: ({ open }) => open(rename) });
+    const edit = gateway.button({ id: "edit", run: () => rename() });
     const show = command({
       ...about,
       name: "show",
-      run: async ({ make }) => ({
+      run: () => ({
         content: "Called Rex",
-        components: [ui.row(await make(edit, { label: "Rename" }))],
+        components: [ui.row(edit({ label: "Rename" }))],
       }),
     });
     const bot = testBot({ modules: [{ commands: [show], components: [edit, rename] }] });
@@ -749,9 +749,9 @@ describe("over HTTP", () => {
     const note = http.command({
       ...about,
       name: "note",
-      run: async ({ make }) => ({
+      run: () => ({
         content: "Note",
-        components: [ui.row(await make(pin, { label: "Pin" }))],
+        components: [ui.row(pin({ label: "Pin" }))],
       }),
     });
     const bot = httpBot({ commands: [note], components: [pin] });

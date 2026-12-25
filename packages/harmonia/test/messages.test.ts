@@ -33,8 +33,8 @@ describe.each(runtimes)("over $runtime", (library) => {
     const refund = command({
       name: "refund",
       description: "Refund an order",
-      async run({ make }) {
-        const row = ui.row(await make(confirm, { label: "Confirm" }));
+      run() {
+        const row = ui.row(confirm({ label: "Confirm" }));
         return { content: "Are you sure?", components: [row] };
       },
     });
@@ -53,7 +53,7 @@ describe.each(runtimes)("over $runtime", (library) => {
   test("tells someone that it's too old", async () => {
     let received: any;
     const bot = refundBot({
-      async expired(context) {
+      expired(context) {
         received = context;
         return { embeds: [{ description: "This button is too old, sorry." }] };
       },

@@ -54,7 +54,7 @@ const runtimes = [
         run: async ({ bot, state }) => void edits.push(await bot.edit(state, reply)),
       });
       const act = (context: http.HandlerContext) =>
-        run(context, (message) => context.schedule(closePoll, { in: "1h", state: message }));
+        run(context, (message) => closePoll.schedule({ in: "1h", state: message }));
       const again = http.button({ id: "again", update: true, run: act });
       const about = { name: "poll", description: "Start a poll" };
       const poll = http.command({ ...about, ...handler, run: act });
@@ -102,8 +102,8 @@ describe.each(runtimes)("over $runtime", ({ createBot, ephemeral }) => {
   test("a button with `update: true` sends to the message that it's on", async () => {
     let clicks = 0;
     const { bot, again } = createBot({
-      async run({ make, send }, close) {
-        const buttons = ui.row(await make(again, { label: "Again" }));
+      async run({ send }, close) {
+        const buttons = ui.row(again({ label: "Again" }));
         const message = await send({ content: `Round ${++clicks}`, components: [buttons] });
         if (clicks === 2) await close(message);
         return message;

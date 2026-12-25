@@ -54,7 +54,7 @@ const tasksApp = `
   const reminder = command({
     name: "remind",
     description: "Get a reminder",
-    run: ({ schedule }) => schedule(remind, { in: "1s" }),
+    run: () => remind.schedule({ in: "1s" }),
   });
 
   export default createHandler({
@@ -92,7 +92,7 @@ async function start(files: Record<string, string>, durableObjects: string[]) {
     for (const [name, text] of Object.entries(all)) await Bun.write(join(directory, name), text);
     const { outputs } = await Bun.build({
       entrypoints: [join(directory, "worker.ts")],
-      external: ["cloudflare:workers"],
+      external: ["cloudflare:workers", "node:async_hooks"],
     });
     const contents = await outputs[0]!.text();
     const objects = durableObjects.map((name) => [

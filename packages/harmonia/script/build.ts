@@ -64,6 +64,8 @@ for (const entrypoint of entrypoints) {
     external: [
       ...Object.keys(packageJson.dependencies ?? {}),
       ...Object.keys(packageJson.peerDependencies ?? {}),
+      // For browsers, Bun would replace it with an empty module.
+      "node:async_hooks",
     ],
     define: { "process.env.HARMONIA_VERSION": JSON.stringify(packageJson.version) },
     format: "esm",

@@ -119,7 +119,7 @@ test.each(everyWay)("a long private reply stays private to the end (%s)", async 
 test("a long update is as private as the message that the button is on", async () => {
   const read = button({ id: "read", update: true, defer: true, run: () => long });
   const bot = await gatewayDiscord({ modules: [{ components: [read] }] });
-  const { custom_id } = await read.make({ label: "Read", shared: true });
+  const { custom_id } = await bot.sent(read({ label: "Read" }));
 
   expect(await bot.click(custom_id)).toMatchObject([
     deferredUpdate,
@@ -152,7 +152,7 @@ test("an update button that already replied follows up instead of updating", asy
     },
   });
   const bot = await gatewayDiscord({ modules: [{ components: [confirm] }] });
-  const { custom_id } = await confirm.make({ label: "Confirm", shared: true });
+  const { custom_id } = await bot.sent(confirm({ label: "Confirm" }));
 
   expect(await bot.click(custom_id)).toMatchObject([
     replied("Confirming..."),
@@ -206,8 +206,8 @@ test("a button that returns nothing leaves its message as it is", async () => {
   ];
   const bot = await gatewayDiscord({ modules: [{ components: quiet }] });
 
-  for (const { make } of quiet) {
-    const { custom_id } = await make({ label: "Seen", shared: true });
+  for (const component of quiet) {
+    const { custom_id } = await bot.sent(component({ label: "Seen" }));
     expect(await bot.click(custom_id)).toMatchObject([deferredUpdate]);
   }
 });
@@ -222,7 +222,7 @@ test("a deferred button that returns nothing is an error", async () => {
 test("a modal can return nothing only if it was opened from a message", async () => {
   const report = modal({ id: "report", title: "Report", fields: {}, run() {} });
   const bot = await gatewayDiscord({ modules: [{ components: [report] }] });
-  const { custom_id } = await report.open({ shared: true });
+  const { custom_id } = await bot.sent(report());
 
   expect(await bot.submit(custom_id, {}, { fromMessage: true })).toMatchObject([deferredUpdate]);
   expect(await bot.submit(custom_id, {})).toMatchObject([
@@ -239,7 +239,7 @@ test("after deferUpdate(), a returned value edits the message", async () => {
     },
   });
   const bot = await gatewayDiscord({ modules: [{ components: [confirm] }] });
-  const { custom_id } = await confirm.make({ label: "Confirm", shared: true });
+  const { custom_id } = await bot.sent(confirm({ label: "Confirm" }));
 
   expect(await bot.click(custom_id)).toMatchObject([deferredUpdate, edited("Confirmed")]);
 });
@@ -249,8 +249,8 @@ test("a private denial never edits the message that an update button is on", asy
   const join = button({ id: "join", update: true, guards, run: () => "unreachable" });
   const pay = button({ id: "pay", update: true, defer: true, guards, run: () => "unreachable" });
   const bot = await gatewayDiscord({ modules: [{ components: [join, pay] }] });
-  const quick = await join.make({ label: "Join", shared: true });
-  const slow = await pay.make({ label: "Pay", shared: true });
+  const quick = await bot.sent(join({ label: "Join" }));
+  const slow = await bot.sent(pay({ label: "Pay" }));
 
   expect(await bot.click(quick.custom_id)).toMatchObject([repliedPrivately("Members only")]);
   expect(await bot.click(slow.custom_id)).toMatchObject([repliedPrivately("Members only")]);
@@ -260,7 +260,7 @@ test("switching a message to Components V2 clears its content and embeds", async
   const text = { type: ComponentType.TextDisplay, content: "Upgraded" } as const;
   const upgrade = button({ id: "upgrade", update: true, run: () => ui.message(text) });
   const bot = await gatewayDiscord({ modules: [{ components: [upgrade] }] });
-  const { custom_id } = await upgrade.make({ label: "Upgrade", shared: true });
+  const { custom_id } = await bot.sent(upgrade({ label: "Upgrade" }));
 
   const [update] = await bot.click(custom_id);
   expect(update?.body.data).toMatchObject({

@@ -38,7 +38,7 @@ test("a modal opened from a command receives its state and fields", async () => 
   const open = command({
     name: "feedback",
     description: "Send feedback",
-    run: ({ open }) => open(feedback, { state: { topic: "Docs" } }),
+    run: () => feedback({ state: { topic: "Docs" } }),
   });
   const bot = await gatewayDiscord({ modules: [{ commands: [open], components: [feedback] }] });
 
@@ -62,14 +62,15 @@ test("a modal opened from a button gets the state that the button saved", async 
   const report = button({
     id: "report",
     state: z.object({ topic: z.string() }),
-    run: ({ open, state }) => open(feedback, { state }),
+    run: ({ state }) => feedback({ state }),
   });
   const bot = await gatewayDiscord({ modules: [{ components: [report, feedback] }] });
-  const { custom_id } = await report.make({
-    label: "Report",
-    shared: true,
-    state: { topic: "Bugs" },
-  });
+  const { custom_id } = await bot.sent(
+    report({
+      label: "Report",
+      state: { topic: "Bugs" },
+    }),
+  );
 
   const opened = await bot.click(custom_id);
   const submitted = await bot.submit(opened[0]?.body.data.custom_id, {
@@ -85,12 +86,12 @@ test("only the owner can use a button, unless it's shared", async () => {
   const poll = command({
     name: "poll",
     description: "Start a poll",
-    run: async ({ make }) => ({ components: [ui.row(await make(vote, { label: "Vote" }))] }),
+    run: () => ({ components: [ui.row(vote({ label: "Vote" }))] }),
   });
   const bot = await gatewayDiscord({ modules: [{ commands: [poll], components: [vote] }] });
   const sent = await bot.command("poll", { user: "5" });
   const own = sent[0]?.body.data.components[0].components[0].custom_id;
-  const { custom_id: shared } = await vote.make({ label: "Vote", shared: true });
+  const { custom_id: shared } = await bot.sent(vote({ label: "Vote" }));
 
   expect(await bot.click(own, { user: "6" })).toMatchObject([notYours]);
   expect(await bot.click(own, { user: "5" })).toMatchObject([replied("Vote by 5")]);
@@ -106,7 +107,7 @@ test("a one-use button is used up only by a click that its guards allow", async 
     run: () => "Claimed",
   });
   const bot = await gatewayDiscord({ modules: [{ components: [claim] }] });
-  const { custom_id } = await claim.make({ label: "Claim", shared: true });
+  const { custom_id } = await bot.sent(claim({ label: "Claim" }));
 
   expect(await bot.click(custom_id)).toMatchObject([replied("Not yet.")]);
   open = true;
@@ -121,7 +122,7 @@ test("a button stops working when its lifetime ends", async () => {
   const vote = button({ id: "vote", lifetime: "1m", run: () => "Voted" });
   const bot = await gatewayDiscord({ modules: [{ components: [vote] }] });
   setSystemTime(new Date("2026-01-01T00:00:00Z"));
-  const { custom_id } = await vote.make({ label: "Vote", shared: true });
+  const { custom_id } = await bot.sent(vote({ label: "Vote" }));
 
   setSystemTime(new Date("2026-01-01T00:00:59Z"));
   expect(await bot.click(custom_id)).toMatchObject([replied("Voted")]);
@@ -132,8 +133,8 @@ test("a button stops working when its lifetime ends", async () => {
 test("a button that was never saved, or is no longer registered, is unavailable", async () => {
   const state = createMemoryStore();
   const retired = button({ id: "retired", run: () => "ran" });
-  await gatewayDiscord({ state, modules: [{ components: [retired] }] });
-  const { custom_id } = await retired.make({ label: "Old", shared: true });
+  const old = await gatewayDiscord({ state, modules: [{ components: [retired] }] });
+  const { custom_id } = await old.sent(retired({ label: "Old" }));
   const bot = await gatewayDiscord({ state, modules: [] });
 
   expect(await bot.click(custom_id)).toMatchObject([gone]);
@@ -143,7 +144,7 @@ test("a button that was never saved, or is no longer registered, is unavailable"
 test("a saved button can't be used as another kind of component", async () => {
   const vote = button({ id: "vote", run: () => "Voted" });
   const bot = await gatewayDiscord({ modules: [{ components: [vote] }] });
-  const { custom_id } = await vote.make({ label: "Vote", shared: true });
+  const { custom_id } = await bot.sent(vote({ label: "Vote" }));
 
   expect(await bot.click(custom_id, { type: ComponentType.UserSelect, values: [] })).toMatchObject([
     gone,
@@ -176,7 +177,7 @@ test("a button whose state no longer fits is unavailable until the change is und
     run: ({ state }) => `Shipped ${state.orderId}`,
   });
   const old = await gatewayDiscord({ state, modules: [{ components: [before] }] });
-  const { custom_id } = await before.make({ label: "Ship", shared: true, state: { order: "7" } });
+  const { custom_id } = await old.sent(before({ label: "Ship", state: { order: "7" } }));
   const bot = await gatewayDiscord({
     state,
     modules: [{ components: [after], onError: () => "unreachable" }],
@@ -202,8 +203,8 @@ test("update: true edits the clicked message, after deferring if asked", async (
   const confirm = button({ id: "confirm", update: true, run: () => "Confirmed" });
   const charge = button({ id: "charge", update: true, defer: true, run: () => "Charged" });
   const bot = await gatewayDiscord({ modules: [{ components: [confirm, charge] }] });
-  const quick = await confirm.make({ label: "Confirm", shared: true });
-  const slow = await charge.make({ label: "Charge", shared: true });
+  const quick = await bot.sent(confirm({ label: "Confirm" }));
+  const slow = await bot.sent(charge({ label: "Charge" }));
 
   expect(await bot.click(quick.custom_id)).toMatchObject([updated("Confirmed")]);
   expect(await bot.click(slow.custom_id)).toMatchObject([deferredUpdate, edited("Charged")]);
@@ -215,8 +216,8 @@ test("update: true lets a modal edit the message it was opened from", async () =
   const rename = modal({ ...about, id: "rename", run });
   const lookup = modal({ ...about, id: "lookup", defer: true, run });
   const bot = await gatewayDiscord({ modules: [{ components: [rename, lookup] }] });
-  const quick = await rename.open({ shared: true });
-  const slow = await lookup.open({ shared: true });
+  const quick = await bot.sent(rename());
+  const slow = await bot.sent(lookup());
   const answers = { name: "Max" };
   const under = { fromMessage: true };
 

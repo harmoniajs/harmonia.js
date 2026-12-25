@@ -14,14 +14,26 @@ export type ButtonStyleName = "primary" | "secondary" | "success" | "danger";
 export type ComponentState<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? SchemaOutput<Schema> : undefined;
 
-/** What `make()` and `open()` take as `state`: the schema's input. */
+/** What creating a component takes as `state`: the schema's input. */
 export type ComponentStateInput<Schema extends StandardSchemaV1 | undefined> =
   Schema extends StandardSchemaV1 ? { state: SchemaInput<Schema> } : { state?: never };
 
-/** Who can use a component: one user, or everyone who sees it. */
-export type DirectOwnership =
-  | { ownerId: string; shared?: never }
-  | { ownerId?: never; shared: true };
+/** Who can use a button or select menu. */
+export type ComponentOwner =
+  | {
+      /**
+       * The only user who can use it.
+       *
+       * @defaultValue The user who gets the reply. In a message from `bot` or `api`, everyone can.
+       */
+      ownerId?: string;
+      shared?: never;
+    }
+  | {
+      ownerId?: never;
+      /** Lets everyone use it. */
+      shared?: true;
+    };
 
 export interface ComponentOwnership {
   ownerId?: string;
@@ -29,7 +41,7 @@ export interface ComponentOwnership {
 }
 
 /** How a button looks. It needs a label, an emoji or both. */
-export interface ButtonMakeOptions {
+export interface ButtonOptions {
   /** The button's text, up to 80 characters. */
   label?: string;
   /** A Unicode emoji shown before the label. */
@@ -48,11 +60,13 @@ export interface ButtonMakeOptions {
   disabled?: boolean;
 }
 
-export type BoundButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  ButtonMakeOptions & ComponentStateInput<Schema>;
+/** What creating a button takes. */
+export type ButtonInput<Schema extends StandardSchemaV1 | undefined> = ButtonOptions &
+  ComponentStateInput<Schema> &
+  ComponentOwner;
 
 /** Settings for one select menu. */
-export interface SelectMakeOptions {
+export interface SelectOptions {
   /** The text shown before anything is picked, up to 150 characters. */
   placeholder?: string;
   /**
@@ -89,15 +103,16 @@ export interface StringSelectChoice {
   default?: boolean;
 }
 
-export type BoundStringSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  SelectMakeOptions &
-    ComponentStateInput<Schema> & {
-      /** The menu's 1 to 25 items. */
-      options: readonly StringSelectChoice[];
-    };
+/** What creating a menu of users, roles or channels takes. */
+export type SelectInput<Schema extends StandardSchemaV1 | undefined> = SelectOptions &
+  ComponentStateInput<Schema> &
+  ComponentOwner;
 
-export type BoundNativeSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  SelectMakeOptions & ComponentStateInput<Schema>;
+/** What creating a menu of your own items takes. */
+export type StringSelectInput<Schema extends StandardSchemaV1 | undefined> = SelectInput<Schema> & {
+  /** The menu's 1 to 25 items. */
+  options: readonly StringSelectChoice[];
+};
 
 /** What a modal shows besides its fields. */
 export interface ModalContent {
@@ -110,6 +125,14 @@ export interface ModalContent {
 /** Lets a call leave out its options if none are required. */
 export type OptionalArguments<Options extends object> =
   Record<never, never> extends Options ? [options?: Options] : [options: Options];
+
+/**
+ * The type of a definition that creates components when it's called. It comes from a method, so that
+ * one with any state fits where the state's type doesn't matter.
+ */
+export type Create<Options extends object, Data> = {
+  create(...options: OptionalArguments<Options>): Data;
+}["create"];
 
 export function validateResponsePolicy(definition: {
   update?: boolean;

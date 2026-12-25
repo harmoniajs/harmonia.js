@@ -40,8 +40,8 @@ const invite = command({
   name: "invite",
   description: "Invite someone to a game",
   options: { user: option.user("Who to invite"), game: option.string("What to play") },
-  async run({ options }) {
-    const join = await accept.make({
+  run({ options }) {
+    const join = accept({
       ownerId: options.user.id,
       label: "Accept",
       state: { game: options.game },

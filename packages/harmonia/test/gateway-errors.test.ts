@@ -227,10 +227,11 @@ test("with ephemeral: true, the reply to a rejected pick is private", async () =
   const bot = await gatewayDiscord({
     modules: [{ components: [sizes], onError: () => "Pick again." }],
   });
-  const { custom_id } = await sizes.make({
-    shared: true,
-    options: [{ label: "Small", value: "small" }],
-  });
+  const { custom_id } = await bot.sent(
+    sizes({
+      options: [{ label: "Small", value: "small" }],
+    }),
+  );
 
   const picked = await bot.click(custom_id, {
     type: ComponentType.StringSelect,
@@ -332,8 +333,8 @@ test("an error never overwrites the message that an update button is on", async 
   const confirm = button({ id: "confirm", update: true, run: fail });
   const charge = button({ id: "charge", update: true, defer: true, run: fail });
   const bot = await gatewayDiscord({ modules: [{ components: [confirm, charge] }] });
-  const quick = await confirm.make({ label: "Confirm", shared: true });
-  const slow = await charge.make({ label: "Charge", shared: true });
+  const quick = await bot.sent(confirm({ label: "Confirm" }));
+  const slow = await bot.sent(charge({ label: "Charge" }));
 
   expect(await bot.click(quick.custom_id)).toMatchObject([repliedPrivately(wentWrong)]);
   expect(await bot.click(slow.custom_id)).toMatchObject([
@@ -351,7 +352,7 @@ test("a reply from onError follows up on an update button's message", async () =
     onError: () => "Not charged.",
   });
   const bot = await gatewayDiscord({ modules: [{ components: [charge] }] });
-  const { custom_id } = await charge.make({ label: "Charge", shared: true });
+  const { custom_id } = await bot.sent(charge({ label: "Charge" }));
 
   expect(await bot.click(custom_id)).toMatchObject([deferredUpdate, followedUp("Not charged.")]);
 });
@@ -373,8 +374,8 @@ test("when saved data can't be loaded, only the app's onError runs", async () =>
     modules: [{ components: [refund, appeal], onError: unreachable }],
     onError: ({ error, module }) => `${error.message} (${module})`,
   });
-  const clicked = await refund.make({ label: "Refund", shared: true });
-  const opened = await appeal.open({ shared: true });
+  const clicked = await bot.sent(refund({ label: "Refund" }));
+  const opened = await bot.sent(appeal());
 
   state.get = fail;
   const answer = replied("Payments are down (undefined)");
@@ -406,7 +407,7 @@ test("a one-use button that can't be used up doesn't run", async () => {
     state: { ...createMemoryStore(), take: fail },
     modules: [{ components: [refund] }],
   });
-  const { custom_id } = await refund.make({ label: "Refund", shared: true });
+  const { custom_id } = await bot.sent(refund({ label: "Refund" }));
 
   expect(await bot.click(custom_id)).toMatchObject([replied("Payments are down")]);
 });

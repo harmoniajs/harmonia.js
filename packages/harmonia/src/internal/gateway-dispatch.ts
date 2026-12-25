@@ -18,14 +18,8 @@ import type {
   AutocompleteContext,
   OptionMap,
 } from "../commands.js";
-import type { DirectOwnership, OptionalArguments } from "../component-settings.js";
-import type {
-  AnyComponentDefinition,
-  BoundMake,
-  BoundOpen,
-  ComponentMaker,
-  ComponentOpener,
-} from "../components.js";
+import type { ComponentOwnership } from "../component-settings.js";
+import type { AnyComponentDefinition } from "../components.js";
 import { isDenied, runGuards } from "../guard-checks.js";
 import { allow, deny, type AnyGuard } from "../guards.js";
 import type { HandlerContext } from "../handler-context.js";
@@ -48,6 +42,7 @@ import { findSuggester, readPartialOptions } from "./autocomplete.js";
 import type { CommandRegistry } from "./command-registry.js";
 import { componentKey, expired, loadComponent, refusals, type Refusal } from "./component-state.js";
 import { createCooldown, defaultCooldownReply } from "./cooldown.js";
+import { everyone, saveDrafts, type DraftContext } from "./drafts.js";
 import { readerFor } from "./gateway-components.js";
 import {
   defer,
@@ -77,6 +72,7 @@ export interface RegisteredComponent {
 export interface GatewayApp extends Readonly<BotContext> {
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
+  readonly drafts: DraftContext;
   readonly views: GatewayViews;
   readonly timers: IdleTimers;
   readonly state: StateStore;
@@ -158,13 +154,19 @@ function isFromMessage(
 }
 
 /** What someone sees if they can't use a component or view. */
-async function refusal(
-  { messages }: GatewayApp,
-  interaction: RepliableInteraction,
-  reason: ViewRefusal,
+async function refusal(app: GatewayApp, interaction: RepliableInteraction, reason: ViewRefusal) {
+  const message = app.messages?.[reason] ?? refusals[reason];
+  return save(app, interaction, message instanceof Function ? message({ interaction }) : message);
+}
+
+/** Saves the components in a reply. Only this user can use them, unless they say who can. */
+function save<Reply>(
+  { drafts }: GatewayApp,
+  { user, locale }: RepliableInteraction,
+  reply: Reply,
+  owner: ComponentOwnership = { ownerId: user.id, shared: false },
 ) {
-  const message = messages?.[reason] ?? refusals[reason];
-  return message instanceof Function ? message({ interaction }) : message;
+  return saveDrafts(reply, { ...drafts, owner, locale });
 }
 
 function commandRoute(
@@ -301,9 +303,9 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     return handler.run({ ...context, guards: result.extension });
   }
 
-  /** Creates the message if a handler returned pages. */
+  /** Creates the message if a handler returned pages, and saves its components. */
   async function ready(response: ComponentResponse): Promise<Sendable> {
-    if (!isPagesResponse(response)) return response;
+    if (!isPagesResponse(response)) return save(app, interaction, response);
     const { components, state: store, messages } = app;
     const { id: userId } = interaction.user;
     return showPages(response, {
@@ -311,10 +313,8 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
       store,
       userId,
       form: messages?.jump,
-      createContext(shared) {
-        const { make } = actions(shared ? { shared } : { ownerId: userId });
-        return { interaction, api, bot, log, make };
-      },
+      context: { interaction, api, bot, log },
+      save: (message, shared) => save(app, interaction, message, shared ? everyone : undefined),
       defer: () => defer(interaction, { update: true }),
       watch(page) {
         const report = (error: unknown) => log.error({ error }, "failed to grey out buttons");
@@ -379,23 +379,15 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     );
   }
 
-  function actions(owner: DirectOwnership = { ownerId: interaction.user.id }) {
-    const make: BoundMake = <Options extends object, Result>(
-      definition: ComponentMaker<Options, Result>,
-      ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.make({ ...(options as Options), ...owner });
-    const open: BoundOpen = <Options extends object, Result>(
-      definition: ComponentOpener<Options, Result>,
-      ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.open({ ...(options as Options), ...owner, locale: interaction.locale });
+  function actions() {
     const mount: BoundMount = async (view) => {
       const handle = await app.views.mount(view, gatewayMount(interaction, handler));
       mounted = handle;
       return handle;
     };
-    const send: HandlerContext<RepliableInteraction>["send"] = (response) =>
-      sendReply(interaction, response, handler);
-    return { make, open, mount, send };
+    const send: HandlerContext<RepliableInteraction>["send"] = async (response) =>
+      sendReply(interaction, await save(app, interaction, response), handler);
+    return { mount, send };
   }
 }
 

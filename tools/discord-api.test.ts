@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createApi } from "../packages/harmonia/src/internal/create-api.ts";
 import type { Rest, RestOptions } from "../packages/harmonia/src/rest.ts";
+import { createMemoryStore } from "../packages/harmonia/src/stores/memory.ts";
 import { destination, generate } from "./discord-api.ts";
 
 type Methods = Record<string, Record<string, (...args: unknown[]) => unknown>>;
@@ -92,11 +93,13 @@ function createRandom(seed = 7) {
 }
 
 describe("every method does the same as in @discordjs/core", () => {
-  const { rest: _rest, ...groups } = createApi({} as Rest);
+  const store = createMemoryStore();
+  const create = (rest: Rest) => createApi(rest, { components: new Map(), store: () => store });
+  const { rest: _rest, ...groups } = create({} as Rest);
   const methods = Object.entries(groups).flatMap(([group, methods]) =>
     Object.keys(methods).map((name) => [group, name] as const),
   );
-  const [ours, original] = [recorder(createApi), recorder((rest) => new API(rest))];
+  const [ours, original] = [recorder(create), recorder((rest) => new API(rest))];
 
   test.each(methods)("%s.%s()", async (group, name) => {
     const random = createRandom();

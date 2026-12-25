@@ -45,6 +45,8 @@ const checkVoice = messageCommand({
 });
 ```
 
+On Cloudflare Workers, set your `compatibilityDate` to `2026-08-04` or later.
+
 `install: "user"` lets people add the app to their account and use it anywhere. Leave it out for a normal server app.
 
 ## Connect it to Discord
@@ -110,15 +112,13 @@ const form = modal({
 
 const write = button({
   id: "write-feedback",
-  run: ({ open }) => open(form, { state: { topic: "Docs" } }),
+  run: () => form({ state: { topic: "Docs" } }),
 });
 
 const feedback = command({
   name: "feedback",
   description: "Send feedback about the docs",
-  async run({ make }) {
-    return { components: [ui.row(await make(write, { label: "Write feedback" }))] };
-  },
+  run: () => ({ components: [ui.row(write({ label: "Write feedback" }))] }),
 });
 
 export default defineModule({ commands: [feedback], components: [write, form] });
@@ -233,10 +233,8 @@ declare module "harmonia.js/http" {
 
 ## What's different from the Gateway
 
-|                                | Gateway                             | HTTP                                               |
-| ------------------------------ | ----------------------------------- | -------------------------------------------------- |
-| Handlers get                   | Discord.js objects                  | Discord's payloads, and `env`                      |
-| Sharing a button               | `definition.make({ shared: true })` | `make(definition, { shared: true })`               |
-| [Tasks](./tasks.mdx#over-http) | `definition.schedule({ in: "1h" })` | `schedule(definition, { in: "1h" })`               |
-| [Solid views](../ui/solid.mdx) | Live or durable                     | [Durable](../ui/durable.mdx#on-workers) on Workers |
-| Unknown commands               | Left to your own Discord.js code    | Answered as unavailable                            |
+|                                | Gateway                          | HTTP                                               |
+| ------------------------------ | -------------------------------- | -------------------------------------------------- |
+| Handlers and tasks get         | Discord.js objects               | Discord's payloads, and `env`                      |
+| [Solid views](../ui/solid.mdx) | Live or durable                  | [Durable](../ui/durable.mdx#on-workers) on Workers |
+| Unknown commands               | Left to your own Discord.js code | Answered as unavailable                            |

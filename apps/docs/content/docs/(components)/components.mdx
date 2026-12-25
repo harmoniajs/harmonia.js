@@ -3,7 +3,7 @@ title: Buttons
 description: Send buttons that remember data and decide who can click them.
 ---
 
-A button has two parts. `button()` defines what a click does. `make()` creates one to send, with its own label and data.
+First, `button()` defines what a click does. Then you call it, here with `wave()`, to create a button with its own label and data.
 
 ```ts title="modules/greetings.ts"
 import { button, command, defineModule } from "harmonia.js";
@@ -19,8 +19,8 @@ const wave = button({
 const hello = command({
   name: "hello",
   description: "Send a button that waves",
-  async run({ interaction, make }) {
-    const button = await make(wave, {
+  run({ interaction }) {
+    const button = wave({
       label: "Wave",
       state: { name: interaction.user.displayName },
     });
@@ -37,32 +37,30 @@ export default defineModule({
 
 Two things to get right:
 
-- List the button in the module's `components`, or `make()` throws.
+- List the button in the module's `components`, or sending it throws.
 - Give it a unique `id` and keep it. Renaming it breaks the buttons you've already sent.
 
 `state` is optional. Harmonia saves it in your [store](../stores/index.mdx) and gives it back when someone clicks. See [Saved data](./component-state.mdx).
 
 ## How it looks
 
-`make()` takes a `label`, an `emoji` or both. `style` is `"primary"`, `"secondary"`, `"success"` or `"danger"`, and defaults to `"secondary"`. `disabled: true` greys it out.
+A button has a `label`, an `emoji` or both. `style` is `"primary"`, `"secondary"`, `"success"` or `"danger"`, and defaults to `"secondary"`. `disabled: true` greys it out.
 
 [`ui.row()`](./ui.mdx#rows) puts up to five buttons in a row. For a button that only opens a link, use [`ui.link()`](./ui.mdx#rows). It needs no definition.
 
 ## Who can click it
 
-Only the person who ran the command. Anyone else sees "This interaction belongs to someone else." You can [change that](<../(application)/application.mdx#messages>).
+In a reply, only the person who ran the command. Anyone else sees "This interaction belongs to someone else." You can [change that](<../(application)/application.mdx#messages>).
 
-To let everyone click it, call `make()` on the definition instead:
+To let everyone click it, add `shared: true`:
 
 ```ts
-const button = await wave.make({
-  shared: true,
-  label: "Wave",
-  state: { name: "everyone" },
-});
+wave({ label: "Wave", state: { name: "everyone" }, shared: true });
 ```
 
-Pass `ownerId` instead of `shared` to pick someone else.
+To pick someone else, add their ID as `ownerId`.
+
+In a message from [`bot`](<../(interactions)/messages.mdx#buttons>), everyone can click unless you set `ownerId`. If you send a button with Discord.js, such as with `channel.send()`, it needs `ownerId` or `shared: true`.
 
 ## What a click does
 

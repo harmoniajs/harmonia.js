@@ -1,52 +1,24 @@
-import type { APIComponentInMessageActionRow } from "discord-api-types/v10";
-import type { ComponentState, DirectOwnership } from "./component-settings.js";
+import type { ComponentState } from "./component-settings.js";
 import type { Duration } from "./duration.js";
 import type { BotContext } from "./http-bot.js";
-import type { Create, HttpEnv } from "./http-handlers.js";
+import type { HttpEnv } from "./http-handlers.js";
+import { tasksFor } from "./internal/current-tasks.js";
 import type { Log } from "./logger.js";
 import type { StandardSchemaV1 } from "./schema.js";
 import type { TaskOptions } from "./task-settings.js";
 
-/** Schedules and cancels tasks. Every handler, guard and task receives these. */
-export interface TaskActions {
-  /**
-   * Runs a task later, even if the bot restarts before that.
-   *
-   * @param task - The definition, registered in `tasks`.
-   * @param options - When to run it, and its state if it has a schema.
-   * @returns The scheduled task's ID, for `cancel()`.
-   */
-  schedule: <Schema extends StandardSchemaV1 | undefined>(
-    task: HttpTask<Schema>,
-    options: TaskOptions<Schema>,
-  ) => Promise<string>;
-  /**
-   * Cancels a scheduled task, or what's left of its retries. If it's running, it can still finish.
-   *
-   * @param id - What `schedule()` returned.
-   * @returns `false` if it's running, done or already cancelled.
-   */
-  cancel: (id: string) => Promise<boolean>;
-}
-
 /** What a task's `run` receives. */
-export interface TaskContext<Schema extends StandardSchemaV1 | undefined>
-  extends TaskActions, BotContext {
+export interface TaskContext<Schema extends StandardSchemaV1 | undefined> extends BotContext {
   /** The `env` passed to `wake()`, or to `attach()` if the handler is `resident`. */
   env: HttpEnv;
-  /**
-   * Creates a button or select menu for a message. There's no user here, so say who can use it with
-   * `ownerId` or `shared: true`.
-   */
-  make: Create<APIComponentInMessageActionRow, DirectOwnership>;
   /** The data saved by `schedule()`, or `undefined` if there's no schema. */
   state: ComponentState<Schema>;
   /** Logs under the module's name, with the task's name and ID. */
   log: Log;
 }
 
-/** Something to do later. Create one with {@link task}. */
-export interface HttpTask<Schema extends StandardSchemaV1 | undefined = undefined> {
+/** Options for {@link task}. */
+export interface HttpTaskConfig<Schema extends StandardSchemaV1 | undefined> {
   /** A unique ID, saved with every scheduled task. If you rename it, the ones waiting won't run. */
   readonly id: string;
   /**
@@ -65,11 +37,31 @@ export interface HttpTask<Schema extends StandardSchemaV1 | undefined = undefine
   run(context: TaskContext<Schema>): void | Promise<unknown>;
 }
 
+/** Something to do later. Create one with {@link task}. */
+export interface HttpTask<
+  Schema extends StandardSchemaV1 | undefined = undefined,
+> extends HttpTaskConfig<Schema> {
+  /**
+   * Runs the task later, even if the bot restarts before that. Use it in a handler or another task.
+   *
+   * @param options - When to run it, and its state if it has a schema.
+   * @returns The scheduled task's ID, for `cancel()`.
+   */
+  schedule(options: TaskOptions<Schema>): Promise<string>;
+  /**
+   * Cancels a scheduled task, or what's left of its retries. If it's running, it can still finish.
+   *
+   * @param id - What `schedule()` returned.
+   * @returns `false` if it's running, done or already cancelled.
+   */
+  cancel(id: string): Promise<boolean>;
+}
+
 /** Any task, whatever its state is. */
 export type AnyHttpTask = HttpTask<any>;
 
 /**
- * Defines something to do later. Register it in `tasks`, then use a handler's `schedule()`.
+ * Defines something to do later. Register it in `tasks`, then use `schedule()`.
  *
  * @param config - The task's ID, the state it needs, and what it does.
  * @returns The definition.
@@ -83,11 +75,16 @@ export type AnyHttpTask = HttpTask<any>;
  * });
  *
  * // In a handler:
- * await schedule(expire, { in: "7d", state: { server: interaction.guild_id } });
+ * await expire.schedule({ in: "7d", state: { server: interaction.guild_id } });
  * ```
  */
 export function task<Schema extends StandardSchemaV1 | undefined = undefined>(
-  config: HttpTask<Schema>,
+  config: HttpTaskConfig<Schema>,
 ): HttpTask<Schema> {
-  return config;
+  const definition: HttpTask<Schema> = {
+    ...config,
+    schedule: async (options) => tasksFor(definition).schedule(definition, options),
+    cancel: async (id) => tasksFor(definition).cancel(id),
+  };
+  return definition;
 }

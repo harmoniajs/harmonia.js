@@ -21,17 +21,15 @@ import {
 
 import {
   validateResponsePolicy,
-  type BoundButtonMakeOptions,
-  type BoundNativeSelectMakeOptions,
-  type BoundStringSelectMakeOptions,
+  type ButtonInput,
   type ComponentConsume,
   type ComponentLifetime,
-  type ComponentOwnership,
   type ComponentState,
   type ComponentStateInput,
-  type DirectOwnership,
+  type Create,
   type ModalContent,
-  type OptionalArguments,
+  type SelectInput,
+  type StringSelectInput,
 } from "./component-settings.js";
 import type { FieldMap, InferFields } from "./fields.js";
 import type { AnyGuard, GuardedContext } from "./guards.js";
@@ -42,12 +40,11 @@ import {
   nativeSelectPayload,
   stringSelectPayload,
 } from "./internal/component-payloads.js";
-import { findModal } from "./internal/translations.js";
-import type { LocaleFiles } from "./locale-texts.js";
+import { defineComponent, type Draft } from "./internal/drafts.js";
 import type { Cooldown } from "./messages.js";
 import type { PagesDefinition } from "./page-settings.js";
 import type { ComponentResponse } from "./responses.js";
-import type { SchemaInput, SchemaOutput, StandardSchemaV1 } from "./schema.js";
+import type { SchemaOutput, StandardSchemaV1 } from "./schema.js";
 
 /** What every component definition has. */
 export interface ComponentDefinitionBase<
@@ -78,30 +75,10 @@ export type ComponentKind =
   | "mentionable-select"
   | "modal";
 
-export type ComponentStateInputValue<Schema extends StandardSchemaV1 | undefined> =
-  Schema extends StandardSchemaV1 ? SchemaInput<Schema> : undefined;
-
-/** Who can submit a modal, and in which language they see it. */
-export type DirectModalOptions = DirectOwnership & {
-  /**
-   * The user's language, such as `interaction.locale`.
-   *
-   * @defaultValue The fallback of the app's `i18n`.
-   */
-  locale?: string | null;
-};
-
+/** Finishes the components that Discord.js sends by itself. A `Harmonia` app has one. */
 export interface ComponentRuntime {
-  readonly i18n?: LocaleFiles;
-  mint<Schema extends StandardSchemaV1 | undefined, Guards extends readonly AnyGuard[] | undefined>(
-    definition: ComponentDefinitionBase<Schema, Guards>,
-    state: ComponentStateInputValue<Schema>,
-    ownership: ComponentOwnership,
-  ): Promise<string>;
+  serialize(draft: Draft): object;
 }
-
-export type DirectButtonMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  BoundButtonMakeOptions<Schema> & DirectOwnership;
 
 /** What a component's `run` receives, except for `guards`. */
 export type ComponentRouteContext<
@@ -110,7 +87,7 @@ export type ComponentRouteContext<
   Extra extends object = object,
 > = HandlerContext<Interaction> &
   Extra & {
-    /** The data saved by `make()` or `open()`, or `undefined` if there's no schema. */
+    /** The data that it was created with, or `undefined` if there's no schema. */
     state: ComponentState<Schema>;
   };
 
@@ -141,8 +118,8 @@ interface CommonComponentConfig<
   /** A unique ID, saved with every instance. Renaming it breaks buttons already sent. */
   id: string;
   /**
-   * Validates the data that `make()` or `open()` saves for `run`. Works with Zod, Valibot, ArkType
-   * and any other Standard Schema library.
+   * Validates the data that's saved for `run`. Works with Zod, Valibot, ArkType and any other
+   * Standard Schema library.
    */
   state?: Schema;
   /** Checks that run in order before `run`, after the module's guards. */
@@ -205,25 +182,21 @@ export interface ButtonConfig<
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
-/** A button. Create one with {@link button}. */
+/** A button. Define one with {@link button}, then call it to create one to send. */
 export interface ButtonDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
-> extends ComponentDefinitionBase<Schema, Guards> {
+>
+  extends
+    ComponentDefinitionBase<Schema, Guards>,
+    Create<ButtonInput<Schema>, APIButtonComponentWithCustomId> {
   readonly componentKind: "button";
   readonly onError?: ComponentErrorHandler<Schema, ButtonInteraction>;
   readonly run: ButtonConfig<Schema, Guards>["run"];
-  /**
-   * Creates a button outside a handler, or for someone else.
-   *
-   * @param options - The label, style, state, and `ownerId` or `shared: true`.
-   * @returns The button, for an action row.
-   */
-  make(options: DirectButtonMakeOptions<Schema>): Promise<APIButtonComponentWithCustomId>;
 }
 
 /**
- * Defines a button. Register it in a module's `components`, then create one with `make()`.
+ * Defines a button. Register it in a module's `components`, then call it to create one.
  *
  * @param config - The button's ID, settings and click handler.
  * @returns The definition.
@@ -238,26 +211,16 @@ export interface ButtonDefinition<
  * });
  *
  * // In a handler:
- * await make(approve, { label: "Approve", state: { request: "PTO" } });
+ * const button = approve({ label: "Approve", state: { request: "PTO" } });
+ * return { content: "PTO on Friday?", components: [ui.row(button)] };
  * ```
  */
 export function button<
   Schema extends StandardSchemaV1 | undefined = undefined,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
 >(config: ButtonConfig<Schema, Guards>): ButtonDefinition<Schema, Guards> {
-  const definition: ButtonDefinition<Schema, Guards> = {
-    ...config,
-    componentKind: "button",
-    async make(options) {
-      return buttonPayload(await mint(definition, options), options);
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "button", buttonPayload);
 }
-
-export type DirectStringSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  BoundStringSelectMakeOptions<Schema> & DirectOwnership;
 
 /** Options for {@link stringSelect}. */
 export interface StringSelectConfig<
@@ -287,27 +250,23 @@ export interface StringSelectConfig<
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
-/** A menu of your own items. Create one with {@link stringSelect}. */
+/** A menu of your own items. Define one with {@link stringSelect}, then call it to create one. */
 export interface StringSelectDefinition<
   ValueSchema extends StandardSchemaV1 = StandardSchemaV1,
   StateSchema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
-> extends ComponentDefinitionBase<StateSchema, Guards> {
+>
+  extends
+    ComponentDefinitionBase<StateSchema, Guards>,
+    Create<StringSelectInput<StateSchema>, APIStringSelectComponent> {
   readonly componentKind: "string-select";
   readonly value: ValueSchema;
   readonly onError?: StringSelectConfig<ValueSchema, StateSchema, Guards>["onError"];
   readonly run: StringSelectConfig<ValueSchema, StateSchema, Guards>["run"];
-  /**
-   * Creates a menu outside a handler, or for someone else.
-   *
-   * @param options - The items, state, and `ownerId` or `shared: true`.
-   * @returns The menu, for an action row.
-   */
-  make(options: DirectStringSelectMakeOptions<StateSchema>): Promise<APIStringSelectComponent>;
 }
 
 /**
- * Defines a select menu of your own items, which you pass to `make()`.
+ * Defines a select menu of your own items, which you pass when you create one.
  *
  * @param config - The menu's ID, settings and handler. `value` validates each picked value.
  * @returns The definition.
@@ -321,12 +280,13 @@ export interface StringSelectDefinition<
  * });
  *
  * // In a handler:
- * await make(pickPlan, {
+ * const menu = pickPlan({
  *   options: [
  *     { label: "Free", value: "free" },
  *     { label: "Pro", value: "pro" },
  *   ],
  * });
+ * return { components: [ui.row(menu)] };
  * ```
  */
 export function stringSelect<
@@ -336,15 +296,7 @@ export function stringSelect<
 >(
   config: StringSelectConfig<ValueSchema, StateSchema, Guards>,
 ): StringSelectDefinition<ValueSchema, StateSchema, Guards> {
-  const definition: StringSelectDefinition<ValueSchema, StateSchema, Guards> = {
-    ...config,
-    componentKind: "string-select",
-    async make(options) {
-      return stringSelectPayload(await mint(definition, options), options);
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "string-select", stringSelectPayload);
 }
 
 interface NativeSelectConfig<
@@ -364,9 +316,6 @@ interface NativeSelectConfig<
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
-type DirectNativeSelectMakeOptions<Schema extends StandardSchemaV1 | undefined> =
-  BoundNativeSelectMakeOptions<Schema> & DirectOwnership;
-
 interface NativeSelectDefinition<
   Kind extends ComponentKind,
   Schema extends StandardSchemaV1 | undefined,
@@ -374,20 +323,14 @@ interface NativeSelectDefinition<
   Interaction,
   Value,
   Data,
-> extends ComponentDefinitionBase<Schema, Guards> {
+>
+  extends ComponentDefinitionBase<Schema, Guards>, Create<SelectInput<Schema>, Data> {
   readonly componentKind: Kind;
   readonly onError?: NativeSelectConfig<Schema, Guards, Interaction, Value>["onError"];
   readonly run: NativeSelectConfig<Schema, Guards, Interaction, Value>["run"];
-  /**
-   * Creates a menu outside a handler, or for someone else.
-   *
-   * @param options - The state, and `ownerId` or `shared: true`.
-   * @returns The menu, for an action row.
-   */
-  make(options: DirectNativeSelectMakeOptions<Schema>): Promise<Data>;
 }
 
-/** A menu of users. Create one with {@link userSelect}. */
+/** A menu of users. Define one with {@link userSelect}. */
 export type UserSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -403,7 +346,7 @@ export type UserSelectDefinition<
 /** A server member if the bot is in the server, otherwise a user. */
 export type UserSelectValue = User | GuildMember;
 
-/** A menu of roles. Create one with {@link roleSelect}. */
+/** A menu of roles. Define one with {@link roleSelect}. */
 export type RoleSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -419,7 +362,7 @@ export type RoleSelectDefinition<
 /** A picked role. */
 export type RoleSelectValue = NonNullable<ReturnType<RoleSelectMenuInteraction["roles"]["get"]>>;
 
-/** A menu of channels. Create one with {@link channelSelect}. */
+/** A menu of channels. Define one with {@link channelSelect}. */
 export type ChannelSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -436,7 +379,7 @@ export type ChannelSelectDefinition<
 export type ChannelSelectValue =
   ChannelSelectMenuInteraction["channels"] extends ReadonlyMap<string, infer Value> ? Value : never;
 
-/** A menu of users and roles. Create one with {@link mentionableSelect}. */
+/** A menu of users and roles. Define one with {@link mentionableSelect}. */
 export type MentionableSelectDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Guards extends readonly AnyGuard[] | undefined = undefined,
@@ -467,19 +410,9 @@ export function userSelect<
 >(
   config: NativeSelectConfig<Schema, Guards, UserSelectMenuInteraction, UserSelectValue>,
 ): UserSelectDefinition<Schema, Guards> {
-  const definition: UserSelectDefinition<Schema, Guards> = {
-    ...config,
-    componentKind: "user-select",
-    async make(options) {
-      return nativeSelectPayload(
-        await mint(definition, options),
-        options,
-        ComponentType.UserSelect,
-      );
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "user-select", (customId, options) =>
+    nativeSelectPayload(customId, options, ComponentType.UserSelect),
+  );
 }
 
 /**
@@ -494,19 +427,9 @@ export function roleSelect<
 >(
   config: NativeSelectConfig<Schema, Guards, RoleSelectMenuInteraction, RoleSelectValue>,
 ): RoleSelectDefinition<Schema, Guards> {
-  const definition: RoleSelectDefinition<Schema, Guards> = {
-    ...config,
-    componentKind: "role-select",
-    async make(options) {
-      return nativeSelectPayload(
-        await mint(definition, options),
-        options,
-        ComponentType.RoleSelect,
-      );
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "role-select", (customId, options) =>
+    nativeSelectPayload(customId, options, ComponentType.RoleSelect),
+  );
 }
 
 /**
@@ -532,20 +455,9 @@ export function channelSelect<
     channelTypes?: readonly ChannelType[];
   },
 ): ChannelSelectDefinition<Schema, Guards> {
-  const definition: ChannelSelectDefinition<Schema, Guards> = {
-    ...config,
-    componentKind: "channel-select",
-    async make(options) {
-      return nativeSelectPayload(
-        await mint(definition, options),
-        options,
-        ComponentType.ChannelSelect,
-        config.channelTypes,
-      );
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "channel-select", (customId, options) =>
+    nativeSelectPayload(customId, options, ComponentType.ChannelSelect, config.channelTypes),
+  );
 }
 
 /**
@@ -565,19 +477,9 @@ export function mentionableSelect<
     MentionableSelectValue
   >,
 ): MentionableSelectDefinition<Schema, Guards> {
-  const definition: MentionableSelectDefinition<Schema, Guards> = {
-    ...config,
-    componentKind: "mentionable-select",
-    async make(options) {
-      return nativeSelectPayload(
-        await mint(definition, options),
-        options,
-        ComponentType.MentionableSelect,
-      );
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "mentionable-select", (customId, options) =>
+    nativeSelectPayload(customId, options, ComponentType.MentionableSelect),
+  );
 }
 
 /** Options for {@link modal}. */
@@ -605,30 +507,25 @@ export interface ModalConfig<
   ): ComponentResponse | Promise<ComponentResponse>;
 }
 
-/** A modal. Create one with {@link modal}. */
+/** A modal. Define one with {@link modal}, then call it to create one to return. */
 export interface ModalDefinition<
   Schema extends StandardSchemaV1 | undefined = undefined,
   Fields extends FieldMap = FieldMap,
   Guards extends readonly AnyGuard[] | undefined = undefined,
 >
-  extends ComponentDefinitionBase<Schema, Guards>, ModalContent {
+  extends
+    ComponentDefinitionBase<Schema, Guards>,
+    Create<ComponentStateInput<Schema>, APIModalInteractionResponseCallbackData>,
+    ModalContent {
   readonly componentKind: "modal";
   readonly fields: Fields;
   readonly onError?: ModalConfig<Schema, Fields, Guards>["onError"];
   readonly run: ModalConfig<Schema, Fields, Guards>["run"];
-  /**
-   * Creates a modal outside a handler. Show it with `interaction.showModal()`.
-   *
-   * @param options - The state, the user's `locale`, and `ownerId` or `shared: true`.
-   * @returns The modal.
-   */
-  open(
-    options: ComponentStateInput<Schema> & DirectModalOptions,
-  ): Promise<APIModalInteractionResponseCallbackData>;
 }
 
 /**
- * Defines a modal. Register it in a module's `components`, then return `open()` from a handler.
+ * Defines a modal. Register it in a module's `components`, then call it in a handler and return the
+ * result.
  *
  * @param config - The modal's ID, title, fields and submission handler.
  * @returns The definition.
@@ -643,7 +540,7 @@ export interface ModalDefinition<
  * });
  *
  * // In a command, button or select menu:
- * return open(feedback);
+ * return feedback();
  * ```
  */
 export function modal<
@@ -651,17 +548,9 @@ export function modal<
   const Fields extends FieldMap = FieldMap,
   const Guards extends readonly AnyGuard[] | undefined = undefined,
 >(config: ModalConfig<Schema, Fields, Guards>): ModalDefinition<Schema, Fields, Guards> {
-  const definition: ModalDefinition<Schema, Fields, Guards> = {
-    ...config,
-    componentKind: "modal",
-    async open(options) {
-      const customId = await mint(definition, options);
-      const texts = findModal(definition.runtime?.i18n, definition.id, options.locale);
-      return modalPayload(customId, definition, texts);
-    },
-  };
-  validateResponsePolicy(definition);
-  return definition;
+  return define(config, "modal", (customId, _options, texts) =>
+    modalPayload(customId, config, texts),
+  );
 }
 
 /** Any button, select menu, modal or pages. */
@@ -675,43 +564,16 @@ export type AnyComponentDefinition =
   | ModalDefinition<any, any, any>
   | PagesDefinition;
 
-export interface ComponentMaker<Options extends object, Result> {
-  make(options: Options & DirectOwnership): Promise<Result>;
-}
-
-export interface ComponentOpener<Options extends object, Result> {
-  open(options: Options & DirectModalOptions): Promise<Result>;
-}
-
-/** Creates a button or select menu for the user of the current interaction. */
-export interface BoundMake {
-  /**
-   * Creates a button or select menu that only this user can use. On a page of a shared list,
-   * everyone can.
-   *
-   * @param definition - The component's definition, registered in a module's `components`.
-   * @param options - How it looks, and its state if it has a schema.
-   * @returns The component, for an action row.
-   */
-  <Options extends object, Result>(
-    definition: ComponentMaker<Options, Result>,
-    ...options: OptionalArguments<NoInfer<Options>>
-  ): Promise<Result>;
-}
-
-/** Creates a modal for the user of the current interaction. */
-export interface BoundOpen {
-  /**
-   * Creates a modal that only this user can submit. Return it to show it.
-   *
-   * @param definition - The modal's definition, registered in a module's `components`.
-   * @param options - Its state, if it has a schema.
-   * @returns The modal.
-   */
-  <Options extends object, Result>(
-    definition: ComponentOpener<Options, Result>,
-    ...options: OptionalArguments<NoInfer<Options>>
-  ): Promise<Result>;
+function define<Definition extends AnyComponentDefinition>(
+  config: Pick<ComponentDefinitionBase<any, any>, "id" | "update" | "ephemeral" | "runtime">,
+  componentKind: Definition["componentKind"],
+  build: Parameters<typeof defineComponent>[1],
+): Definition {
+  validateResponsePolicy(config);
+  return defineComponent({ ...config, componentKind }, build, (draft, { id, runtime }) => {
+    if (!runtime) throw new Error(`Register ${id} in a module's \`components\` before using it`);
+    return runtime.serialize(draft);
+  });
 }
 
 export function bindComponent(definition: AnyComponentDefinition, runtime: ComponentRuntime): void {
@@ -719,25 +581,4 @@ export function bindComponent(definition: AnyComponentDefinition, runtime: Compo
     throw new Error(`Component ${definition.id} is already bound to another Harmonia instance`);
   }
   definition.runtime = runtime;
-}
-
-async function mint<
-  Schema extends StandardSchemaV1 | undefined,
-  Guards extends readonly AnyGuard[] | undefined,
->(
-  definition: ComponentDefinitionBase<Schema, Guards>,
-  options: ComponentStateInput<Schema> & { ownerId?: string; shared?: boolean },
-): Promise<string> {
-  if (!definition.runtime) {
-    throw new Error(`Component ${definition.id} is not registered with a Harmonia instance`);
-  }
-  if (!options.ownerId && options.shared !== true) {
-    throw new Error("Direct component construction requires ownerId or shared: true");
-  }
-
-  const state = options.state as ComponentStateInputValue<Schema>;
-  return definition.runtime.mint(definition, state, {
-    ownerId: options.ownerId,
-    shared: options.shared === true,
-  });
 }

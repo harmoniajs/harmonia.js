@@ -21,7 +21,7 @@ const reportForm = modal({
 const report = command({
   name: "report",
   description: "Report a player",
-  run: ({ open }) => open(reportForm),
+  run: () => reportForm(),
 });
 
 export default defineModule({
@@ -31,7 +31,7 @@ export default defineModule({
 });
 ```
 
-Return `open()` from a command, button or select menu to show the modal. `run` is called when the user submits it.
+Return the modal from a command, button or select menu to show it. Its `run` is called when the user submits it.
 
 A modal has to be the first response, so the handler that opens it can't use `defer` or reply first.
 
@@ -115,7 +115,7 @@ const reply = modal({
 const answer = button({
   id: "answer",
   state: z.object({ ticketId: z.string() }),
-  run: ({ open, state }) => open(reply, { state }),
+  run: ({ state }) => reply({ state }),
 });
 ```
 
@@ -123,4 +123,4 @@ Modals also take the settings [buttons have](./components.mdx#what-a-click-does)
 
 In a Solid view, a modal goes [right on its button](../ui/solid.mdx#ask-for-text).
 
-`open()` can show a modal in the user's language. See [Translations](<../(application)/translations.mdx#commands-and-modals>).
+Modals can open in the user's language. See [Translations](<../(application)/translations.mdx#commands-and-modals>).

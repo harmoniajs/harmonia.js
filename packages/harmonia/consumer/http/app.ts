@@ -72,7 +72,7 @@ const form = modal({
 const rename = button({
   id: "rename",
   guards: [({ interaction }) => allow({ sentAt: interaction.message.timestamp })],
-  run: ({ open, guards }) => (guards.sentAt ? open(form) : undefined),
+  run: ({ guards }) => (guards.sentAt ? form() : undefined),
 });
 
 const settings = command({
@@ -80,9 +80,9 @@ const settings = command({
   description: "Change your settings",
   options: { section: option.string("Section").default("General") },
   autocomplete: { section: ({ value }) => [{ name: `Search for ${value}`, value: "search" }] },
-  async run({ make, options }) {
+  run({ options }) {
     const section: string = options.section;
-    const button = await make(rename, { label: "Rename", shared: true });
+    const button = rename({ label: "Rename", shared: true });
     return { content: section, components: [ui.row(button)] };
   },
 });

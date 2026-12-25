@@ -1,5 +1,4 @@
 import type { BotContext } from "./bot.js";
-import type { BoundMake, BoundOpen } from "./components.js";
 import type { BoundMount } from "./integrations.js";
 import type { Log } from "./logger.js";
 import type { HarmoniaModule } from "./modules.js";
@@ -14,10 +13,6 @@ export interface HandlerContext<Interaction> extends BotContext {
   module: HarmoniaModule;
   /** Logs under the module's name, with the handler's name and the interaction's ID. */
   log: Log;
-  /** Creates a button or select menu that only this user can use. */
-  make: BoundMake;
-  /** Creates a modal that only this user can submit. Return it to show it. */
-  open: BoundOpen;
   /** Sends a view and returns its handle. */
   mount: BoundMount;
   /**

@@ -7,7 +7,7 @@ import { z } from "zod";
 const poll = command({
   name: "poll",
   description: "Ask everyone a question",
-  run: ({ open }) => open(form),
+  run: () => form(),
 });
 
 // 2. The form posts the poll, for everyone to vote on.

@@ -52,7 +52,7 @@ const runtimes = [
       const post = http.task({ id: "post", run: ({ bot }) => run(bot as Bot) });
       const start = http.command({
         ...about,
-        run: ({ schedule }) => schedule(post, { in: "1h" }),
+        run: () => post.schedule({ in: "1h" }),
       });
       const bot = httpBot({ commands: [start], tasks: [post], views: [poll] });
       return { bot, outside: () => bot.app.bot() as Bot };

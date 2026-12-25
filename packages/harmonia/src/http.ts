@@ -1,7 +1,6 @@
 import {
   InteractionResponseType,
   InteractionType,
-  type APIComponentInMessageActionRow,
   type APIInteraction,
   type APIMessageComponentInteraction,
   type APIModalSubmitInteraction,
@@ -9,7 +8,6 @@ import {
 } from "discord-api-types/v10";
 import type { Api } from "./api.js";
 import type { Availability } from "./command-settings.js";
-import type { DirectOwnership } from "./component-settings.js";
 import type { Bot, BotContext } from "./http-bot.js";
 import type { HttpCommand } from "./http-commands.js";
 import type { HttpComponent } from "./http-components.js";
@@ -25,8 +23,6 @@ import { verifyRequest } from "./internal/discord-signature.js";
 import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
 import { publicKeyFor, storeFor } from "./internal/http-config.js";
 import { createHttpIdle } from "./internal/http-idle.js";
-import { createMake } from "./internal/http-make.js";
-import { createHttpApi } from "./internal/http-rest.js";
 import { createResponder } from "./internal/http-responder.js";
 import { createHttpTasks } from "./internal/http-tasks.js";
 import { createHttpViews } from "./internal/http-views.js";
@@ -79,7 +75,7 @@ export {
   type ComponentContext,
   type HttpComponent,
 } from "./http-components.js";
-export type { DirectOwnership } from "./component-settings.js";
+export type { ButtonOptions, ComponentOwner } from "./component-settings.js";
 export { field, type HttpFieldMap } from "./http-fields.js";
 export { pages, type PagesContext } from "./http-pages.js";
 export {
@@ -94,7 +90,7 @@ export {
   type GuardResult,
   type HttpGuard,
 } from "./http-guards.js";
-export type { HandlerContext, HttpEnv, HttpOwner, Register } from "./http-handlers.js";
+export type { HandlerContext, HttpEnv, Register } from "./http-handlers.js";
 export type {
   Cooldown,
   CooldownContext,
@@ -116,7 +112,7 @@ export {
   task,
   type AnyHttpTask,
   type HttpTask,
-  type TaskActions,
+  type HttpTaskConfig,
   type TaskContext,
 } from "./http-tasks.js";
 export type { CooldownScope, CooldownSettings } from "./cooldown.js";
@@ -293,26 +289,6 @@ export interface HttpHandler {
    * ```
    */
   bot(env?: HttpEnv): Bot;
-  /**
-   * Creates a button or select menu for a message that `bot()` sends.
-   *
-   * @param env - The `env` that `state` reads from.
-   * @param component - The definition, registered in `components`.
-   * @param options - How it looks, its state if it has a schema, and who can use it: `ownerId` for
-   * one user, or `shared: true` for everyone.
-   * @returns The component.
-   *
-   * @example
-   * ```ts
-   * const button = await app.make(env, merge, { label: "Merge", shared: true });
-   * await app.bot(env).send(channelId, { components: [ui.row(button)] });
-   * ```
-   */
-  make<Options extends object, Data extends APIComponentInMessageActionRow>(
-    env: HttpEnv,
-    component: HttpComponent<Options, Data>,
-    options: NoInfer<Options> & DirectOwnership,
-  ): Promise<Data>;
   /** Reaches durable views outside an interaction, such as from a queue. */
   readonly views: {
     /**
@@ -393,14 +369,14 @@ function register(config: HttpConfig): HttpApp {
     throw new Error("Set `state` in createHandler to use components, views, cooldowns and tasks");
   if (config.i18n) checkTranslations(config.i18n, [config, ...modules]);
   const logger = createLoggerFactory(config.logger);
-  const views = createHttpViews(config, definitions, logger);
+  const views = createHttpViews(config, definitions, components, logger);
   return {
     config,
     commands,
     components,
     views,
     idle: createHttpIdle(config),
-    tasks: createHttpTasks({ config, components, tasks, views, logger }),
+    tasks: createHttpTasks({ config, tasks, views, logger }),
     logger,
   };
 }
@@ -455,15 +431,17 @@ export function createHandler(config: HttpConfig): HttpHandler {
       app.commands.serialize((command) =>
         serializeCommand(translateCommand(command, config.i18n), config),
       ),
-    api: (env = {} as HttpEnv) => createHttpApi(config, env),
+    api: (env = {} as HttpEnv) => views.api(env),
     bot: (env = {} as HttpEnv) => views.bot(env),
-    make: (env, component, options) =>
-      createMake({ components: app.components, state: storeFor(config, env) })(component, options),
-    views: { with: views.with },
+    views: {
+      with: (env, ...view) =>
+        app.tasks.within(env, storeFor(config, env), () => views.with(env, ...view)),
+    },
     async wake(env, id) {
       const task = taskId(id);
       if (task) await app.tasks.wake(env, task);
-      else await (isIdleKey(id) ? app.idle : views).wake(env, id);
+      else if (isIdleKey(id)) await app.idle.wake(env, id);
+      else await app.tasks.within(env, storeFor(config, env), () => views.wake(env, id));
     },
     attach: (env = {} as HttpEnv) => app.tasks.attach(env, running),
     async detach() {
