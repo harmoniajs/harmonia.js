@@ -365,7 +365,7 @@ async function answer(app: GatewayApp, interaction: RepliableInteraction, route:
     const open: BoundOpen = <Options extends object, Result>(
       definition: ComponentOpener<Options, Result>,
       ...[options]: OptionalArguments<NoInfer<Options>>
-    ) => definition.open({ ...(options as Options), ...owner });
+    ) => definition.open({ ...(options as Options), ...owner, locale: interaction.locale });
     const mount: BoundMount = async (view) => {
       const handle = await app.views.mount(view, gatewayMount(interaction, handler));
       mounted = handle;

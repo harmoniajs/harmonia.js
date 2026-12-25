@@ -8,6 +8,7 @@ import {
   type APIMessage,
   type APIRole,
   type APIUser,
+  type LocaleString,
 } from "discord-api-types/v10";
 import type {
   TestAttachment,
@@ -20,6 +21,9 @@ import type {
 import { permissionBits } from "./serialize-command.js";
 
 export type TestServer = ReturnType<typeof createTestServer>;
+
+/** Discord only sends someone's language with their interactions. */
+type User = Omit<APIUser, "locale">;
 
 const discordEpoch = 1_420_070_400_000;
 let created = 0n;
@@ -35,15 +39,19 @@ const threadTypes = new Set([
 
 export const isThread = ({ type }: { readonly type: ChannelType }) => threadTypes.has(type);
 
-/** Creates the server that a test bot is in, and fills in what a test leaves out. */
-export function createTestServer() {
+/**
+ * Creates the server that a test bot is in, and fills in what a test leaves out.
+ *
+ * @param locale - The language of the server, and of everyone who doesn't have their own.
+ */
+export function createTestServer(locale: LocaleString = Locale.EnglishUS) {
   const id = snowflake();
   const ids = new Map<string, string>();
-  const users = new Map<string, APIUser>();
+  const users = new Map<string, User>();
   const roles = new Map<string, APIRole>();
   const channels = new Map<string, APIInteractionDataResolvedChannel>();
   /** Who the bot has direct messages with, by the ID of the channel. */
-  const recipients = new Map<string, APIUser>();
+  const recipients = new Map<string, User>();
 
   /** The same name always gets the same ID, so a test can mention someone twice. */
   function identify(kind: string, givenId?: string, name = givenId ?? kind) {
@@ -53,8 +61,8 @@ export function createTestServer() {
     return { id, name };
   }
 
-  function user(given: TestUser = {}): APIUser {
-    const { permissions: _permissions, roles: _roles, ...profile } = given;
+  function user(given: TestUser = {}): User {
+    const { permissions: _permissions, roles: _roles, locale: _locale, ...profile } = given;
     const { id, name: username } = identify("user", given.id, given.username);
     const defaults = { global_name: null, avatar: null, discriminator: "0" };
     const user = { ...defaults, ...profile, id, username };
@@ -168,9 +176,11 @@ export function createTestServer() {
   /** Who sent an interaction, and from where. */
   function origin({ as, dm, channel: given = general }: TestSender) {
     const sender = user(as);
+    const settings = { locale: as?.locale ?? locale };
     if (dm) {
       const channel = directMessages(sender.id);
       return {
+        ...settings,
         context: InteractionContextType.BotDM,
         channel_id: channel.id,
         channel,
@@ -180,12 +190,13 @@ export function createTestServer() {
     }
     const place = channel(given);
     return {
+      ...settings,
       context: InteractionContextType.Guild,
       channel_id: place.id,
       channel: place,
       guild_id: id,
-      guild: { id, locale: Locale.EnglishUS, features: [] },
-      guild_locale: Locale.EnglishUS,
+      guild: { id, locale, features: [] },
+      guild_locale: locale,
       member: { ...member(as), user: sender },
       authorizing_integration_owners: { [ApplicationIntegrationType.GuildInstall]: id },
     };
@@ -212,7 +223,7 @@ export function createTestServer() {
       id,
       name: "Server",
       owner_id: owner.id,
-      preferred_locale: Locale.EnglishUS,
+      preferred_locale: locale,
       features: [],
       channels: [...channels.values()].filter((channel) => !isThread(channel)),
       threads: [...channels.values()].filter(isThread),

@@ -24,7 +24,9 @@ import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gatew
 import { createIdleTimers } from "./internal/idle-pages.js";
 import { createRunning } from "./internal/running.js";
 import { serializeCommand } from "./internal/serialize-command.js";
+import { checkTranslations, translateCommand } from "./internal/translations.js";
 import { toError } from "./internal/values.js";
+import type { LocaleFiles } from "./locale-texts.js";
 import { createLog, createLoggerFactory, type LoggerFactory } from "./logger.js";
 import type { Messages } from "./messages.js";
 import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./modules.js";
@@ -48,6 +50,8 @@ export interface HarmoniaConfig {
   guards?: readonly AnyGuard[];
   /** Replaces Harmonia's own messages. */
   messages?: Messages;
+  /** Translates the commands and modals. Create it with `defineI18n()` from `harmonia.js/i18n`. */
+  i18n?: LocaleFiles;
   /** Handles errors that no command, component or module handled. */
   onError?: InteractionErrorHandler;
 }
@@ -66,6 +70,8 @@ export interface HarmoniaConfig {
 export class Harmonia {
   /** The registered modules. */
   readonly modules: readonly HarmoniaModule[];
+  /** The translations of the commands and modals. */
+  readonly i18n?: LocaleFiles;
 
   private readonly state: StateStore;
   private readonly logger: LoggerFactory;
@@ -96,6 +102,7 @@ export class Harmonia {
 
   constructor(config: HarmoniaConfig) {
     this.modules = config.modules;
+    this.i18n = config.i18n;
     this.state = config.state;
     this.logger = createLoggerFactory(config.logger);
     this.guards = config.guards;
@@ -122,19 +129,23 @@ export class Harmonia {
         tasks.set(definition.id, { definition, module });
       }
     }
+    if (this.i18n) checkTranslations(this.i18n, this.modules);
     this.mounted = createGatewayViews(views, this.state, this.logger);
     this.tasks = createGatewayTasks(tasks, this.state, this.logger);
     for (const { definition } of tasks.values()) bindTask(definition, this.tasks);
   }
 
   /**
-   * Converts the commands to Discord's format, for a custom deployment script.
+   * Converts the commands and their translations to Discord's format, for a custom deployment
+   * script.
    *
    * @returns The commands' JSON.
    * @throws Error if there are more than 100 commands.
    */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[] {
-    return this.commands.serialize(serializeCommand);
+    return this.commands.serialize((command) =>
+      serializeCommand(translateCommand(command, this.i18n)),
+    );
   }
 
   /**

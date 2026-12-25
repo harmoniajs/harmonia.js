@@ -1,0 +1,9 @@
+{
+  "shop": {
+    "soldOut": "We only have {stock} left.",
+    "bought": { "one": "You bought {count} apple.", "other": "You bought {count} apples." }
+  },
+  "reminder": "Don't forget your apples!",
+  "expired": "Too late, sorry!",
+  "notYours": "Hey, that's not your button."
+}

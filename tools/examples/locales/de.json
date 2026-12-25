@@ -1,0 +1,16 @@
+{
+  "shop": {
+    "soldOut": "Wir haben nur noch {stock}.",
+    "bought": { "one": "Du hast {count} Apfel gekauft.", "other": "Du hast {count} Äpfel gekauft." }
+  },
+  "commands": {
+    "buy": {
+      "name": "kaufen",
+      "description": "Äpfel kaufen",
+      "options": { "amount": { "name": "anzahl", "description": "Wie viele" } }
+    }
+  },
+  "modals": {
+    "feedback": { "title": "Feedback geben", "fields": { "details": "Was ist passiert?" } }
+  }
+}

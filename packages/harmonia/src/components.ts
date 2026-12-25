@@ -41,6 +41,8 @@ import {
   nativeSelectPayload,
   stringSelectPayload,
 } from "./internal/component-payloads.js";
+import { findModal } from "./internal/translations.js";
+import type { LocaleFiles } from "./locale-texts.js";
 import type { Cooldown } from "./messages.js";
 import type { PagesDefinition } from "./page-settings.js";
 import type { ComponentResponse } from "./responses.js";
@@ -83,7 +85,18 @@ export type DirectOwnership =
   | { ownerId: string; shared?: never }
   | { ownerId?: never; shared: true };
 
+/** Who can submit a modal, and in which language they see it. */
+export type DirectModalOptions = DirectOwnership & {
+  /**
+   * The user's language, such as `interaction.locale`.
+   *
+   * @defaultValue The fallback of the app's `i18n`.
+   */
+  locale?: string | null;
+};
+
 export interface ComponentRuntime {
+  readonly i18n?: LocaleFiles;
   mint<Schema extends StandardSchemaV1 | undefined, Guards extends readonly AnyGuard[] | undefined>(
     definition: ComponentDefinitionBase<Schema, Guards>,
     state: ComponentStateInputValue<Schema>,
@@ -610,11 +623,11 @@ export interface ModalDefinition<
   /**
    * Creates a modal outside a handler. Show it with `interaction.showModal()`.
    *
-   * @param options - The state, and `ownerId` or `shared: true`.
+   * @param options - The state, the user's `locale`, and `ownerId` or `shared: true`.
    * @returns The modal.
    */
   open(
-    options: ComponentStateInput<Schema> & DirectOwnership,
+    options: ComponentStateInput<Schema> & DirectModalOptions,
   ): Promise<APIModalInteractionResponseCallbackData>;
 }
 
@@ -646,7 +659,9 @@ export function modal<
     ...config,
     componentKind: "modal",
     async open(options) {
-      return modalPayload(await mint(definition, options), definition);
+      const customId = await mint(definition, options);
+      const texts = findModal(definition.runtime?.i18n, definition.id, options.locale);
+      return modalPayload(customId, definition, texts);
     },
   };
   validateResponsePolicy(definition);
@@ -669,7 +684,7 @@ export interface ComponentMaker<Options extends object, Result> {
 }
 
 export interface ComponentOpener<Options extends object, Result> {
-  open(options: Options & DirectOwnership): Promise<Result>;
+  open(options: Options & DirectModalOptions): Promise<Result>;
 }
 
 /** Creates a button or select menu for the user of the current interaction. */

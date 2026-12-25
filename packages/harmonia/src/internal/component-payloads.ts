@@ -3,6 +3,7 @@ import {
   ComponentType,
   type APIButtonComponentWithCustomId,
   type APIChannelSelectComponent,
+  type APILabelComponent,
   type APIMentionableSelectComponent,
   type APIModalInteractionResponseCallbackData,
   type APIRoleSelectComponent,
@@ -18,18 +19,46 @@ import type {
   StringSelectChoice,
 } from "../component-settings.js";
 import type { FieldDescriptor } from "../field-descriptor.js";
+import type { FieldTexts, ItemTexts, ModalTexts } from "../locale-texts.js";
+import { own } from "./locale-files.js";
+import { isPrimitive } from "./values.js";
 
+/** @param texts - The modal in the user's language. */
 export function modalPayload(
   customId: string,
-  { title, content, fields }: ModalContent & { fields: Record<string, FieldDescriptor<any, any>> },
+  modal: ModalContent & { fields: Record<string, FieldDescriptor<any, any>> },
+  texts: ModalTexts = {},
 ): APIModalInteractionResponseCallbackData {
-  const labels = Object.entries(fields).map(([key, field]) => field.toJSON(key));
+  const { title = modal.title, content = modal.content } = texts;
+  const labels = Object.entries(modal.fields).map(([key, field]) =>
+    translateField(field.toJSON(key), own(texts.fields, key)),
+  );
   return {
     custom_id: customId,
     title,
     components: content ? [{ type: ComponentType.TextDisplay, content }, ...labels] : labels,
   };
 }
+
+function translateField(field: APILabelComponent, text: string | FieldTexts = {}) {
+  const {
+    label = field.label,
+    description = field.description,
+    options,
+    ...input
+  } = withLabel(text);
+  const component = { ...field.component, ...input };
+  if (options && "options" in component)
+    component.options = component.options.map((item) => ({
+      ...item,
+      ...withLabel(own(options, item.value) ?? {}),
+    }));
+  return { ...field, label, description, component } as APILabelComponent;
+}
+
+/** Fields and items can be a string if only their label is translated. */
+const withLabel = <Texts extends ItemTexts>(text: string | Texts) =>
+  isPrimitive(text, "string") ? ({ label: text } as Texts) : text;
 
 export const stringSelectOptions = (options: readonly StringSelectChoice[]) =>
   options.map(({ emoji, ...option }) => ({

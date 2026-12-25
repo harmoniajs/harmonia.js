@@ -51,7 +51,9 @@ function bindings(statement: ts.Statement) {
     if (namedBindings && ts.isNamespaceImport(namedBindings)) names.push(namedBindings.name);
     else names.push(...(namedBindings?.elements.map((element) => element.name) ?? []));
   } else if (ts.isVariableStatement(statement))
-    names = statement.declarationList.declarations.map(({ name }) => name);
+    names = statement.declarationList.declarations.flatMap(({ name }) =>
+      ts.isObjectBindingPattern(name) ? name.elements.map((element) => element.name) : [name],
+    );
   else if (
     ts.isFunctionDeclaration(statement) ||
     ts.isClassDeclaration(statement) ||

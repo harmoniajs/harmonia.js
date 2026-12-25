@@ -2,8 +2,9 @@ import { createHandler, type HttpConfig, type HttpEnv, type HttpHandler } from "
 import { taskId } from "../internal/saved-tasks.js";
 import { createTestDiscord, readRequest, type BotResponse } from "../internal/test-discord.js";
 import { createTestServer } from "../internal/test-server.js";
+import { onlyFor } from "../internal/translations.js";
 import { createMemoryStore } from "../stores/memory.js";
-import { createTestBot, type TestBot } from "../test-bot.js";
+import { createTestBot, type TestBot, type TestBotOptions } from "../test-bot.js";
 
 export type {
   TestAttachment,
@@ -21,7 +22,7 @@ export type {
 } from "../test-bot.js";
 
 /** Options for {@link testBot}. */
-export interface TestBotConfig extends Omit<HttpConfig, "publicKey" | "fetch"> {
+export interface TestBotConfig extends Omit<HttpConfig, "publicKey" | "fetch">, TestBotOptions {
   /** The `env` that handlers receive. It only needs what they read. */
   readonly env?: Partial<HttpEnv>;
 }
@@ -46,9 +47,11 @@ export function testBot({
   env = {},
   state = createMemoryStore(),
   schedule,
+  locale,
+  i18n,
   ...config
 }: TestBotConfig): TestBot<HttpHandler> {
-  const server = createTestServer();
+  const server = createTestServer(locale);
   const discord = createTestDiscord(server);
   let signer: ReturnType<typeof createSigner> | undefined;
   let publicKey = "";
@@ -57,6 +60,7 @@ export function testBot({
   const app = createHandler({
     token: "token",
     ...config,
+    i18n: i18n && onlyFor([config, ...(config.modules ?? [])], i18n),
     schedule(id, deadline, env) {
       scheduled.add(id);
       return schedule?.(id, deadline, env);

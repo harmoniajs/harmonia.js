@@ -95,6 +95,7 @@ See [HTTP and Workers](https://harmonia.js.org/docs/http/).
 - [Commands](https://harmonia.js.org/docs/commands/) and [options](https://harmonia.js.org/docs/options/)
 - [Buttons](https://harmonia.js.org/docs/components/), [select menus](https://harmonia.js.org/docs/select-menus/) and [modals](https://harmonia.js.org/docs/modals/)
 - [Replies and errors](https://harmonia.js.org/docs/responses/)
+- [Translations](https://harmonia.js.org/docs/translations/)
 - [Testing](https://harmonia.js.org/docs/testing/) without a token or a server
 - [State stores](https://harmonia.js.org/docs/stores/)
 - [`@harmonia.js/solid`](https://www.npmjs.com/package/@harmonia.js/solid), for messages that update themselves

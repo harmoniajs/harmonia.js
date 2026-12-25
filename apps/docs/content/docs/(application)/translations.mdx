@@ -1,0 +1,257 @@
+---
+title: Translations
+description: Reply in everyone's language, with one file for each.
+---
+
+Each language has a JSON file with your texts:
+
+```json title="locales/en.json"
+{
+  "shop": {
+    "soldOut": "We only have {stock} left.",
+    "bought": { "one": "You bought {count} apple.", "other": "You bought {count} apples." }
+  }
+}
+```
+
+```json title="locales/de.json"
+{
+  "shop": {
+    "soldOut": "Wir haben nur noch {stock}.",
+    "bought": { "one": "Du hast {count} Apfel gekauft.", "other": "Du hast {count} Äpfel gekauft." }
+  }
+}
+```
+
+`defineI18n()` puts them together:
+
+```ts title="i18n.ts"
+import { defineI18n } from "harmonia.js/i18n";
+import de from "./locales/de.json";
+import en from "./locales/en.json";
+
+export const i18n = defineI18n({
+  fallback: "en-US",
+  locales: { "en-US": en, de },
+});
+
+export const { t } = i18n;
+```
+
+Then `t()` finds a text by its key:
+
+```ts title="shop.ts"
+import { command, ephemeral, option } from "harmonia.js";
+import { t } from "./i18n";
+
+const stock = 10;
+
+export const buy = command({
+  name: "buy",
+  description: "Buy apples",
+  options: { amount: option.integer("How many", { minValue: 1 }) },
+  run({ interaction, options }) {
+    const { locale } = interaction;
+    if (options.amount > stock) return ephemeral(t(locale, "shop.soldOut", { stock }));
+    return t(locale, "shop.bought", { count: options.amount });
+  },
+});
+```
+
+Your editor suggests the keys, and a typo is a type error.
+
+Languages go by [Discord's names](https://discord.com/developers/docs/reference#locales), such as `de` or `pt-BR`. If one misses a text, people get it from the `fallback`.
+
+In Node.js, JSON imports end with `with { type: "json" }`.
+
+## Pick a language
+
+`t()` starts with the language to use:
+
+| Language                  | Whose it is                                                                       |
+| ------------------------- | --------------------------------------------------------------------------------- |
+| `interaction.locale`      | The person who used the command or clicked.                                       |
+| `interaction.guildLocale` | The server. [Over HTTP](./http.mdx), Discord calls it `interaction.guild_locale`. |
+
+A [task](./tasks.mdx) or a [durable view](../ui/durable.mdx) runs later, so save the language in its state:
+
+```ts
+const remind = task({
+  id: "remind",
+  state: z.object({ user: z.string(), locale: z.string() }),
+  async run({ client, state }) {
+    const user = await client.users.fetch(state.user);
+    await user.send(t(state.locale, "reminder"));
+  },
+});
+```
+
+## Plurals
+
+`count` picks the form. English has `one` and `other`, and [other languages](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html) have more or fewer:
+
+```json title="locales/pl.json"
+{
+  "shop": {
+    "bought": {
+      "one": "Kupiono {count} jabłko.",
+      "few": "Kupiono {count} jabłka.",
+      "other": "Kupiono {count} jabłek."
+    }
+  }
+}
+```
+
+A language without plurals, such as Japanese, can have one text instead.
+
+## Commands and modals
+
+The original text stays in your code. A file only has the translations, with commands by name and modals by ID:
+
+```json title="locales/de.json"
+{
+  "commands": {
+    "buy": {
+      "name": "kaufen",
+      "description": "Äpfel kaufen",
+      "options": { "amount": { "name": "anzahl", "description": "Wie viele" } }
+    }
+  },
+  "modals": {
+    "feedback": {
+      "title": "Feedback geben",
+      "fields": { "details": "Was ist passiert?" }
+    }
+  }
+}
+```
+
+Pass `i18n` to your app, or to `createHandler()`:
+
+```ts title="app.ts"
+import { i18n } from "./i18n";
+
+export const app = new Harmonia({
+  modules: [shop],
+  state: createMemoryStore(),
+  i18n,
+});
+```
+
+[Publish your commands](<../(commands)/deployment.mdx>) again, and Discord shows them in everyone's language. `open()` does the same for modals.
+
+`run` gets the same `options` and `fields` in every language. People see the original of whatever you leave out.
+
+### Subcommands and choices
+
+Subcommands and groups are in the `commands` of their parent. Options go by their key, and choices by their value:
+
+```json
+{
+  "commands": {
+    "notes": {
+      "name": "notizen",
+      "commands": {
+        "list": {
+          "name": "liste",
+          "options": { "sort": { "choices": { "new": "Neueste", "old": "Älteste" } } }
+        },
+        "admin": { "commands": { "add": { "name": "neu" } } }
+      }
+    }
+  }
+}
+```
+
+### Fields
+
+A field can be just its label, or an object to translate more of it:
+
+```json
+{
+  "modals": {
+    "report": {
+      "title": "Spieler melden",
+      "content": "Nur Mods sehen das.",
+      "fields": {
+        "player": "Wer?",
+        "reason": {
+          "label": "Warum?",
+          "description": "Such den wichtigsten Grund aus",
+          "placeholder": "Grund",
+          "options": { "Spam": "Spam", "Cheating": "Schummeln" }
+        }
+      }
+    }
+  }
+}
+```
+
+An item with a description works the same way: `"high": { "label": "Sofort", "description": "Pingt die Mods" }`.
+
+## Harmonia's own messages
+
+`t()` works in [`messages`](./application.mdx#messages) too:
+
+```ts
+const app = new Harmonia({
+  modules: [shop],
+  state: createMemoryStore(),
+  i18n,
+  messages: {
+    expired: ({ interaction }) => t(interaction.locale, "expired"),
+    owned: ({ interaction }) => t(interaction.locale, "notYours"),
+  },
+});
+```
+
+## Find mistakes
+
+Your bot doesn't start if a file translates something that isn't there, such as a command you've renamed:
+
+```
+Error: These translations don't match the app:
+  de: there's no "commands.buy.options.amuont"
+  de: there's no "modals.feeback"
+```
+
+To see mistakes while you type, write the files in TypeScript:
+
+```ts title="locales/en.ts"
+import { defineLocale } from "harmonia.js/i18n";
+
+export default defineLocale({
+  shop: { soldOut: "We only have {stock} left." },
+});
+```
+
+```ts title="locales/de.ts"
+import { defineLocale } from "harmonia.js/i18n";
+import en from "./en";
+
+export default defineLocale(en, {
+  shop: { soldOut: "Wir haben nur noch {stock}." },
+  commands: { buy: { name: "kaufen" } },
+});
+```
+
+Your editor suggests every key, and a missing text or a wrong placeholder is a type error. `t()` also knows which values a text needs.
+
+You can mix them, such as English in TypeScript and the rest in JSON from a translation website.
+
+## Test a language
+
+```ts
+const bot = testBot({ modules: [shop], i18n, locale: "de" });
+
+const reply = await bot.command("buy", { amount: 3 });
+expect(reply.content).toBe("Du hast 3 Äpfel gekauft.");
+```
+
+`locale` is for the server and everyone in it. One person can have their own:
+
+```ts
+await bot.command("buy", { amount: 3 }, { as: { username: "anna", locale: "pl" } });
+```
+
+Commands, options and fields keep their original names in tests. Buttons go by the text that's on them.

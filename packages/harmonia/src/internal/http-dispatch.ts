@@ -50,6 +50,7 @@ import { privately, type ReplyPolicy, type Responder } from "./http-responder.js
 import { httpClick, httpMount, type HttpViews } from "./http-views.js";
 import { showPages } from "./pages.js";
 import { findRoute } from "./slash-route.js";
+import { findModal } from "./translations.js";
 import { toError } from "./values.js";
 
 /** Where a command or component is registered. */
@@ -416,7 +417,8 @@ export async function dispatch(
         }: CreateOptions = options ?? {};
         const owner = { shared, ownerId: shared ? undefined : (ownerId ?? userId) };
         const customId = await mintComponent(state(), definition, input, owner);
-        return definition.build(customId, options ?? ({} as Options));
+        const texts = findModal(config.i18n, definition.id, interaction.locale);
+        return definition.build(customId, options ?? ({} as Options), texts);
       }
       const mountHere = <View extends ViewResponse>(view: View) => mount(view, policy);
       const sendHere: HandlerContext["send"] = async (reply) =>

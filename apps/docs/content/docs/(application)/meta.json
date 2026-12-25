@@ -1,5 +1,5 @@
 {
   "title": "Application",
   "defaultOpen": false,
-  "pages": ["application", "http", "modules", "tasks", "testing"]
+  "pages": ["application", "http", "modules", "tasks", "translations", "testing"]
 }

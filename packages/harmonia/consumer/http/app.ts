@@ -14,6 +14,7 @@ import {
   option,
 } from "harmonia.js/http";
 import { testBot } from "harmonia.js/http/testing";
+import { defineI18n } from "harmonia.js/i18n";
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import * as ui from "harmonia.js/ui";
 
@@ -88,12 +89,16 @@ const settings = command({
 
 const module = defineModule({ commands: [settings], components: [rename, form] });
 
+const de = { modals: { "rename-form": { title: "Umbenennen", fields: { name: "Name" } } } };
+const i18n = defineI18n({ fallback: "en-US", locales: { "en-US": {}, de } });
+
 export default createHandler({
   publicKey: (env) => env.DISCORD_PUBLIC_KEY,
   install: "user",
   state: createMemoryStore(),
   modules: [module],
   commands: [transcribe],
+  i18n,
   onError: ({ module, error }) => ephemeral(`${module?.name ?? "app"}: ${error.message}`),
 });
 
