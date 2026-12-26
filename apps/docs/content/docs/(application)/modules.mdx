@@ -61,7 +61,7 @@ const edited = event({
 
 Several modules can handle the same event. If `run` throws, Harmonia logs the error and the bot stays online. Guards and `onError` are only for commands and components.
 
-Discord only sends some events to bots that have an [intent](https://discordjs.guide/legacy/popular-topics/intents) for them. New members need `GuildMembers`, which you also have to turn on in the developer portal, under **Bot**. If your client doesn't have an intent that an event needs, Harmonia logs a warning when the app attaches.
+Discord only sends some events to bots that have an [intent](https://discordjs.guide/legacy/popular-topics/intents) for them. New members need `GuildMembers`, which you also have to turn on in the developer portal, under **Bot**.
 
 Over HTTP, Discord only sends [webhook events](./http.mdx#webhook-events).
 

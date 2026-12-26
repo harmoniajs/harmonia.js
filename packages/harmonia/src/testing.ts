@@ -127,8 +127,7 @@ export function testBot({
   const discord = createTestDiscord(server, onRequest);
   const gateway = createGateway(server);
   const client = new Client({
-    // Discord only sends what a bot asks for, so this one asks for everything.
-    intents: Object.values(GatewayIntentBits) as GatewayIntentBits[],
+    intents: [GatewayIntentBits.Guilds],
     partials: Object.values(Partials) as Partials[],
     rest: {
       globalRequestsPerSecond: Infinity,

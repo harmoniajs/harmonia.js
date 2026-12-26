@@ -1,93 +1,9 @@
-import type { Client, ClientEvents, GatewayIntentsString } from "discord.js";
+import type { Client, ClientEvents } from "discord.js";
 import type { BotContext } from "../bot.js";
 import type { EventType } from "../events.js";
 import { createLog, type LoggerFactory } from "../logger.js";
 import type { HarmoniaModule } from "../modules.js";
 import type { createRunning } from "./running.js";
-
-/**
- * The events that Discord only sends to bots with an intent.
- * https://docs.discord.com/developers/events/gateway#list-of-intents
- */
-const intents: Partial<Record<GatewayIntentsString, readonly EventType[]>> = {
-  Guilds: [
-    "guildCreate",
-    "guildUpdate",
-    "guildDelete",
-    "guildAvailable",
-    "guildUnavailable",
-    "roleCreate",
-    "roleUpdate",
-    "roleDelete",
-    "channelCreate",
-    "channelUpdate",
-    "channelDelete",
-    "channelPinsUpdate",
-    "threadCreate",
-    "threadUpdate",
-    "threadDelete",
-    "threadListSync",
-    "threadMemberUpdate",
-    "threadMembersUpdate",
-    "stageInstanceCreate",
-    "stageInstanceUpdate",
-    "stageInstanceDelete",
-  ],
-  GuildMembers: ["guildMemberAdd", "guildMemberUpdate", "guildMemberRemove"],
-  GuildModeration: ["guildAuditLogEntryCreate", "guildBanAdd", "guildBanRemove"],
-  GuildExpressions: [
-    "emojiCreate",
-    "emojiUpdate",
-    "emojiDelete",
-    "stickerCreate",
-    "stickerUpdate",
-    "stickerDelete",
-    "guildSoundboardSoundCreate",
-    "guildSoundboardSoundUpdate",
-    "guildSoundboardSoundDelete",
-    "guildSoundboardSoundsUpdate",
-  ],
-  GuildIntegrations: ["guildIntegrationsUpdate"],
-  GuildWebhooks: ["webhooksUpdate"],
-  GuildInvites: ["inviteCreate", "inviteDelete"],
-  GuildVoiceStates: ["voiceStateUpdate", "voiceChannelEffectSend"],
-  GuildPresences: ["presenceUpdate"],
-  GuildMessages: ["messageCreate", "messageUpdate", "messageDelete", "messageDeleteBulk"],
-  GuildMessageReactions: [
-    "messageReactionAdd",
-    "messageReactionRemove",
-    "messageReactionRemoveAll",
-    "messageReactionRemoveEmoji",
-  ],
-  GuildMessageTyping: ["typingStart"],
-  DirectMessages: ["messageCreate", "messageUpdate", "messageDelete", "channelPinsUpdate"],
-  DirectMessageReactions: [
-    "messageReactionAdd",
-    "messageReactionRemove",
-    "messageReactionRemoveAll",
-    "messageReactionRemoveEmoji",
-  ],
-  DirectMessageTyping: ["typingStart"],
-  GuildScheduledEvents: [
-    "guildScheduledEventCreate",
-    "guildScheduledEventUpdate",
-    "guildScheduledEventDelete",
-    "guildScheduledEventUserAdd",
-    "guildScheduledEventUserRemove",
-  ],
-  AutoModerationConfiguration: [
-    "autoModerationRuleCreate",
-    "autoModerationRuleUpdate",
-    "autoModerationRuleDelete",
-  ],
-  AutoModerationExecution: ["autoModerationActionExecution"],
-  GuildMessagePolls: ["messagePollVoteAdd", "messagePollVoteRemove"],
-  DirectMessagePolls: ["messagePollVoteAdd", "messagePollVoteRemove"],
-};
-
-/** Finds the intents for an event. Any one of them is enough. */
-const intentsFor = (type: EventType) =>
-  (Object.keys(intents) as GatewayIntentsString[]).filter((name) => intents[name]?.includes(type));
 
 /**
  * Runs the modules' event handlers.
@@ -105,10 +21,6 @@ export function listen(
     events.map((definition) => {
       const { type } = definition;
       const log = createLog(logger(name ?? type), { handler: type });
-      const needed = intentsFor(type);
-      // Without this, the handler would just never run.
-      if (needed.length && !client.options.intents.any(needed))
-        log.warn(`${type} needs the ${needed.join(" or ")} intent`);
 
       async function run(...args: ClientEvents[EventType]) {
         try {

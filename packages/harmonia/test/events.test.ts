@@ -100,28 +100,6 @@ test("detach stops new events and waits for the running ones", async () => {
   expect(order).toEqual(["saved", "database closed"]);
 });
 
-test("warns about an intent that's missing", async () => {
-  const { warned } = await attach([]);
-  expect(warned).toEqual([
-    "guildMemberAdd needs the GuildMembers intent",
-    "messageCreate needs the GuildMessages or DirectMessages intent",
-  ]);
-  expect((await attach(["GuildMembers", "DirectMessages"])).warned).toEqual([]);
-
-  async function attach(intents: ("GuildMembers" | "DirectMessages")[]) {
-    const warned: unknown[] = [];
-    const types = [Events.GuildMemberAdd, Events.MessageCreate, Events.ClientReady] as const;
-    const app = new Harmonia({
-      state: createMemoryStore(),
-      modules: [{ events: types.map((type) => event({ type, run() {} })) }],
-      logger: () => ({ debug() {}, info() {}, error() {}, warn: (_, text) => warned.push(text) }),
-    });
-    const detach = await app.attach(new Client({ intents }));
-    await detach();
-    return { warned };
-  }
-});
-
 test("a handler for clientReady can schedule a task", async () => {
   const remind = task({ id: "remind", run: ({ bot }) => bot.send(lobby, "I'm back!") });
   const ready = event({

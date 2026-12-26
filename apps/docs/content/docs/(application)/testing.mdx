@@ -174,7 +174,7 @@ test("welcomes new members", async () => {
 });
 ```
 
-The test bot has every intent and partial. What your handlers throw goes to your logger.
+The test bot doesn't check your intents, and it has every partial turned on. What your handlers throw goes to your logger.
 
 `bot.client` is the Discord.js client, for tests that need its cache.
 
