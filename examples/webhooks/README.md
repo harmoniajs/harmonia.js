@@ -8,6 +8,7 @@ Discord sends events over HTTP, so you don't need a bot token or a Gateway conne
 
 ```sh
 bun install
+bun run check
 bun run test
 ```
 
