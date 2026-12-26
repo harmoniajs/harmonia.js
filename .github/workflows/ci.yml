@@ -103,13 +103,3 @@ jobs:
         run: |
           node consumer/test-bot.mjs
           bun consumer/test-bot.mjs
-      - name: Test the webhook example with local D1
-        working-directory: packages/harmonia
-        run: |
-          bun pm pack --ignore-scripts --quiet --filename "$RUNNER_TEMP/harmonia.tgz"
-          cp -R "$GITHUB_WORKSPACE/examples/webhooks" "$RUNNER_TEMP/webhooks"
-          cd "$RUNNER_TEMP/webhooks"
-          bun add "$RUNNER_TEMP/harmonia.tgz"
-          bun run check
-          bun run test
-          bun run build

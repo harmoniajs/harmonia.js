@@ -6,14 +6,9 @@ export default defineConfig({
     name: "harmonia-webhooks",
     compatibilityDate: "2026-12-25",
     entrypoint,
-    observability: {
-      enabled: true,
-      logs: { enabled: true },
-      traces: { enabled: true, headSamplingRate: 0.05 },
-    },
+    observability: { enabled: true },
     env: {
       DISCORD_PUBLIC_KEY: bindings.text(""),
-      DB: bindings.d1({ name: "harmonia-webhooks" }),
     },
   },
 });

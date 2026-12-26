@@ -5,27 +5,19 @@
   "scripts": {
     "dev": "cf dev",
     "build": "cf build",
-    "check": "cf workers types && vp check",
-    "test": "vp test run",
+    "check": "cf workers types && tsc --noEmit",
+    "test": "bun test",
     "deploy": "cf deploy"
   },
   "dependencies": {
-    "drizzle-orm": "^0.45.4",
     "harmonia.js": "latest"
   },
   "devDependencies": {
-    "@cloudflare/oxlint-config": "0.3.0",
     "@cloudflare/vite-plugin": "^2.2.3",
-    "@cloudflare/vitest-plugin": "^1.13.2",
+    "@types/bun": "^1.5.0",
     "cf": "^1.4.0",
     "typescript": "^7.1.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vite-plus": "1.10.0",
-    "vitest": "5.1.2"
-  },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vitest": "5.1.2"
+    "vite": "^8.4.6"
   },
   "engines": {
     "node": "^22.19.0 || ^24.11.0 || >=26.0.0"

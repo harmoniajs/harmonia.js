@@ -2,11 +2,11 @@
 
 Complete bots to read, run or copy.
 
-| Example              | What it shows                                                 |
-| -------------------- | ------------------------------------------------------------- |
-| [Poll](poll)         | A form, and a JSX message that everyone can click             |
-| [Tickets](tickets)   | A button that never expires, a guard, and private threads     |
-| [Webhooks](webhooks) | A Worker that saves Discord authorizations in D1 with Drizzle |
+| Example              | What it shows                                             |
+| -------------------- | --------------------------------------------------------- |
+| [Poll](poll)         | A form, and a JSX message that everyone can click         |
+| [Tickets](tickets)   | A button that never expires, a guard, and private threads |
+| [Webhooks](webhooks) | A Worker that logs when someone adds or removes your app  |
 
 ## Run one
 

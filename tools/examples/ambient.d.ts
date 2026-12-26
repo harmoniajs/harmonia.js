@@ -52,6 +52,7 @@ declare module "cf/config" {
       name: string;
       compatibilityDate: string;
       entrypoint: object;
+      observability?: { enabled: boolean };
       env?: Record<string, Binding>;
       exports?: Record<string, Binding>;
     };
