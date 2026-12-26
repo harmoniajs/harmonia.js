@@ -1,4 +1,5 @@
 import {
+  ApplicationWebhookType,
   InteractionResponseType,
   InteractionType,
   type APIInteraction,
@@ -11,6 +12,7 @@ import type { Availability } from "./command-settings.js";
 import type { Bot, BotContext } from "./http-bot.js";
 import type { HttpCommand } from "./http-commands.js";
 import type { HttpComponent } from "./http-components.js";
+import type { HttpEvent } from "./http-events.js";
 import type { GuardCheck } from "./http-guards.js";
 import type { HandlerContext, HttpEnv } from "./http-handlers.js";
 import type { Messages } from "./http-messages.js";
@@ -20,7 +22,14 @@ import type { ViewDefinition, ViewHandle } from "./integrations.js";
 import { CommandRegistry } from "./internal/command-registry.js";
 import type { Send } from "./internal/discord-request.js";
 import { verifyRequest } from "./internal/discord-signature.js";
-import { dispatch, type HttpApp, type RegisteredComponent } from "./internal/http-dispatch.js";
+import {
+  dispatch,
+  dispatchEvent,
+  type HttpApp,
+  type RegisteredComponent,
+  type RegisteredEvent,
+  type Webhook,
+} from "./internal/http-dispatch.js";
 import { publicKeyFor, storeFor } from "./internal/http-config.js";
 import { createHttpIdle } from "./internal/http-idle.js";
 import { createResponder } from "./internal/http-responder.js";
@@ -91,6 +100,7 @@ export {
   type HttpGuard,
 } from "./http-guards.js";
 export type { HandlerContext, HttpEnv, Register } from "./http-handlers.js";
+export { event, Events, type EventContext, type EventType, type HttpEvent } from "./http-events.js";
 export type {
   Cooldown,
   CooldownContext,
@@ -171,7 +181,7 @@ export type HttpErrorHandler = (
   context: HttpErrorContext,
 ) => HttpResult | void | Promise<HttpResult | void>;
 
-/** Commands, components, views and tasks that belong together. */
+/** Commands, components, views, tasks and webhook events that belong together. */
 export interface HttpModule {
   /** The name in log messages. It doesn't change command names or component IDs. */
   readonly name?: string;
@@ -183,6 +193,8 @@ export interface HttpModule {
   readonly views?: readonly ViewDefinition[];
   /** Tasks to register, so that they can be scheduled. */
   readonly tasks?: readonly AnyHttpTask[];
+  /** Webhook events to handle. Register each type once across the app. */
+  readonly events?: readonly HttpEvent[];
   /** Checks that run before every command and component in the module, and before their guards. */
   readonly guards?: readonly GuardCheck<HandlerContext>[];
   /** Handles errors that a command's or component's own `onError` doesn't. */
@@ -190,9 +202,9 @@ export interface HttpModule {
 }
 
 /**
- * Groups commands, components, views and tasks.
+ * Groups commands, components, views, tasks and webhook events.
  *
- * @param module - The definitions, plus guards and an error handler that apply to all of them.
+ * @param module - The definitions, plus guards and an error handler for interactions.
  * @returns The module, for the handler's `modules`.
  */
 export function defineModule<const Module extends HttpModule>(module: Module): Module {
@@ -201,12 +213,12 @@ export function defineModule<const Module extends HttpModule>(module: Module): M
 
 /**
  * Options for {@link createHandler}. `install` and `contexts` are defaults for every command, and
- * `guards` run before everything.
+ * `guards` run before commands and components.
  */
 export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   /** The app's public key from the developer portal, or a function that reads it from `env`. */
   readonly publicKey: string | ((env: HttpEnv) => string);
-  /** Groups of commands, components, views and tasks. */
+  /** Groups of commands, components, views, tasks and webhook events. */
   readonly modules?: readonly HttpModule[];
   /**
    * Where components, views, cooldowns and tasks are saved, or a function that creates the store
@@ -243,7 +255,7 @@ export interface HttpConfig extends Availability, Omit<HttpModule, "name"> {
   readonly messages?: Messages;
   /** Translates the commands and modals. Create it with `defineI18n()` from `harmonia.js/i18n`. */
   readonly i18n?: LocaleFiles;
-  /** Handles errors that no command, component or module handled. */
+  /** Handles interaction errors that no command, component or module handled. */
   readonly onError?: HttpErrorHandler;
   /** Replaces the global `fetch` for calls to Discord. */
   readonly fetch?: Send;
@@ -345,6 +357,7 @@ function register(config: HttpConfig): HttpApp {
   const components = new Map<string, RegisteredComponent>();
   const definitions = new Map<string, ViewDefinition>();
   const tasks = new Map<string, RegisteredTask>();
+  const events = new Map<string, RegisteredEvent>();
   for (const module of [undefined, ...modules]) {
     const source = module ?? config;
     const registration = { module, guards: [...appGuards, ...(module?.guards ?? [])] };
@@ -360,6 +373,10 @@ function register(config: HttpConfig): HttpApp {
     for (const definition of source.tasks ?? []) {
       if (tasks.has(definition.id)) throw new Error(`Duplicate task: ${definition.id}`);
       tasks.set(definition.id, { definition, module });
+    }
+    for (const definition of source.events ?? []) {
+      if (events.has(definition.type)) throw new Error(`Duplicate event: ${definition.type}`);
+      events.set(definition.type, { definition, module });
     }
   }
   const saves = [config, ...modules].some((source) => source.commands?.some(needsState));
@@ -377,6 +394,7 @@ function register(config: HttpConfig): HttpApp {
     config,
     commands,
     components,
+    events,
     views,
     idle: createHttpIdle(config),
     tasks: createHttpTasks({ config, tasks, views, logger }),
@@ -393,9 +411,9 @@ function needsState(command: HttpCommand): boolean {
 }
 
 /**
- * Creates a Fetch handler that answers Discord's interactions.
+ * Creates a Fetch handler for Discord's interactions and webhook events.
  *
- * @param config - The public key, and the commands, components and views to serve.
+ * @param config - The public key and what the app handles.
  * @returns A handler to export from a Worker, or to call from any Fetch server.
  * @throws Error if there are components, views, cooldowns or tasks but no `state`.
  *
@@ -420,12 +438,19 @@ export function createHandler(config: HttpConfig): HttpHandler {
       const body = await verifyRequest(request, publicKeyFor(config, env));
       if (!body) return new Response(null, { status: 401 });
 
-      const interaction = parseInteraction(body);
-      if (!interaction) return new Response(null, { status: 400 });
-      if (interaction.type === InteractionType.Ping)
+      const payload = parsePayload(body);
+      if (!payload) return new Response(null, { status: 400 });
+      if (payload.type === ApplicationWebhookType.Ping) return new Response(null, { status: 204 });
+      // Discord uses type 1 for both a webhook delivery and an interaction ping.
+      if ("event" in payload) {
+        const delivery = dispatchEvent(app, payload, env);
+        if (!ctx) running.add(delivery);
+        return delivery;
+      }
+      if (payload.type === InteractionType.Ping)
         return Response.json({ type: InteractionResponseType.Pong });
-      const responder = createResponder(interaction, config.fetch ?? fetch);
-      const task = dispatch(app, interaction, env, responder);
+      const responder = createResponder(payload, config.fetch ?? fetch);
+      const task = dispatch(app, payload, env, responder);
       if (ctx) ctx.waitUntil(task);
       else running.add(task);
       return responder.response;
@@ -456,15 +481,26 @@ export function createHandler(config: HttpConfig): HttpHandler {
   };
 }
 
-function parseInteraction(body: Uint8Array): APIInteraction | undefined {
-  let interaction: APIInteraction | null;
+type Payload = APIInteraction | { type: ApplicationWebhookType.Ping } | Webhook;
+
+const nonempty = (value: unknown) => typeof value === "string" && value.length > 0;
+
+function parsePayload(body: Uint8Array): Payload | undefined {
+  let payload: Payload | null;
   try {
-    interaction = JSON.parse(new TextDecoder().decode(body));
+    payload = JSON.parse(new TextDecoder().decode(body));
   } catch {
     return undefined;
   }
-  if (interaction?.type === InteractionType.Ping) return interaction;
-  if (!interaction?.data || !interaction.application_id || !interaction.token || !interaction.id)
-    return undefined;
-  return interaction;
+  if (!payload || typeof payload !== "object") return;
+  if ("event" in payload) {
+    if (payload.type !== ApplicationWebhookType.Event || payload.version !== 1) return;
+    const { application_id, event } = payload;
+    if (nonempty(application_id) && nonempty(event?.type) && nonempty(event.timestamp))
+      return payload;
+    return;
+  }
+  if (payload.type === ApplicationWebhookType.Ping || payload.type === InteractionType.Ping)
+    return payload;
+  if (payload.data && payload.application_id && payload.token && payload.id) return payload;
 }

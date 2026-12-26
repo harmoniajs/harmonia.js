@@ -4,7 +4,7 @@ import { isObject, isPrimitive, toError } from "./internal/values.js";
 export interface ErrorLog {
   /** What was thrown. If it wasn't an `Error`, it's in `error.cause`. */
   error: Error;
-  /** The command's name, or the component's or task's ID. */
+  /** The command's name, the component's or task's ID, or the webhook event type. */
   handler?: string;
   interactionId?: string;
   /** What `schedule()` returned, if a task failed. */

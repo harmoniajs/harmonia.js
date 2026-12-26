@@ -166,7 +166,26 @@ import { testBot } from "harmonia.js/http/testing";
 const bot = testBot({ modules: [feedback], env: { DB: fakeDatabase } });
 ```
 
-Everything else is the same, except that there's no `client`. It also runs inside Workers, with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
+Use `bot.event()` to send a signed [webhook event](./http.mdx#webhook-events). Pass the fields your handler reads. The test fails if the handler is missing or throws.
+
+```ts
+import { expect } from "bun:test";
+import { event, Events } from "harmonia.js/http";
+import { testBot } from "harmonia.js/http/testing";
+
+const welcome = event({
+  type: Events.ApplicationAuthorized,
+  async run({ bot, data }) {
+    await bot.dm(data.user.id, `Welcome, ${data.user.username}!`);
+  },
+});
+
+const bot = testBot({ events: [welcome] });
+await bot.event(Events.ApplicationAuthorized, { user: { username: "sam" } });
+expect(bot.messages[0]?.content).toBe("Welcome, sam!");
+```
+
+There's no `client`. You can also run tests inside Workers with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 
 ## Stop the bot
 

@@ -1,4 +1,11 @@
-import { createHandler, type HttpConfig, type HttpEnv, type HttpHandler } from "../http.js";
+import {
+  createHandler,
+  type EventContext,
+  type EventType,
+  type HttpConfig,
+  type HttpEnv,
+  type HttpHandler,
+} from "../http.js";
 import { taskId } from "../internal/saved-tasks.js";
 import {
   createTestDiscord,
@@ -10,7 +17,7 @@ import { createTestServer } from "../internal/test-server.js";
 import { onlyFor } from "../internal/translations.js";
 import { toError } from "../internal/values.js";
 import { createMemoryStore } from "../stores/memory.js";
-import { createTestBot, type TestBot, type TestBotOptions } from "../test-bot.js";
+import { createTestBot, type TestBot, type TestBotOptions, type TestUser } from "../test-bot.js";
 
 export type {
   TestAttachment,
@@ -34,8 +41,24 @@ export interface TestBotConfig extends Omit<HttpConfig, "publicKey" | "fetch">, 
   readonly env?: Partial<HttpEnv>;
 }
 
+type TestEventData<Data> = {
+  [Key in keyof Data]?: Key extends "user" | "author" ? TestUser : Partial<Data[Key]>;
+};
+
+/** A simulated Discord that can also send signed webhook events. */
+export interface HttpTestBot extends TestBot<HttpHandler> {
+  /**
+   * Sends a webhook event and waits for the handler. Pass the fields your handler reads.
+   * Throws if the event isn't registered or the handler fails.
+   */
+  event<Type extends EventType>(
+    type: Type,
+    data: TestEventData<EventContext<Type>["data"]>,
+  ): Promise<void>;
+}
+
 /**
- * Creates a bot in a simulated Discord, to test commands and components without a token.
+ * Creates a bot in a simulated Discord, to test commands, components and events without a token.
  *
  * @param config - The modules to test, and anything else from `createHandler()` that matters.
  * Everything is saved in memory unless you set `state`.
@@ -58,7 +81,7 @@ export function testBot({
   i18n,
   onRequest,
   ...config
-}: TestBotConfig): TestBot<HttpHandler> {
+}: TestBotConfig): HttpTestBot {
   const server = createTestServer(locale);
   const discord = createTestDiscord(server, onRequest);
   let signer: ReturnType<typeof createSigner> | undefined;
@@ -87,13 +110,17 @@ export function testBot({
     },
   });
 
-  return createTestBot(server, discord, {
+  async function signed(body: string) {
+    const keys = await (signer ??= createSigner());
+    publicKey = keys.publicKey;
+    return keys.sign(body);
+  }
+
+  const bot = createTestBot(server, discord, {
     app,
     async deliver(interaction, token) {
-      const keys = await (signer ??= createSigner());
-      publicKey = keys.publicKey;
       const tasks: Promise<void>[] = [];
-      const response = await app.fetch(await keys.sign(interaction), env as HttpEnv, {
+      const response = await app.fetch(await signed(interaction), env as HttpEnv, {
         waitUntil: (task) => tasks.push(task),
       });
       // With 202, the bot sent its answer in a request of its own.
@@ -107,6 +134,24 @@ export function testBot({
     },
     stop: () => app.detach(),
   });
+
+  const events = [config, ...(config.modules ?? [])].flatMap((source) => source.events ?? []);
+  const event: HttpTestBot["event"] = async (type, data) => {
+    if (!events.some((handler) => handler.type === type)) throw new Error(`Unknown event: ${type}`);
+
+    const payload: TestEventData<EventContext<EventType>["data"]> = { ...data };
+    if ("user" in payload) payload.user = server.user(payload.user);
+    if ("author" in payload) payload.author = server.user(payload.author);
+    const body = JSON.stringify({
+      version: 1,
+      application_id: server.bot.id,
+      type: 1,
+      event: { type, timestamp: new Date().toISOString(), data: payload },
+    });
+    const response = await app.fetch(await signed(body), env as HttpEnv);
+    if (response.status !== 204) throw new Error(`${type} failed with HTTP ${response.status}`);
+  };
+  return Object.assign(bot, { event });
 }
 
 /** Signs requests like Discord does. */

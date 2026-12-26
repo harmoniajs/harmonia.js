@@ -1,6 +1,6 @@
 ---
 title: HTTP and Workers
-description: Answer Discord's interactions from Cloudflare Workers or any Fetch server.
+description: Handle Discord interactions and webhook events on Cloudflare Workers or any Fetch server.
 ---
 
 Discord can send interactions to a URL instead of a Gateway connection. `createHandler()` answers them, so your bot can run on Cloudflare Workers or any server that speaks Fetch. It doesn't need discord.js:
@@ -74,6 +74,34 @@ await deployCommands({
 ```
 
 If Discord rejects the URL, check the public key. Then check that nothing in front of the handler reads or changes the request body.
+
+## Webhook events
+
+To find out when someone adds your app, register an `event()`:
+
+```ts
+import { createHandler, event, Events } from "harmonia.js/http";
+
+const authorized = event({
+  type: Events.ApplicationAuthorized,
+  run({ data, log }) {
+    log.info({ user: data.user.id, server: data.guild?.id }, "App added");
+  },
+});
+
+export default createHandler({
+  publicKey: (env) => env.DISCORD_PUBLIC_KEY,
+  events: [authorized],
+});
+```
+
+In the developer portal, open **Webhooks**, enter the Worker's URL, enable events and select **Application Authorized**. You can use the same URL for interactions. If you only want events, leave **Interactions Endpoint URL** empty.
+
+`Events` lists the [events Discord sends over HTTP](https://docs.discord.com/developers/events/webhook-events#event-types). Register each type once, directly or in a module. `data` has that event's fields. You also get `timestamp`, `applicationId`, `env`, `log`, `bot` and `api`. Only `bot` and `api` need a token.
+
+Harmonia checks the signature, answers pings and sends `204` when `run` finishes or there's no handler for that event. You don't return a reply. If `run` throws, Harmonia logs the error and sends `500`. Interaction guards and `onError` don't run for events.
+
+Discord can retry if the request fails or takes over three seconds. A delivery can arrive twice or out of order. Use the event's `timestamp` to tell when it happened, and make writes safe to repeat.
 
 ## Slow commands
 

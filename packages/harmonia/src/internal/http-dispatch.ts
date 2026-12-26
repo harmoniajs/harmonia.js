@@ -1,5 +1,6 @@
 import {
   ApplicationCommandType,
+  type ApplicationWebhookType,
   ComponentType,
   InteractionResponseType,
   InteractionType,
@@ -11,10 +12,12 @@ import {
   type APIMessageComponentInteraction,
   type APIModalInteractionResponseCallbackData,
   type APIModalSubmitInteraction,
+  type APIWebhookEventBase,
 } from "discord-api-types/v10";
 import type { ComponentOwnership } from "../component-settings.js";
 import type { HttpConfig, HttpModule } from "../http.js";
 import type { AutocompleteChoices, HttpCommand, SlashCommand } from "../http-commands.js";
+import type { EventContext, EventType, HttpEvent } from "../http-events.js";
 import { isDenied, runGuards } from "../guard-checks.js";
 import type { GuardCheck } from "../http-guards.js";
 import { readForm, type HttpComponent } from "../http-components.js";
@@ -76,14 +79,55 @@ export interface RegisteredComponent extends Registration {
   readonly definition: HttpComponent;
 }
 
+export interface RegisteredEvent {
+  readonly definition: HttpEvent;
+  readonly module?: HttpModule;
+}
+
 export interface HttpApp {
   readonly config: HttpConfig;
   readonly commands: CommandRegistry<RegisteredCommand>;
   readonly components: ReadonlyMap<string, RegisteredComponent>;
+  readonly events: ReadonlyMap<string, RegisteredEvent>;
   readonly views: HttpViews;
   readonly idle: HttpIdle;
   readonly tasks: HttpTasks;
   readonly logger: LoggerFactory;
+}
+
+export type Webhook = APIWebhookEventBase<
+  ApplicationWebhookType.Event,
+  { type: string; timestamp: string; data?: EventContext<EventType>["data"] }
+>;
+
+/** Only acknowledge a delivery once the handler has finished, so Discord can retry failures. */
+export async function dispatchEvent(
+  { config, events, views, tasks, logger }: HttpApp,
+  { application_id: applicationId, event: { type, timestamp, data } }: Webhook,
+  env: HttpEnv,
+): Promise<Response> {
+  const registered = events.get(type);
+  if (!registered) return new Response(null, { status: 204 });
+  if (!data || typeof data !== "object" || Array.isArray(data))
+    return new Response(null, { status: 400 });
+
+  const { definition, module } = registered;
+  const about = { handler: type };
+  const log = createLog(logger(module?.name ?? type), about);
+  const state = storeFor(config, env);
+  const scope = views.open({ env, state, about });
+  const { api, bot } = scope;
+  try {
+    await tasks.within(env, state, () =>
+      definition.run({ data, timestamp, applicationId, env, log, api, bot }),
+    );
+    return new Response(null, { status: 204 });
+  } catch (error) {
+    log.error({ error }, "webhook event failed");
+    return new Response(null, { status: 500 });
+  } finally {
+    await scope.close().catch((error: unknown) => log.error({ error }, "view cleanup failed"));
+  }
 }
 
 type Submitted = Exclude<APIInteraction, { type: InteractionType.Ping }>;

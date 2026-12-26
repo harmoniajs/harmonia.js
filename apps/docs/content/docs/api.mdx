@@ -37,6 +37,7 @@ The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harm
 | Export                                                             | What it does                                                                                                                       |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | [`createHandler()`](<./(application)/http.mdx>)                    | Answers Discord's requests. Has `fetch()`, `bot()`, `api()`, `commandData()`, `views.with()`, `wake()`, `attach()` and `detach()`. |
+| [`event()`, `Events`](<./(application)/http.mdx#webhook-events>)   | Handles a Discord webhook event.                                                                                                   |
 | [`guard.message()`](<./(application)/http.mdx#guards>) and friends | Defines a check for one kind of handler.                                                                                           |
 | [`Register`](<./(application)/http.mdx#type-env>)                  | Sets the type of `env`.                                                                                                            |
 
@@ -45,7 +46,7 @@ The [HTTP versions](<./(application)/http.mdx>) of everything above except `Harm
 | Setting               | What it does                                                                                                                                                                |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `publicKey`           | The app's public key, or a function that reads it from `env`. Required.                                                                                                     |
-| `modules`             | Modules to register. `commands`, `components`, `views`, `tasks` and `guards` can also go here directly.                                                                     |
+| `modules`             | Modules to register. `commands`, `components`, `events`, `views`, `tasks` and `guards` can also go here directly.                                                           |
 | `state`               | The [store](./stores/index.mdx), or a function that creates it from `env`. Required for components, views, cooldowns and tasks.                                             |
 | `install`, `contexts` | Defaults for [where commands show up](<./(commands)/commands.mdx#where-it-shows-up>). Commands can set their own.                                                           |
 | `messages`            | Replaces [Harmonia's own messages](<./(application)/application.mdx#messages>).                                                                                             |
