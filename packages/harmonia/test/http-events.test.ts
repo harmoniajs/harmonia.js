@@ -129,6 +129,36 @@ test("waits for the write, reports failure and accepts a retry", async () => {
   expect(attempts).toBe(2);
 });
 
+test("ack() sends one empty 204 and keeps the Worker alive through a later failure", async () => {
+  const { logged, logger } = errorLog();
+  const sync = Promise.withResolvers<void>();
+  const tasks: Promise<void>[] = [];
+  const finished = mock(() => {});
+  const installed = event({
+    type: Events.ApplicationAuthorized,
+    async run({ ack }) {
+      ack();
+      ack();
+      await sync.promise;
+    },
+  });
+  const app = createHandler({ publicKey, events: [installed], logger });
+  const response = await app.fetch(await delivery(authorized), undefined, {
+    waitUntil: (task) => tasks.push(task.then(finished)),
+  });
+  expect(response.status).toBe(204);
+  expect(response.body).toBeNull();
+  expect(tasks).toHaveLength(1);
+  await new Promise(setImmediate);
+  expect(finished).not.toHaveBeenCalled();
+
+  const error = new Error("sync failed");
+  sync.reject(error);
+  await Promise.all(tasks);
+  expect(finished).toHaveBeenCalledTimes(1);
+  expect(logged).toEqual([{ handler: authorized.type, error }]);
+});
+
 test("rejects duplicate registrations across the handler and its modules", () => {
   const handler = event({ type: Events.ApplicationAuthorized, run() {} });
   expect(() =>
@@ -136,13 +166,14 @@ test("rejects duplicate registrations across the handler and its modules", () =>
   ).toThrow("Duplicate event: APPLICATION_AUTHORIZED");
 });
 
-test("detach waits for a webhook handler on a long-running server", async () => {
+test.each([false, true])("detach waits for a webhook handler (early ack: %s)", async (early) => {
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const order: string[] = [];
   const installed = event({
     type: Events.ApplicationAuthorized,
-    async run() {
+    async run({ ack }) {
+      if (early) ack();
       started.resolve();
       await finish.promise;
       order.push("saved");
@@ -151,6 +182,7 @@ test("detach waits for a webhook handler on a long-running server", async () => 
   const app = createHandler({ publicKey, events: [installed] });
   const response = app.fetch(await delivery(authorized));
   await started.promise;
+  if (early) expect((await response).status).toBe(204);
   const stopped = app.detach().then(() => order.push("stopped"));
   await new Promise(setImmediate);
   finish.resolve();
@@ -158,7 +190,7 @@ test("detach waits for a webhook handler on a long-running server", async () => 
   expect(order).toEqual(["saved", "stopped"]);
 });
 
-test("events can use the API, send messages and schedule tasks in the request's env", async () => {
+test("the test bot waits for API calls, messages and scheduled work after ack()", async () => {
   const requests: string[] = [];
   const bindings = { key: publicKey };
   const scheduled = mock(() => {});
@@ -170,8 +202,9 @@ test("events can use the API, send messages and schedule tasks in the request's 
   });
   const onInstall = event({
     type: Events.ApplicationAuthorized,
-    async run({ api, bot, data }) {
+    async run({ ack, api, bot, data }) {
       await api.guilds.addRoleToMember("1", data.user.id, "3");
+      ack();
       await bot.dm(data.user.id, `Welcome, ${data.user.username}!`);
       await remind.schedule({ in: "1h" });
     },
@@ -204,4 +237,19 @@ test("the test bot reports missing and failed handlers", async () => {
   await expect(bot.event(Events.EntitlementDelete, { id: "7" })).rejects.toThrow("Unknown event");
   await expect(bot.event("LOBBY_MESSAGE_DELETE", { lobby_id: "9" })).rejects.toThrow("HTTP 500");
   expect(logged[0]?.error.message).toBe("Unknown lobby: 9");
+});
+
+test("a throw right after ack() is logged without failing the delivery", async () => {
+  const { logged, logger } = errorLog();
+  const error = new Error("notification failed");
+  const installed = event({
+    type: Events.ApplicationAuthorized,
+    run({ ack }) {
+      ack();
+      throw error;
+    },
+  });
+  const bot = testBot({ events: [installed], logger });
+  await bot.event(Events.ApplicationAuthorized, {});
+  expect(logged).toEqual([{ handler: authorized.type, error }]);
 });

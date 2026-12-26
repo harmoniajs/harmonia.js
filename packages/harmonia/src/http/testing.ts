@@ -48,8 +48,8 @@ type TestEventData<Data> = {
 /** A simulated Discord that can also send signed webhook events. */
 export interface HttpTestBot extends TestBot<HttpHandler> {
   /**
-   * Sends a webhook event and waits for the handler. Pass the fields your handler reads.
-   * Throws if the event isn't registered or the handler fails.
+   * Sends a webhook event and waits for `run` to finish, even after `ack()`.
+   * Pass the fields your handler reads. Throws for unregistered events and failed HTTP responses.
    */
   event<Type extends EventType>(
     type: Type,
@@ -110,19 +110,20 @@ export function testBot({
     },
   });
 
-  async function signed(body: string) {
+  async function post(body: string) {
     const keys = await (signer ??= createSigner());
     publicKey = keys.publicKey;
-    return keys.sign(body);
+    const tasks: Promise<void>[] = [];
+    const response = await app.fetch(await keys.sign(body), env as HttpEnv, {
+      waitUntil: (task) => tasks.push(task),
+    });
+    return { response, tasks };
   }
 
   const bot = createTestBot(server, discord, {
     app,
     async deliver(interaction, token) {
-      const tasks: Promise<void>[] = [];
-      const response = await app.fetch(await signed(interaction), env as HttpEnv, {
-        waitUntil: (task) => tasks.push(task),
-      });
+      const { response, tasks } = await post(interaction);
       // With 202, the bot sent its answer in a request of its own.
       if (response.status !== 202) discord.answer(token, (await response.json()) as BotResponse);
       await Promise.all(tasks);
@@ -148,7 +149,8 @@ export function testBot({
       type: 1,
       event: { type, timestamp: new Date().toISOString(), data: payload },
     });
-    const response = await app.fetch(await signed(body), env as HttpEnv);
+    const { response, tasks } = await post(body);
+    await Promise.all(tasks);
     if (response.status !== 204) throw new Error(`${type} failed with HTTP ${response.status}`);
   };
   return Object.assign(bot, { event });

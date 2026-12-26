@@ -57,6 +57,11 @@ export interface EventContext<Type extends EventType> extends BotContext {
   timestamp: string;
   /** The app that received the event. */
   applicationId: string;
+  /**
+   * Sends Discord an empty `204` before `run` finishes. Keep awaiting the remaining work.
+   * Later errors are logged, but can't change the response. Calling `ack()` again does nothing.
+   */
+  ack(): void;
   /** The `env` passed to `fetch`. */
   env: HttpEnv;
   /** Logs under the module's name, or the event type. */
@@ -66,7 +71,7 @@ export interface EventContext<Type extends EventType> extends BotContext {
 /** A handler for one type of webhook event. */
 export interface HttpEvent<Type extends EventType = EventType> {
   readonly type: Type;
-  /** Finish within three seconds. If this throws, Discord can retry the delivery. */
+  /** Finish or call `ack()` within three seconds. If you throw before then, Discord can retry. */
   run(context: EventContext<Type>): void | Promise<void>;
 }
 

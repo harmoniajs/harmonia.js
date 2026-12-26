@@ -166,7 +166,7 @@ import { testBot } from "harmonia.js/http/testing";
 const bot = testBot({ modules: [feedback], env: { DB: fakeDatabase } });
 ```
 
-Use `bot.event()` to send a signed [webhook event](./http.mdx#webhook-events). Pass the fields your handler reads. The test fails if the handler is missing or throws.
+Use `bot.event()` to send a signed [webhook event](./http.mdx#webhook-events). Pass the fields your handler reads. The test bot waits for `run` to finish even if it calls `ack()`.
 
 ```ts
 import { expect } from "bun:test";
@@ -175,7 +175,8 @@ import { testBot } from "harmonia.js/http/testing";
 
 const welcome = event({
   type: Events.ApplicationAuthorized,
-  async run({ bot, data }) {
+  async run({ ack, bot, data }) {
+    ack();
     await bot.dm(data.user.id, `Welcome, ${data.user.username}!`);
   },
 });
@@ -184,6 +185,8 @@ const bot = testBot({ events: [welcome] });
 await bot.event(Events.ApplicationAuthorized, { user: { username: "sam" } });
 expect(bot.messages[0]?.content).toBe("Welcome, sam!");
 ```
+
+`bot.event()` throws if the handler is missing or the delivery fails. Errors after `ack()` go to your logger.
 
 There's no `client`. You can also run tests inside Workers with [Cloudflare's Vitest plugin](https://developers.cloudflare.com/workers/testing/vitest-integration/).
 

@@ -91,9 +91,10 @@ const settings = command({
 
 const authorized = event({
   type: Events.ApplicationAuthorized,
-  run({ data, env, log }) {
+  run({ ack, data, env, log }) {
     const id: string = data.user.id;
     const key: string = env.DISCORD_PUBLIC_KEY;
+    ack();
     if (key) log.info({ id }, "authorized");
     // @ts-expect-error Only entitlement events have a SKU.
     void data.sku_id;
