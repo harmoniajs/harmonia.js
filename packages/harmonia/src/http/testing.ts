@@ -17,13 +17,19 @@ import { createTestServer } from "../internal/test-server.js";
 import { onlyFor } from "../internal/translations.js";
 import { toError } from "../internal/values.js";
 import { createMemoryStore } from "../stores/memory.js";
-import { createTestBot, type TestBot, type TestBotOptions, type TestUser } from "../test-bot.js";
+import {
+  createTestBot,
+  type TestBot,
+  type TestBotOptions,
+  type TestEventData,
+} from "../test-bot.js";
 
 export type {
   TestAttachment,
   TestBot,
   TestChannel,
   TestClick,
+  TestEventData,
   TestFields,
   TestMessage,
   TestReply,
@@ -40,10 +46,6 @@ export interface TestBotConfig extends Omit<HttpConfig, "publicKey" | "fetch">, 
   /** The `env` that handlers receive. It only needs what they read. */
   readonly env?: Partial<HttpEnv>;
 }
-
-type TestEventData<Data> = {
-  [Key in keyof Data]?: Key extends "user" | "author" ? TestUser : Partial<Data[Key]>;
-};
 
 /** A simulated Discord that can also send signed webhook events. */
 export interface HttpTestBot extends TestBot<HttpHandler> {

@@ -30,7 +30,7 @@ Creating an app doesn't connect to anything, so your scripts can import it. To t
 
 ## Attach a client
 
-`attach()` starts handling a client's interactions and runs each module's `setup`. Call it before `login()`:
+`attach()` starts handling a client's interactions and [events](./modules.mdx#events), and runs each module's [`setup`](./modules.mdx#setup). Call it before `login()`:
 
 ```ts title="bot.ts"
 import { Client, GatewayIntentBits } from "discord.js";
@@ -48,7 +48,7 @@ An app can be attached to one client at a time.
 
 ## Shut down
 
-Call the function that `attach()` returned before you destroy the client. It stops handling interactions, waits for the handlers that are running, runs each module's cleanup and ends live views.
+Call the function that `attach()` returned before you destroy the client. It stops handling interactions and events, waits for the handlers that are running, runs each module's cleanup and ends live views.
 
 ```ts
 process.once("SIGTERM", async () => {
@@ -65,7 +65,7 @@ Discord requires [sharding](https://docs.discord.com/developers/events/gateway#s
 
 - Use a [store](../stores/index.mdx) that all shards can reach, such as a file or Redis.
 - Any shard can run a [task](./tasks.mdx), but each one only knows its own servers. Send messages with [`bot.send()`](<../(interactions)/messages.mdx>), because `client.channels` doesn't find a channel of another shard.
-- Every shard runs your modules' [`setup`](./modules.mdx).
+- Every shard runs your modules' [`setup`](./modules.mdx#setup), and gets the [events](./modules.mdx#events) of its own servers.
 
 Apps [over HTTP](./http.mdx) don't need shards.
 
@@ -100,7 +100,7 @@ There's also `jump`, for the form that [jumps to a page](<../(components)/pagina
 
 ## Logging
 
-Handlers, guards and a module's `setup` get a `log`:
+Handlers, events, guards and a module's `setup` get a `log`:
 
 ```ts title="modules/payments.ts"
 const refund = command({

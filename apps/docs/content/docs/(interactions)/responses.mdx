@@ -110,4 +110,4 @@ If a button's saved data can't be loaded, because your database is down for exam
 
 If the reply itself can't be sent, such as one that's too long, no `onError` runs. The error is logged and the user sees "Something went wrong."
 
-`onError` doesn't cover a module's `setup` or publishing commands either. Those reject in the code that called them.
+`onError` doesn't cover a module's `setup` or publishing commands either. Those reject in the code that called them. Errors in [events](<../(application)/modules.mdx#events>) are only logged.

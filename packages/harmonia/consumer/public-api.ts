@@ -3,6 +3,7 @@ import {
   button,
   command,
   defineModule,
+  event,
   option,
   type StandardSchemaV1,
 } from "harmonia.js";
@@ -15,6 +16,7 @@ import { createMemcachedStore, type MemcachedStoreClient } from "harmonia.js/sto
 import { createMemoryStore } from "harmonia.js/stores/memory";
 import { createRedisStore, type RedisStoreClient } from "harmonia.js/stores/redis";
 import { testBot, type TestUser } from "harmonia.js/testing";
+import type { GuildMember } from "discord.js";
 import * as ui from "harmonia.js/ui";
 
 const stringSchema: StandardSchemaV1<string> = {
@@ -51,6 +53,24 @@ const ping = command({
   },
 });
 
+const joined = event({
+  type: "guildMemberAdd",
+  async run({ api, bot, log }, member) {
+    const { id }: GuildMember = member;
+    log.info({ id }, "joined");
+    await api.guilds.addRoleToMember(member.guild.id, id, "3");
+    await bot.dm(id, `Welcome to ${member.guild.name}!`);
+  },
+});
+const edited = event({
+  type: "messageUpdate",
+  run: ({ bot }, before, after) => bot.send(before.channelId, after.content),
+});
+// @ts-expect-error A typo in an event
+event({ type: "guildMemberJoin", run() {} });
+// @ts-expect-error There's nobody to reply to
+event({ type: "guildMemberAdd", run: () => "Welcome!" });
+
 const en = defineLocale({ pong: "Pong, {name}!" });
 export const i18n = defineI18n({ fallback: "en-US", locales: { "en-US": en } });
 const translations: I18n<{ pong: "Pong, {name}!" }> = i18n;
@@ -58,7 +78,7 @@ translations.t("de", "pong", { name: "Sam" });
 
 const app = new Harmonia({
   state: createMemoryStore(),
-  modules: [defineModule({ commands: [ping], components: [action] })],
+  modules: [defineModule({ commands: [ping], components: [action], events: [joined, edited] })],
   i18n,
 });
 
@@ -77,6 +97,9 @@ const bot = testBot({ modules: app.modules, locale: "de", onRequest: ({ body }) 
 const reply = await bot.command("ping", { text: "Hi", channel: { name: "general" } }, { as: mod });
 const answer: string = (await reply.click("Hi", { as: { id: "1" } })).content;
 await reply.select("Pick", [mod, { name: "Mods" }]);
+await bot.event("guildMemberAdd", { user: mod, nick: "Alex" });
+// @ts-expect-error Discord doesn't send this
+await bot.event("guildMemberAdd", { nickname: "Alex" });
 await bot.client.destroy();
 // @ts-expect-error A typo in a permission
 await bot.command("ping", {}, { as: { permissions: ["BanMember"] } });

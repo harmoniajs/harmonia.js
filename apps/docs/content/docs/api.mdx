@@ -10,7 +10,7 @@ Hover over anything in your editor for its parameters, defaults and an example. 
 | Export                                                                              | What it does                                                              |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | [`Harmonia`](<./(application)/application.mdx>)                                     | The app. Has `attach()`, `bot`, `api`, `commandData()` and `views.get()`. |
-| [`defineModule()`](<./(application)/modules.mdx>)                                   | Groups commands, components, tasks and listeners.                         |
+| [`defineModule()`](<./(application)/modules.mdx>)                                   | Groups commands, components, tasks and events.                            |
 | [`command()`](<./(commands)/commands.mdx>)                                          | Defines a slash command or subcommand.                                    |
 | [`command.group()`](<./(commands)/commands.mdx#subcommands>)                        | Groups subcommands.                                                       |
 | [`userCommand()`](<./(commands)/commands.mdx#apps-menu-commands>)                   | Defines a command in a user's Apps menu.                                  |
@@ -25,6 +25,7 @@ Hover over anything in your editor for its parameters, defaults and an example. 
 | [`modal()`](<./(components)/modals.mdx>)                                            | Defines a modal.                                                          |
 | [`pages()`](<./(components)/pagination.mdx>)                                        | Defines a list with buttons to turn the page.                             |
 | [`task()`](<./(application)/tasks.mdx>)                                             | Defines something to do later.                                            |
+| [`event()`](<./(application)/modules.mdx#events>)                                   | Handles a Discord.js event.                                               |
 | [`field`](<./(components)/modals.mdx#fields>)                                       | Defines a modal's fields.                                                 |
 | [`guard()`](<./(interactions)/guards.mdx>)                                          | Defines a check that runs before handlers.                                |
 | [`allow()`, `deny()`](<./(interactions)/guards.mdx>)                                | A guard's results. Guards also receive them.                              |
@@ -81,9 +82,9 @@ All of Discord's enums, for the Gateway and HTTP. The ones you'll most likely ne
 
 ## `harmonia.js/testing`
 
-| Export                                       | What it does                                                |
-| -------------------------------------------- | ----------------------------------------------------------- |
-| [`testBot()`](<./(application)/testing.mdx>) | Runs commands, buttons and tasks in tests, without Discord. |
+| Export                                       | What it does                                                        |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| [`testBot()`](<./(application)/testing.mdx>) | Runs commands, buttons, tasks and events in tests, without Discord. |
 
 For HTTP apps, it's in [`harmonia.js/http/testing`](<./(application)/testing.mdx#test-an-http-app>).
 

@@ -3,6 +3,7 @@ import type { Client, Interaction } from "discord.js";
 import type { BotContext } from "./bot.js";
 import type { AnyCommandDefinition } from "./commands.js";
 import type { AnyComponentDefinition } from "./components.js";
+import type { EventDefinition } from "./events.js";
 import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition } from "./integrations.js";
 import type { Log } from "./logger.js";
@@ -37,7 +38,7 @@ export type InteractionErrorHandler = (
   context: InteractionErrorContext,
 ) => ComponentResponse | Promise<ComponentResponse>;
 
-/** Commands, components and listeners that belong together. */
+/** Commands, components and events that belong together. */
 export interface HarmoniaModule {
   /** The name in log messages. It doesn't change command names or component IDs. */
   readonly name?: string;
@@ -49,6 +50,8 @@ export interface HarmoniaModule {
   readonly views?: readonly ViewDefinition[];
   /** Tasks to register, so that they can be scheduled. */
   readonly tasks?: readonly AnyTaskDefinition[];
+  /** Discord.js events to handle. */
+  readonly events?: readonly EventDefinition[];
   /** Checks that run before every command and component in the module, and before their guards. */
   readonly guards?: readonly AnyGuard[];
   /** Runs when the app attaches to a client. Return a function to clean up when it detaches. */
@@ -60,7 +63,7 @@ export interface HarmoniaModule {
 }
 
 /**
- * Groups commands, components and listeners.
+ * Groups commands, components and events.
  *
  * @param module - The definitions, plus guards and an error handler that apply to all of them.
  * @returns The module, for the app's `modules`.

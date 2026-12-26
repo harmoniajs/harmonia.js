@@ -15,6 +15,7 @@ export {
   userSelect,
 } from "./components.js";
 export { command, messageCommand, userCommand } from "./commands.js";
+export { event } from "./events.js";
 export { field } from "./fields.js";
 export { allow, deny, guard, Guard } from "./guards.js";
 export { Harmonia } from "./harmonia.js";
@@ -72,6 +73,7 @@ export type {
   SelectFieldConfig,
   TextFieldConfig,
 } from "./fields.js";
+export type { EventContext, EventDefinition, EventType } from "./events.js";
 export type { AnyGuard, GuardContext, GuardExtensions } from "./guards.js";
 export type { CooldownScope, CooldownSettings } from "./cooldown.js";
 export type { Duration } from "./duration.js";

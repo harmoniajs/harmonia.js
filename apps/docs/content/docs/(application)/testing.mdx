@@ -154,7 +154,29 @@ test("bans people", async () => {
 
 If your bot uses the answer, return the JSON that Discord would. Throw an error to test what happens when Discord refuses.
 
-`bot.client` is the Discord.js client, for tests that need its cache or its other events.
+## Send an event
+
+`bot.event()` sends an [event](./modules.mdx#events) through Discord.js and waits for your handlers. Pass the fields of [Discord's data](https://docs.discord.com/developers/events/gateway-events) that they need:
+
+```ts
+import { Events } from "discord.js";
+import { event } from "harmonia.js";
+
+test("welcomes new members", async () => {
+  const welcome = event({
+    type: Events.GuildMemberAdd,
+    run: ({ bot }, member) => bot.send("5", `Welcome, ${member}!`),
+  });
+  const bot = testBot({ modules: [{ events: [welcome] }] });
+
+  await bot.event(Events.GuildMemberAdd, { user: { id: "7", username: "sam" } });
+  expect(bot.messages[0]!.content).toBe("Welcome, <@7>!");
+});
+```
+
+The test bot doesn't check your intents, and it has every partial turned on. What your handlers throw goes to your logger.
+
+`bot.client` is the Discord.js client, for tests that need its cache.
 
 ## Test an HTTP app
 
