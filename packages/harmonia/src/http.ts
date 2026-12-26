@@ -431,6 +431,11 @@ export function createHandler(config: HttpConfig): HttpHandler {
   const { views } = app;
   const running = createRunning(app.logger);
 
+  function track(task: Promise<void>, ctx?: HttpExecutionContext) {
+    if (ctx) ctx.waitUntil(task);
+    else running.add(task);
+  }
+
   return {
     async fetch(request, env = {} as HttpEnv, ctx) {
       if (request.method !== "POST")
@@ -443,16 +448,16 @@ export function createHandler(config: HttpConfig): HttpHandler {
       if (payload.type === ApplicationWebhookType.Ping) return new Response(null, { status: 204 });
       // Discord uses type 1 for both a webhook delivery and an interaction ping.
       if ("event" in payload) {
-        const delivery = dispatchEvent(app, payload, env);
-        if (!ctx) running.add(delivery);
-        return delivery;
+        // Either ack() or the end of the handler decides the status, whichever comes first.
+        const { promise, resolve, reject } = Promise.withResolvers<number>();
+        const ack = () => resolve(204);
+        track(dispatchEvent(app, payload, env, ack).then(resolve, reject), ctx);
+        return new Response(null, { status: await promise });
       }
       if (payload.type === InteractionType.Ping)
         return Response.json({ type: InteractionResponseType.Pong });
       const responder = createResponder(payload, config.fetch ?? fetch);
-      const task = dispatch(app, payload, env, responder);
-      if (ctx) ctx.waitUntil(task);
-      else running.add(task);
+      track(dispatch(app, payload, env, responder), ctx);
       return responder.response;
     },
     commandData: () =>

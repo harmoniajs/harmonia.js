@@ -100,16 +100,16 @@ export type Webhook = APIWebhookEventBase<
   { type: string; timestamp: string; data?: EventContext<EventType>["data"] }
 >;
 
-/** Only acknowledge a delivery once the handler has finished, so Discord can retry failures. */
+/** Returns the status to send if the handler hasn't already acknowledged the delivery. */
 export async function dispatchEvent(
   { config, events, views, tasks, logger }: HttpApp,
   { application_id: applicationId, event: { type, timestamp, data } }: Webhook,
   env: HttpEnv,
-): Promise<Response> {
+  ack: () => void,
+): Promise<number> {
   const registered = events.get(type);
-  if (!registered) return new Response(null, { status: 204 });
-  if (!data || typeof data !== "object" || Array.isArray(data))
-    return new Response(null, { status: 400 });
+  if (!registered) return 204;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return 400;
 
   const { definition, module } = registered;
   const about = { handler: type };
@@ -119,12 +119,12 @@ export async function dispatchEvent(
   const { api, bot } = scope;
   try {
     await tasks.within(env, state, () =>
-      definition.run({ data, timestamp, applicationId, env, log, api, bot }),
+      definition.run({ data, timestamp, applicationId, ack, env, log, api, bot }),
     );
-    return new Response(null, { status: 204 });
+    return 204;
   } catch (error) {
     log.error({ error }, "webhook event failed");
-    return new Response(null, { status: 500 });
+    return 500;
   } finally {
     await scope.close().catch((error: unknown) => log.error({ error }, "view cleanup failed"));
   }

@@ -97,11 +97,29 @@ export default createHandler({
 
 In the developer portal, open **Webhooks**, enter the Worker's URL, enable events and select **Application Authorized**. You can use the same URL for interactions. If you only want events, leave **Interactions Endpoint URL** empty.
 
-`Events` lists the [events Discord sends over HTTP](https://docs.discord.com/developers/events/webhook-events#event-types). Register each type once, directly or in a module. `data` has that event's fields. You also get `timestamp`, `applicationId`, `env`, `log`, `bot` and `api`. Only `bot` and `api` need a token.
+`Events` lists the [events Discord sends over HTTP](https://docs.discord.com/developers/events/webhook-events#event-types). Register each type once, directly or in a module. `data` has that event's fields. You also get `timestamp`, `applicationId`, `env`, `log`, `ack`, `bot` and `api`. Only `bot` and `api` need a token.
 
-Harmonia checks the signature, answers pings and sends `204` when `run` finishes or there's no handler for that event. You don't return a reply. If `run` throws, Harmonia logs the error and sends `500`. Interaction guards and `onError` don't run for events.
+Harmonia checks the signature and answers pings. By default, it sends `204` when `run` succeeds or there's no handler for that event. If `run` throws, Harmonia logs the error and sends `500` so Discord can retry. You don't return a reply. Interaction guards and `onError` don't run for events.
 
-Discord can retry if the request fails or takes over three seconds. A delivery can arrive twice or out of order. Use the event's `timestamp` to tell when it happened, and make writes safe to repeat.
+### Acknowledge an event early
+
+Discord expects a response within three seconds. Call `ack()` to send `204` early. `ack()` is synchronous. Keep awaiting the work that follows, like sending a welcome message with your bot token:
+
+```ts
+const welcome = event({
+  type: Events.ApplicationAuthorized,
+  async run({ ack, bot, data }) {
+    ack();
+    await bot.dm(data.user.id, `Welcome, ${data.user.username}!`);
+  },
+});
+```
+
+If you need to save the event first, `await` the write before calling `ack()`. After `ack()`, Harmonia still logs errors, but the response is final.
+
+On Workers, Harmonia calls `waitUntil()` for you. You have up to 30 seconds after the response. For longer jobs, put the work in a queue and wait for the queue to accept it before acknowledging the event.
+
+Discord can deliver an event twice or out of order. Use the event's `timestamp` to tell when it happened, and make writes safe to repeat.
 
 ## Slow commands
 
