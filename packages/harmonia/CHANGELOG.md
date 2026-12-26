@@ -1,3 +1,11 @@
+## 0.3.1 (2026-12-26)
+
+### Features
+
+- handle Discord webhook events ([#138](https://github.com/harmoniajs/harmonia.js/pull/138)) ([`130adf6`](https://github.com/harmoniajs/harmonia.js/commit/130adf6f8085255f8027ada5c36eabb3dfc2741d))
+- acknowledge webhook events early with `ack()` ([#141](https://github.com/harmoniajs/harmonia.js/pull/141)) ([`4e26f1b`](https://github.com/harmoniajs/harmonia.js/commit/4e26f1b80de0416f220772b480a1db5e2ac41566))
+- handle Discord.js events with `event()` ([#143](https://github.com/harmoniajs/harmonia.js/pull/143)) ([`743566f`](https://github.com/harmoniajs/harmonia.js/commit/743566fe1bc91c9250c2a847c6791a16b9b437ff))
+
 ## 0.3.0 (2026-12-25)
 
 ### Breaking Changes

@@ -44,12 +44,12 @@
     },
     "packages/create": {
       "name": "create-harmonia.js",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "bin": "index.ts",
     },
     "packages/harmonia": {
       "name": "harmonia.js",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "dependencies": {
         "@standard-schema/spec": "1.1.0",
         "discord-api-types": "0.38.64",
