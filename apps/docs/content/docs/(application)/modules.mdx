@@ -1,13 +1,13 @@
 ---
 title: Modules
-description: Group commands, components and listeners by feature.
+description: Group commands, components and events by feature.
 ---
 
 A module holds everything one feature needs:
 
 ```ts title="modules/servers.ts"
-import { Events, type Guild } from "discord.js";
-import { command, defineModule } from "harmonia.js";
+import { Events } from "discord.js";
+import { command, defineModule, event } from "harmonia.js";
 
 const servers = command({
   name: "servers",
@@ -15,16 +15,15 @@ const servers = command({
   run: ({ interaction }) => `I'm in ${interaction.client.guilds.cache.size} servers.`,
 });
 
+const joined = event({
+  type: Events.GuildCreate,
+  run: ({ log }, guild) => log.info(`Joined ${guild.name}`),
+});
+
 export default defineModule({
   name: "servers",
   commands: [servers],
-  setup({ client, log }) {
-    const onJoin = (guild: Guild) => log.info(`Joined ${guild.name}`);
-    client.on(Events.GuildCreate, onJoin);
-    return () => {
-      client.off(Events.GuildCreate, onJoin);
-    };
-  },
+  events: [joined],
 });
 ```
 
@@ -37,14 +36,51 @@ Add it to your app's [`modules`](./application.mdx). Every setting is optional:
 | `components` | [Buttons](<../(components)/components.mdx>), [select menus](<../(components)/select-menus.mdx>) and [modals](<../(components)/modals.mdx>). |
 | `views`      | [Durable views](../ui/durable.mdx).                                                                                                         |
 | `tasks`      | [Scheduled tasks](./tasks.mdx).                                                                                                             |
-| `events`     | [Webhook events](./http.mdx#webhook-events) to handle over HTTP.                                                                            |
+| `events`     | [Events](#events) to handle, such as a new member.                                                                                          |
 | `guards`     | [Guards](<../(interactions)/guards.mdx#guard-a-module-or-the-whole-app>) for every command and component here.                              |
-| `setup`      | Runs when the app attaches to a client.                                                                                                     |
+| `setup`      | [Starts something](#setup) when the app attaches to a client.                                                                               |
 | `onError`    | Handles errors that a command or component didn't.                                                                                          |
 
-## Listen to other events
+## Events
 
-`setup` gets the Discord.js client, [`bot`](<../(interactions)/messages.mdx>), [`api`](<../(interactions)/discord-api.mdx>) and a [`log`](./application.mdx#logging), so a feature's event listeners can live next to its commands. It can be async. Return a function that undoes it, and Harmonia calls that when the app detaches.
+`event()` handles any Discord.js event. `run` gets [`bot`](<../(interactions)/messages.mdx>), [`api`](<../(interactions)/discord-api.mdx>) and a [`log`](./application.mdx#logging), then the arguments that Discord.js passes to `client.on()`:
+
+```ts
+const welcome = event({
+  type: Events.GuildMemberAdd,
+  run: ({ bot }, member) => bot.send(lobby, `Welcome, ${member}!`),
+});
+
+const edited = event({
+  type: Events.MessageUpdate,
+  run({ log }, before, after) {
+    log.info({ before: before.content, after: after.content }, "edited");
+  },
+});
+```
+
+Several modules can handle the same event. If `run` throws, Harmonia logs the error and the bot stays online. Guards and `onError` are only for commands and components.
+
+Discord only sends some events to bots that have an [intent](https://discordjs.guide/legacy/popular-topics/intents) for them. New members need `GuildMembers`, which you also have to turn on in the developer portal, under **Bot**. If your client doesn't have an intent that an event needs, Harmonia logs a warning when the app attaches.
+
+Over HTTP, Discord only sends [webhook events](./http.mdx#webhook-events).
+
+## Setup
+
+`setup` is for anything else that starts and stops with the bot, such as a timer:
+
+```ts
+export default defineModule({
+  name: "stats",
+  setup({ client, log }) {
+    const report = () => log.info(`In ${client.guilds.cache.size} servers`);
+    const timer = setInterval(report, 60 * 60 * 1000);
+    return () => clearInterval(timer);
+  },
+});
+```
+
+It also gets `bot` and `api`, and it can be async. Harmonia calls the function you return when the app detaches.
 
 Modules start in order and clean up in reverse. If one fails to start, the ones before it are cleaned up and `attach()` rejects.
 

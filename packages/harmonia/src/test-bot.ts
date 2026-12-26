@@ -110,6 +110,11 @@ export interface TestMessage extends Omit<Partial<APIMessage>, "author"> {
   readonly author?: TestUser;
 }
 
+/** What Discord sends with an event. It only needs what the handler reads. */
+export type TestEventData<Data> = {
+  [Key in keyof Data]?: Key extends "user" | "author" ? TestUser : Partial<Data[Key]>;
+};
+
 /** What someone enters: text, a number, `true` or `false`, or what they pick from a list. */
 export type TestValue =
   | string

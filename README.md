@@ -135,7 +135,7 @@ For JSX, add `@harmonia.js/solid solid-js`. You need Node.js 24.15 or Bun 1.5, o
 | Replies in several languages            | [Translations](https://harmonia.js.org/docs/translations/)                                                                                                                                                       |
 | Modules and Discord.js events           | [Modules](https://harmonia.js.org/docs/modules/)                                                                                                                                                                 |
 
-Over HTTP, `event()` handles [Discord webhook events](https://harmonia.js.org/docs/http/#webhook-events). On the Gateway, a module's `setup` gets your Discord.js client, so its [event listeners](https://harmonia.js.org/docs/modules/#listen-to-other-events) can live next to its commands.
+`event()` handles [any Discord.js event](https://harmonia.js.org/docs/modules/#events), such as a new member. Over HTTP, it handles [Discord's webhook events](https://harmonia.js.org/docs/http/#webhook-events).
 
 ## Contributing
 

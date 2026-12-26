@@ -19,6 +19,7 @@ import {
   type RegisteredCommand,
   type RegisteredComponent,
 } from "./internal/gateway-dispatch.js";
+import { listen } from "./internal/gateway-events.js";
 import { createGatewayTasks } from "./internal/gateway-tasks.js";
 import { createGatewayViews, viewKey, type GatewayViews } from "./internal/gateway-views.js";
 import { createIdleTimers } from "./internal/idle-pages.js";
@@ -35,7 +36,7 @@ import { bindTask, type AnyTaskDefinition } from "./tasks.js";
 
 /** Options for {@link Harmonia}. */
 export interface HarmoniaConfig {
-  /** The commands, components, views and tasks to register. */
+  /** The commands, components, views, tasks and events to register. */
   modules: readonly HarmoniaModule[];
   /** Where components, views, cooldowns and tasks are saved. */
   state: StateStore;
@@ -56,7 +57,7 @@ export interface HarmoniaConfig {
 }
 
 /**
- * Runs commands, components, views and tasks on a Discord.js client.
+ * Runs commands, components, views, tasks and event handlers on a Discord.js client.
  *
  * @example
  * ```ts
@@ -189,12 +190,12 @@ export class Harmonia {
   }
 
   /**
-   * Starts handling a client's interactions, runs each module's `setup`, and runs tasks once the
-   * client is logged in. This doesn't log in or publish commands.
+   * Starts handling a client's interactions, runs each module's `setup`, handles events, and runs
+   * tasks once the client is logged in. This doesn't log in or publish commands.
    *
    * @param client - The Discord.js client.
-   * @returns A function that stops handling interactions, waits up to 8 seconds for the running
-   * handlers and cleans up the modules.
+   * @returns A function that stops handling interactions and events, waits up to 8 seconds for the
+   * running handlers and cleans up the modules.
    * @throws Error if the app is already attached.
    */
   async attach(client: Client): Promise<() => Promise<void>> {
@@ -231,8 +232,10 @@ export class Harmonia {
       return task;
     };
     const cleanups: ModuleCleanup[] = [];
+    let stopListening = () => {};
     const stop = async () => {
       client.off(Events.InteractionCreate, listener);
+      stopListening();
       this.tasks.detach();
       const wait = await running.finish();
       timers.stop();
@@ -251,6 +254,8 @@ export class Harmonia {
         if (cleanup) cleanups.push(cleanup);
       }
       this.tasks.attach(client, context, running);
+      // After the tasks, so that a handler for `clientReady` can schedule one.
+      stopListening = listen(client, this.modules, context, logger, running);
     } catch (cause) {
       const errors = await stop();
       if (!errors.length) throw cause;

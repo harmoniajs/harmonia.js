@@ -72,7 +72,7 @@ export interface EventContext<Type extends EventType> extends BotContext {
 export interface HttpEvent<Type extends EventType = EventType> {
   readonly type: Type;
   /** Finish or call `ack()` within three seconds. If you throw before then, Discord can retry. */
-  run(context: EventContext<Type>): void | Promise<void>;
+  run(context: EventContext<Type>): void | Promise<unknown>;
 }
 
 /**
