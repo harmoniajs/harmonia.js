@@ -130,12 +130,12 @@ For JSX, add `@harmonia.js/solid solid-js`. You need Node.js 24.15 or Bun 1.5, o
 | Buttons, select menus and modals        | [Buttons](https://harmonia.js.org/docs/components/), [menus](https://harmonia.js.org/docs/select-menus/), [modals](https://harmonia.js.org/docs/modals/), [pagination](https://harmonia.js.org/docs/pagination/) |
 | Permission checks, cooldowns and errors | [Guards](https://harmonia.js.org/docs/guards/), [cooldowns](https://harmonia.js.org/docs/cooldowns/), [replies and errors](https://harmonia.js.org/docs/responses/)                                              |
 | Saved state in SQLite, Redis and others | [State stores](https://harmonia.js.org/docs/stores/)                                                                                                                                                             |
-| HTTP on Workers or any Fetch server     | [HTTP and Workers](https://harmonia.js.org/docs/http/)                                                                                                                                                           |
+| HTTP on Workers or any Fetch server     | [HTTP and Workers](https://harmonia.js.org/docs/http/), [webhook example](examples/webhooks)                                                                                                                     |
 | Live and durable JSX messages           | [Solid views](https://harmonia.js.org/docs/ui/solid/), [components](https://harmonia.js.org/docs/ui/jsx/), [a poll](examples/poll)                                                                               |
 | Replies in several languages            | [Translations](https://harmonia.js.org/docs/translations/)                                                                                                                                                       |
 | Modules and Discord.js events           | [Modules](https://harmonia.js.org/docs/modules/)                                                                                                                                                                 |
 
-Harmonia answers interactions. For Discord's other events, a module's `setup` gets your Discord.js client, so its [event listeners](https://harmonia.js.org/docs/modules/#listen-to-other-events) can live next to its commands.
+Over HTTP, `event()` handles [Discord webhook events](https://harmonia.js.org/docs/http/#webhook-events). On the Gateway, a module's `setup` gets your Discord.js client, so its [event listeners](https://harmonia.js.org/docs/modules/#listen-to-other-events) can live next to its commands.
 
 ## Contributing
 
