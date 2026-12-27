@@ -262,7 +262,7 @@ export interface OptionFactory<Source, Resolved extends ResolvedValues> {
   string<const Value extends string = string>(
     description: string,
     config?: StringOptionConfig<Value>,
-  ): OptionDescriptor<Value, Source>;
+  ): OptionDescriptor<NoInfer<Value>, Source>;
   /**
    * Defines a whole number option.
    *
@@ -273,7 +273,7 @@ export interface OptionFactory<Source, Resolved extends ResolvedValues> {
   integer<const Value extends number = number>(
     description: string,
     config?: NumericOptionConfig<Value>,
-  ): OptionDescriptor<Value, Source>;
+  ): OptionDescriptor<NoInfer<Value>, Source>;
   /**
    * Defines a number option that allows decimals.
    *
@@ -284,7 +284,7 @@ export interface OptionFactory<Source, Resolved extends ResolvedValues> {
   number<const Value extends number = number>(
     description: string,
     config?: NumericOptionConfig<Value>,
-  ): OptionDescriptor<Value, Source>;
+  ): OptionDescriptor<NoInfer<Value>, Source>;
   /**
    * Defines a true or false option.
    *
