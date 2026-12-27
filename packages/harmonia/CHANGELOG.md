@@ -1,3 +1,9 @@
+## 0.3.3 (2026-12-27)
+
+### Fixes
+
+- keep the types of options without `choices` ([#150](https://github.com/harmoniajs/harmonia.js/pull/150)) ([`6c724ad`](https://github.com/harmoniajs/harmonia.js/commit/6c724addce6e52e043c3c3760356fc61d893522a))
+
 ## 0.3.2 (2026-12-27)
 
 ### Features

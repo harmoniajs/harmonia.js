@@ -1,6 +1,6 @@
 {
   "name": "create-harmonia.js",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Starts a Discord bot with harmonia.js",
   "keywords": [
     "discord",
