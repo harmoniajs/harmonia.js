@@ -28,7 +28,9 @@ export const app = new Harmonia({
 | `onError`  | Handles errors that no command, component or module did. See [Errors](<../(interactions)/responses.mdx#errors>). |
 | `logger`   | Replaces the default logger, which prints to the console. See [Logging](#logging).                               |
 
-Creating an app doesn't connect to anything, so your scripts can import it. To try your commands without Discord, see [Testing](./testing.mdx).
+Creating an app doesn't connect to anything, so your scripts can import it. Start things like queue workers in a module's [`setup`](./modules.mdx#setup), or they'll run in those scripts too.
+
+To try your commands without Discord, see [Testing](./testing.mdx).
 
 ## Attach a client
 
