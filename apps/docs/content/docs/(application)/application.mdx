@@ -21,6 +21,8 @@ export const app = new Harmonia({
 | `modules`  | The [modules](./modules.mdx) to register.                                                                        |
 | `state`    | The [store](../stores/index.mdx) that saves components, views, cooldowns and [tasks](./tasks.mdx).               |
 | `guards`   | [Guards](<../(interactions)/guards.mdx#guard-a-module-or-the-whole-app>) for every command and component.        |
+| `install`  | Who can use the commands: [servers, users](<../(commands)/commands.mdx#where-it-shows-up>) or both.              |
+| `contexts` | [Where](<../(commands)/commands.mdx#where-it-shows-up>) they can use them.                                       |
 | `messages` | Replaces [Harmonia's own messages](#messages).                                                                   |
 | `i18n`     | Translates commands and modals. See [Translations](./translations.mdx).                                          |
 | `onError`  | Handles errors that no command, component or module did. See [Errors](<../(interactions)/responses.mdx#errors>). |

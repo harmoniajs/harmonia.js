@@ -7,6 +7,7 @@ import {
 } from "discord.js";
 import type { Api } from "./api.js";
 import type { Bot, BotContext } from "./bot.js";
+import type { Availability } from "./command-settings.js";
 import { bindComponent, type ComponentRuntime } from "./components.js";
 import type { AnyGuard } from "./guards.js";
 import type { ViewDefinition, ViewHandle } from "./integrations.js";
@@ -34,8 +35,8 @@ import type { HarmoniaModule, InteractionErrorHandler, ModuleCleanup } from "./m
 import type { StateStore } from "./store.js";
 import { bindTask, type AnyTaskDefinition } from "./tasks.js";
 
-/** Options for {@link Harmonia}. */
-export interface HarmoniaConfig {
+/** Options for {@link Harmonia}. `install` and `contexts` are defaults for every command. */
+export interface HarmoniaConfig extends Availability {
   /** The commands, components, views, tasks and events to register. */
   modules: readonly HarmoniaModule[];
   /** Where components, views, cooldowns and tasks are saved. */
@@ -73,6 +74,7 @@ export class Harmonia {
   /** The translations of the commands and modals. */
   readonly i18n?: LocaleFiles;
 
+  private readonly availability: Availability;
   private readonly state: StateStore;
   private readonly logger: LoggerFactory;
   private readonly guards?: readonly AnyGuard[];
@@ -105,6 +107,7 @@ export class Harmonia {
   constructor(config: HarmoniaConfig) {
     this.modules = config.modules;
     this.i18n = config.i18n;
+    this.availability = { install: config.install, contexts: config.contexts };
     this.state = config.state;
     this.logger = createLoggerFactory(config.logger);
     this.guards = config.guards;
@@ -185,7 +188,7 @@ export class Harmonia {
    */
   commandData(): RESTPostAPIApplicationCommandsJSONBody[] {
     return this.commands.serialize((command) =>
-      serializeCommand(translateCommand(command, this.i18n)),
+      serializeCommand(translateCommand(command, this.i18n), this.availability),
     );
   }
 
