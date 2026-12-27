@@ -24,6 +24,7 @@ import {
   defineModule as defineHttpModule,
   ephemeral as httpEphemeral,
   field as httpField,
+  option as httpOption,
   pages as httpPages,
   task as httpTask,
 } from "../src/http.js";
@@ -196,6 +197,50 @@ test("permissions, languages and translated options have to exist", () => {
   command({ ...roll, translations: { de }, run: ({ options }) => String(options.sides) });
   // @ts-expect-error Apps menu commands have no description
   userCommand({ name: "Roll", translations: { de: { description: "Würfeln" } }, run: () => "4" });
+});
+
+test("an option with choices is typed as their values", () => {
+  const share = { name: "share", description: "Share a note" };
+  const viewers = {
+    choices: [
+      { name: "Only me", value: "private" },
+      { name: "Everyone", value: "public" },
+    ],
+  } as const;
+  const viewer = option.string("Who can see it", viewers);
+  const days = option.integer("For how long", {
+    choices: [
+      { name: "One day", value: 1 },
+      { name: "A week", value: 7 },
+    ],
+  });
+
+  command({
+    ...share,
+    options: { viewer, days: days.optional() },
+    run({ options }) {
+      const forHowLong: 1 | 7 | undefined = options.days;
+      // @ts-expect-error not one of the choices
+      if (options.viewer === "friends") return "Shared with your friends.";
+      return `${options.viewer} ${forHowLong}`;
+    },
+  });
+  httpCommand({
+    ...share,
+    options: { viewer: httpOption.string("Who can see it", viewers) },
+    // @ts-expect-error not one of the choices
+    run: ({ options }) => (options.viewer === "friends" ? "Friends" : "Nobody"),
+  });
+
+  viewer.default("public");
+  // @ts-expect-error not one of the choices
+  viewer.default("friends");
+
+  // Other values stay possible if TypeScript can't know the choices, or there are none.
+  const zones = ["Europe/Berlin", "UTC"].map((zone) => ({ name: zone, value: zone }));
+  option.string("Time zone", { choices: zones }).default("Asia/Tokyo");
+  option.string("What to search for", { maxLength: 100 }).default("anything");
+  option.number("How many").default(1.5);
 });
 
 test("a cooldown has a duration, someone who waits and something to tell them", () => {
