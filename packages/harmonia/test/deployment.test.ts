@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, spyOn, test } from "bun:test";
 import { deployCommands, type DeployCommandsOptions } from "../src/deployment.js";
-import { command, Harmonia, option } from "../src/index.js";
+import { command, Harmonia, messageCommand, option } from "../src/index.js";
 import { createMemoryStore } from "../src/stores/memory.js";
 
 const refund = command({
@@ -53,6 +53,20 @@ test("a server's commands are published only there", async () => {
   expect(requests.map(({ url }) => url)).toEqual([
     "https://discord.com/api/v10/applications/123/guilds/789/commands",
   ]);
+});
+
+test("a command with `install` and `contexts` can be published to one server", async () => {
+  const quote = messageCommand({
+    name: "Quote",
+    install: "user",
+    contexts: ["guild", "privateChannel"],
+    run: () => "Quoted.",
+  });
+  const app = new Harmonia({ modules: [{ commands: [quote] }], state: createMemoryStore() });
+  const { deployed, requests } = deploy({ app, scope: { guildId: "789" } });
+  await deployed;
+
+  expect(await requests[0]!.json()).toMatchObject([{ name: "Quote" }]);
 });
 
 test("deleting every command has to be on purpose", async () => {

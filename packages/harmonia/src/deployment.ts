@@ -15,7 +15,10 @@ export interface DeployCommandsOptions {
   applicationId: string;
   /** The bot token. */
   token: string;
-  /** Where to publish the commands. Servers are best for testing. */
+  /**
+   * Where to publish the commands. Servers are best for testing, and Discord ignores `install` and
+   * `contexts` there.
+   */
   scope: DeploymentScope;
   /**
    * Allows an app without commands, which deletes every command in the scope.
@@ -34,7 +37,6 @@ export interface DeployCommandsOptions {
  * @param options - The app, its credentials and where to publish.
  * @returns The commands as Discord saved them.
  * @throws Error if the app has no commands, unless `allowEmpty` is set.
- * @throws Error if a command with `install` or `contexts` is published to one server.
  * @throws Error if Discord rejects a command, with its name and the reasons.
  *
  * @example
@@ -56,12 +58,6 @@ export async function deployCommands({
   fetch: send = fetch,
 }: DeployCommandsOptions): Promise<APIApplicationCommand[]> {
   const commands = app.commandData();
-  if (
-    scope !== "global" &&
-    commands.some((command) => command.contexts || command.integration_types)
-  ) {
-    throw new Error("Commands with `install` or `contexts` can only be published globally");
-  }
   if (commands.length === 0 && !allowEmpty) {
     throw new Error("Refusing to deploy an empty command registry without allowEmpty: true");
   }
