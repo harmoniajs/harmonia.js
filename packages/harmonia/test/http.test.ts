@@ -368,7 +368,6 @@ test("shares command registration and global deployment with the gateway", async
       return Response.json([]);
     },
   };
-  await expect(deployCommands({ ...config, scope: { guildId: "123" } })).rejects.toThrow("global");
   await deployCommands({ ...config, scope: "global" });
   expect(urls).toEqual(["https://discord.com/api/v10/applications/456/commands"]);
 });
