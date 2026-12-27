@@ -1,3 +1,14 @@
+## 0.3.2 (2026-12-27)
+
+### Features
+
+- set `install` and `contexts` for a whole Gateway app ([#145](https://github.com/harmoniajs/harmonia.js/pull/145)) ([`b31bd2f`](https://github.com/harmoniajs/harmonia.js/commit/b31bd2f9f68c3f5113ad8ea690cd4b045a2af192))
+- type options by their `choices` ([#146](https://github.com/harmoniajs/harmonia.js/pull/146)) ([`d585851`](https://github.com/harmoniajs/harmonia.js/commit/d5858510f548945ae79490c82ca3f4e8e75853f9))
+
+### Fixes
+
+- publish commands with `install` to one server ([#144](https://github.com/harmoniajs/harmonia.js/pull/144)) ([`fa92dad`](https://github.com/harmoniajs/harmonia.js/commit/fa92dadeac8e031850ef08ce53149a8ebb1c7775))
+
 ## 0.3.1 (2026-12-26)
 
 ### Features
