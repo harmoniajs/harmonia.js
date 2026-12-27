@@ -59,6 +59,26 @@ test("install and contexts say where a command shows up", () => {
   ]);
 });
 
+test("an app's install and contexts are for commands that don't set their own", () => {
+  const commands = [
+    userCommand({ name: "Neither", run }),
+    userCommand({ name: "Servers", contexts: ["guild"], run }),
+    userCommand({ name: "Server app", install: "guild", run }),
+  ];
+  const settings = { modules: [{ commands }], state: createMemoryStore() };
+
+  expect(new Harmonia({ ...settings, install: "user" }).commandData()).toEqual([
+    { type: 2, name: "Neither", integration_types: [1], contexts: [0, 1, 2] },
+    { type: 2, name: "Servers", integration_types: [1], contexts: [0] },
+    { type: 2, name: "Server app", integration_types: [0] },
+  ]);
+  expect(new Harmonia({ ...settings, contexts: ["guild", "botDM"] }).commandData()).toEqual([
+    { type: 2, name: "Neither", contexts: [0, 1] },
+    { type: 2, name: "Servers", contexts: [0] },
+    { type: 2, name: "Server app", integration_types: [0], contexts: [0, 1] },
+  ]);
+});
+
 test("a command, its options and its choices are translated", () => {
   const share = command({
     name: "share",

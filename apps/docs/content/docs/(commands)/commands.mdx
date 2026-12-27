@@ -137,7 +137,17 @@ const remind = command({
 
 If `install` includes `"user"`, the command works in all three unless you set `contexts`. Turn on **User Install** in the [developer portal](https://discord.com/developers/applications) first, under **Installation**.
 
-Discord ignores both when you [publish to one server](./deployment.mdx#pick-a-scope), so the command works in that server and nowhere else.
+Set either one on the app to use it for every command that doesn't set its own:
+
+```ts
+const app = new Harmonia({
+  modules: [greetings],
+  state: createMemoryStore(),
+  install: "user",
+});
+```
+
+Discord ignores both settings when you [publish to one server](./deployment.mdx#pick-a-scope), so the command works in that server and nowhere else.
 
 ## Translations
 
