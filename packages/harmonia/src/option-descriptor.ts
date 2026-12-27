@@ -41,28 +41,36 @@ export interface BaseOptionConfig {
   readonly name?: string;
 }
 
-/** Settings for `option.string()`. */
-export interface StringOptionConfig extends BaseOptionConfig {
+/**
+ * Settings for `option.string()`.
+ *
+ * @typeParam Value - The values of the choices.
+ */
+export interface StringOptionConfig<Value extends string = string> extends BaseOptionConfig {
   /**
    * Turns on autocomplete. Set automatically if the command has an autocomplete function for it.
    */
   readonly autocomplete?: boolean;
   /** Up to 25 values to pick from. Users can't enter anything else. */
-  readonly choices?: readonly APIApplicationCommandOptionChoice<string>[];
+  readonly choices?: readonly APIApplicationCommandOptionChoice<Value>[];
   /** The shortest text allowed. */
   readonly minLength?: number;
   /** The longest text allowed. */
   readonly maxLength?: number;
 }
 
-/** Settings for `option.integer()` and `option.number()`. */
-export interface NumericOptionConfig extends BaseOptionConfig {
+/**
+ * Settings for `option.integer()` and `option.number()`.
+ *
+ * @typeParam Value - The values of the choices.
+ */
+export interface NumericOptionConfig<Value extends number = number> extends BaseOptionConfig {
   /**
    * Turns on autocomplete. Set automatically if the command has an autocomplete function for it.
    */
   readonly autocomplete?: boolean;
   /** Up to 25 values to pick from. Users can't enter anything else. */
-  readonly choices?: readonly APIApplicationCommandOptionChoice<number>[];
+  readonly choices?: readonly APIApplicationCommandOptionChoice<Value>[];
   /** The lowest number allowed. */
   readonly minValue?: number;
   /** The highest number allowed. */
@@ -233,11 +241,13 @@ export interface ResolvedValues {
   attachment: unknown;
 }
 
-type Values<Resolved extends ResolvedValues> = Resolved & {
-  string: string;
-  integer: number;
-  number: number;
-  boolean: boolean;
+type OptionReaders<Source, Resolved extends ResolvedValues> = {
+  string: OptionReader<string, Source>;
+  integer: OptionReader<number, Source>;
+  number: OptionReader<number, Source>;
+  boolean: OptionReader<boolean, Source>;
+} & {
+  [Kind in keyof ResolvedValues]: OptionReader<Resolved[Kind], Source>;
 };
 
 /** The type of `option`. */
@@ -247,25 +257,34 @@ export interface OptionFactory<Source, Resolved extends ResolvedValues> {
    *
    * @param description - The description shown in Discord.
    * @param config - The name, choices and length limits.
-   * @returns An option whose value is a `string`.
+   * @returns An option whose value is one of the choices, or any `string` without them.
    */
-  string(description: string, config?: StringOptionConfig): OptionDescriptor<string, Source>;
+  string<const Value extends string = string>(
+    description: string,
+    config?: StringOptionConfig<Value>,
+  ): OptionDescriptor<Value, Source>;
   /**
    * Defines a whole number option.
    *
    * @param description - The description shown in Discord.
    * @param config - The name, choices and limits.
-   * @returns An option whose value is a `number`.
+   * @returns An option whose value is one of the choices, or any whole `number` without them.
    */
-  integer(description: string, config?: NumericOptionConfig): OptionDescriptor<number, Source>;
+  integer<const Value extends number = number>(
+    description: string,
+    config?: NumericOptionConfig<Value>,
+  ): OptionDescriptor<Value, Source>;
   /**
    * Defines a number option that allows decimals.
    *
    * @param description - The description shown in Discord.
    * @param config - The name, choices and limits.
-   * @returns An option whose value is a `number`.
+   * @returns An option whose value is one of the choices, or any `number` without them.
    */
-  number(description: string, config?: NumericOptionConfig): OptionDescriptor<number, Source>;
+  number<const Value extends number = number>(
+    description: string,
+    config?: NumericOptionConfig<Value>,
+  ): OptionDescriptor<Value, Source>;
   /**
    * Defines a true or false option.
    *
@@ -327,13 +346,17 @@ export interface OptionFactory<Source, Resolved extends ResolvedValues> {
 }
 
 /** Creates `option` for one runtime from the functions that read each kind of value. */
-export function createOptionFactory<Source, Resolved extends ResolvedValues>(readers: {
-  [Kind in keyof Values<Resolved>]: OptionReader<Values<Resolved>[Kind], Source>;
-}): OptionFactory<Source, Resolved> {
+export function createOptionFactory<Source, Resolved extends ResolvedValues>(
+  readers: OptionReaders<Source, Resolved>,
+): OptionFactory<Source, Resolved> {
   const define =
     <Value>(type: OptionData["type"], read: OptionReader<Value, Source>) =>
-    (description: string, config: Partial<OptionData> = {}) =>
-      new OptionDescriptor<Value, Source>({ required: true, ...config, type, description }, read);
+    <Choice extends Value>(description: string, config: Partial<OptionData> = {}) =>
+      new OptionDescriptor(
+        { required: true, ...config, type, description },
+        // Discord only sends values that are in `choices`.
+        read as OptionReader<Choice, Source>,
+      );
   return {
     string: define(ApplicationCommandOptionType.String, readers.string),
     integer: define(ApplicationCommandOptionType.Integer, readers.integer),
