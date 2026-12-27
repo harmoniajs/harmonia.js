@@ -243,6 +243,46 @@ test("an option with choices is typed as their values", () => {
   option.number("How many").default(1.5);
 });
 
+/** A command accepts options of any type, so an option inside one could turn into `any`. */
+test("an option inside a command keeps its type", () => {
+  const ban = { name: "ban", description: "Ban someone" };
+
+  command({
+    ...ban,
+    options: {
+      reason: option.string("Why", { maxLength: 100 }),
+      days: option.integer("For how many days"),
+      fine: option.number("How much they pay"),
+    },
+    run({ options }) {
+      // @ts-expect-error it's a string
+      const reason: number = options.reason;
+      // @ts-expect-error it's a number
+      const days: string = options.days;
+      // @ts-expect-error it's a number
+      const fine: string = options.fine;
+      return `${reason} ${days} ${fine}`;
+    },
+  });
+  httpCommand({
+    ...ban,
+    options: {
+      reason: httpOption.string("Why", { maxLength: 100 }),
+      days: httpOption.integer("For how many days"),
+      fine: httpOption.number("How much they pay"),
+    },
+    run({ options }) {
+      // @ts-expect-error it's a string
+      const reason: number = options.reason;
+      // @ts-expect-error it's a number
+      const days: string = options.days;
+      // @ts-expect-error it's a number
+      const fine: string = options.fine;
+      return `${reason} ${days} ${fine}`;
+    },
+  });
+});
+
 test("a cooldown has a duration, someone who waits and something to tell them", () => {
   const about = { name: "daily", description: "Get coins" };
   const daily = { ...about, run: () => "Coins!" };
